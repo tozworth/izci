@@ -264,6 +264,7 @@ export class AudioBusService {
     const output = context.createGain();
     const program = context.createGain();
     const analyser = context.createAnalyser();
+    const rhythmAnalyser = context.createAnalyser();
     const rafEngine = new RafEngine(context);
     rafEngine.setBypassedEffectTypes(this.#bypassedRafEffectTypes);
 
@@ -279,11 +280,13 @@ export class AudioBusService {
     this.#output = output;
     this.#rafEngine = rafEngine;
     this.#analyser = analyser;
+    // Analysers pass audio through, so the rhythm analyser follows every tap change.
+    analyser.connect(rhythmAnalyser);
     // A side branch keeps tap changes independent of the audible processing chain.
     this.#unsubscribeVisualizerSettings = visualizerSettings.subscribe(({ postRaf }) => {
       this.#setVisualizerTap(postRaf);
     });
-    visualizerService.setAnalyser(analyser);
+    visualizerService.setAnalysers(analyser, rhythmAnalyser);
     logInfo('playback', 'Audio graph created', { state: context.state, sampleRate: context.sampleRate });
   }
 }

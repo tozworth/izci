@@ -112,7 +112,7 @@ describe('MilkDrop renderer lifecycle', () => {
     const read = vi.fn((buffer: Uint8Array) => buffer.fill(143));
     const connect = vi.fn();
     const analyser = { context: {}, getByteTimeDomainData: read, connect } as unknown as AnalyserNode;
-    visualizerService.setAnalyser(analyser);
+    visualizerService.setAnalysers(analyser, {} as AnalyserNode);
     controller = createMilkDropVisualizer(canvas, vi.fn());
     await flushImports();
     renderFrame(0);
@@ -121,7 +121,7 @@ describe('MilkDrop renderer lifecycle', () => {
     expect(connect).not.toHaveBeenCalled();
     expect(mock.render.mock.calls[0][0].audioLevels.timeByteArray[0]).toBe(143);
     const nextRead = vi.fn((buffer: Uint8Array) => buffer.fill(150));
-    visualizerService.setAnalyser({ context: {}, getByteTimeDomainData: nextRead } as unknown as AnalyserNode);
+    visualizerService.setAnalysers({ context: {}, getByteTimeDomainData: nextRead } as unknown as AnalyserNode, {} as AnalyserNode);
     renderFrame(20);
     expect(nextRead).toHaveBeenCalledOnce();
     visualizerService.clear();

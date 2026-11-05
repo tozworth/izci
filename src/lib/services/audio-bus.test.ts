@@ -132,16 +132,17 @@ describe('AudioBusService', () => {
     visualizerSettings.reset();
   });
 
-  it('taps pre-Raf by default without routing the analyser into audible output', () => {
+  it('taps pre-Raf by default without routing the analysers into audible output', () => {
     const context = bus.context as unknown as FakeAudioContext;
     const [input, output, program] = context.gains;
-    const [analyser] = context.analysers;
+    const [analyser, rhythmAnalyser] = context.analysers;
 
     const rafInput = context.gains[3];
     const rafOutput = context.gains[4];
     expect(input.connections).toEqual([rafInput, analyser]);
     expect(rafOutput.connections).toEqual([output]);
-    expect(analyser.connections).toEqual([]);
+    expect(analyser.connections).toEqual([rhythmAnalyser]);
+    expect(rhythmAnalyser.connections).toEqual([]);
     expect(output.connections).toEqual([context.destination]);
     expect(program.connections).toEqual([]);
     expect(FakeAudioContext.constructorOptions).toEqual([{ latencyHint: 'playback' }]);
@@ -150,7 +151,7 @@ describe('AudioBusService', () => {
   it('switches the live tap in both directions without touching playback connections', () => {
     const context = bus.context as unknown as FakeAudioContext;
     const [input, output, , rafInput, rafOutput] = context.gains;
-    const [analyser] = context.analysers;
+    const [analyser, rhythmAnalyser] = context.analysers;
 
     visualizerSettings.update({ postRaf: true });
     expect(input.connections).toEqual([rafInput]);
@@ -165,7 +166,7 @@ describe('AudioBusService', () => {
     expect(input.connections).toEqual([rafInput, analyser]);
     expect(rafOutput.connections).toEqual([output]);
     expect(rafOutput.disconnections).toEqual([analyser]);
-    expect(analyser.connections).toEqual([]);
+    expect(analyser.connections).toEqual([rhythmAnalyser]);
     expect(FakeAudioContext.instances).toHaveLength(1);
   });
 
