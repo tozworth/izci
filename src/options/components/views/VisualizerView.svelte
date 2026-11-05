@@ -89,7 +89,37 @@
     {
       key: 'triangleReactiveSpeed', title: 'Reactive rise speed', min: 0, max: 300, step: 1,
       scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
-      hint: 'Multiplies the extra upward speed added by amplitude and beat pulses.'
+      hint: 'Multiplies the extra upward speed added by loudness and drum hits.'
+    },
+    {
+      key: 'triangleBeatSensitivity', title: 'Hit sensitivity', min: 25, max: 200, step: 1,
+      scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
+      hint: 'Scales how easily drum and cymbal hits are detected. Higher values also catch softer hits.'
+    },
+    {
+      key: 'triangleSyncOffsetMs', title: 'Hit timing offset', min: -150, max: 250, step: 5,
+      visibility: 'triangles', advanced: true, format: (value) => `${value > 0 ? '+' : ''}${Math.round(value)} ms`,
+      hint: 'Shifts triangle reactions relative to the timing calculated from your audio output latency. Raise it if triangles react before you hear the hit.'
+    },
+    {
+      key: 'triangleKickResponse', title: 'Kick response', min: 0, max: 200, step: 1,
+      scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
+      hint: 'Multiplies how much large triangles swell and all triangles surge upward on kick hits.'
+    },
+    {
+      key: 'triangleSnareResponse', title: 'Snare response', min: 0, max: 200, step: 1,
+      scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
+      hint: 'Multiplies how much medium triangles flash and snap sideways on snare hits.'
+    },
+    {
+      key: 'triangleHatResponse', title: 'Hi-hat response', min: 0, max: 200, step: 1,
+      scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
+      hint: 'Multiplies how much small triangles sparkle on hi-hat and cymbal hits.'
+    },
+    {
+      key: 'triangleBackgroundFlash', title: 'Background flash', min: 0, max: 200, step: 1,
+      scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
+      hint: 'Multiplies the flash that lights the visualizer area on kick hits.'
     },
     {
       key: 'triangleBorderWidth', title: 'Border thickness', min: 0, max: 12, step: 0.25,
@@ -125,6 +155,12 @@
       case 'triangleMaxSize': return $t('options.visualizer.triangleMaxSize.title', { default: 'Maximum triangle size' });
       case 'triangleBaseSpeed': return $t('options.visualizer.triangleBaseSpeed.title', { default: 'Base rise speed' });
       case 'triangleReactiveSpeed': return $t('options.visualizer.triangleReactiveSpeed.title', { default: 'Reactive rise speed' });
+      case 'triangleBeatSensitivity': return $t('options.visualizer.triangleBeatSensitivity.title', { default: 'Hit sensitivity' });
+      case 'triangleSyncOffsetMs': return $t('options.visualizer.triangleSyncOffset.title', { default: 'Hit timing offset' });
+      case 'triangleKickResponse': return $t('options.visualizer.triangleKickResponse.title', { default: 'Kick response' });
+      case 'triangleSnareResponse': return $t('options.visualizer.triangleSnareResponse.title', { default: 'Snare response' });
+      case 'triangleHatResponse': return $t('options.visualizer.triangleHatResponse.title', { default: 'Hi-hat response' });
+      case 'triangleBackgroundFlash': return $t('options.visualizer.triangleBackgroundFlash.title', { default: 'Background flash' });
       default: return $t('options.visualizer.triangleBorderWidth.title', { default: 'Border thickness' });
     }
   }
@@ -140,7 +176,13 @@
       case 'triangleMinSize': return $t('options.visualizer.triangleMinSize.hint', { default: 'Sets the smallest triangle size as a percentage of the player bar height.' });
       case 'triangleMaxSize': return $t('options.visualizer.triangleMaxSize.hint', { default: 'Sets the largest triangle size as a percentage of the player bar height.' });
       case 'triangleBaseSpeed': return $t('options.visualizer.triangleBaseSpeed.hint', { default: 'Multiplies the baseline upward movement before rhythm response is applied.' });
-      case 'triangleReactiveSpeed': return $t('options.visualizer.triangleReactiveSpeed.hint', { default: 'Multiplies the extra upward speed added by amplitude and beat pulses.' });
+      case 'triangleReactiveSpeed': return $t('options.visualizer.triangleReactiveSpeed.hint', { default: 'Multiplies the extra upward speed added by loudness and drum hits.' });
+      case 'triangleBeatSensitivity': return $t('options.visualizer.triangleBeatSensitivity.hint', { default: 'Scales how easily drum and cymbal hits are detected. Higher values also catch softer hits.' });
+      case 'triangleSyncOffsetMs': return $t('options.visualizer.triangleSyncOffset.hint', { default: 'Shifts triangle reactions relative to the timing calculated from your audio output latency. Raise it if triangles react before you hear the hit.' });
+      case 'triangleKickResponse': return $t('options.visualizer.triangleKickResponse.hint', { default: 'Multiplies how much large triangles swell and all triangles surge upward on kick hits.' });
+      case 'triangleSnareResponse': return $t('options.visualizer.triangleSnareResponse.hint', { default: 'Multiplies how much medium triangles flash and snap sideways on snare hits.' });
+      case 'triangleHatResponse': return $t('options.visualizer.triangleHatResponse.hint', { default: 'Multiplies how much small triangles sparkle on hi-hat and cymbal hits.' });
+      case 'triangleBackgroundFlash': return $t('options.visualizer.triangleBackgroundFlash.hint', { default: 'Multiplies the flash that lights the visualizer area on kick hits.' });
       default: return $t('options.visualizer.triangleBorderWidth.hint', { default: 'Sets a fixed outline width shared by every triangle, regardless of size.' });
     }
   }

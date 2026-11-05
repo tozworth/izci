@@ -1643,7 +1643,31 @@
       },
       "triangleReactiveSpeed": {
         "title": "Tepkisel yükselme hızı",
-        "hint": "Genlik ve ritim darbelerinin eklediği ilave yukarı hızı çarpar."
+        "hint": "Ses düzeyinin ve davul vuruşlarının eklediği ilave yukarı hızı çarpar."
+      },
+      "triangleBeatSensitivity": {
+        "title": "Vuruş hassasiyeti",
+        "hint": "Davul ve zil vuruşlarının ne kadar kolay algılanacağını ölçekler. Yüksek değerler daha hafif vuruşları da yakalar."
+      },
+      "triangleSyncOffset": {
+        "title": "Vuruş zamanlama kayması",
+        "hint": "Üçgen tepkilerini ses çıkış gecikmesinden hesaplanan zamanlamaya göre kaydırır. Üçgenler vuruşu duymadan önce tepki veriyorsa artırın."
+      },
+      "triangleKickResponse": {
+        "title": "Kick tepkisi",
+        "hint": "Kick vuruşlarında büyük üçgenlerin ne kadar şişeceğini ve tüm üçgenlerin ne kadar yukarı atılacağını çarpar."
+      },
+      "triangleSnareResponse": {
+        "title": "Trampet tepkisi",
+        "hint": "Trampet vuruşlarında orta boy üçgenlerin ne kadar parlayıp yana sıçrayacağını çarpar."
+      },
+      "triangleHatResponse": {
+        "title": "Hi-hat tepkisi",
+        "hint": "Hi-hat ve zil vuruşlarında küçük üçgenlerin ne kadar ışıldayacağını çarpar."
+      },
+      "triangleBackgroundFlash": {
+        "title": "Artalan parlaması",
+        "hint": "Kick vuruşlarında görselleştirici alanını aydınlatan parlamayı çarpar."
       },
       "triangleBorderWidth": {
         "title": "Kenar kalınlığı",

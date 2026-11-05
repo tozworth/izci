@@ -111,6 +111,12 @@
     if (key === 'visualizerTriangleMaxSize') return translatedOption('options.visualizer.triangleMaxSize.title', 'Maximum triangle size');
     if (key === 'visualizerTriangleBaseSpeed') return translatedOption('options.visualizer.triangleBaseSpeed.title', 'Base rise speed');
     if (key === 'visualizerTriangleReactiveSpeed') return translatedOption('options.visualizer.triangleReactiveSpeed.title', 'Reactive rise speed');
+    if (key === 'visualizerTriangleBeatSensitivity') return translatedOption('options.visualizer.triangleBeatSensitivity.title', 'Hit sensitivity');
+    if (key === 'visualizerTriangleSyncOffsetMs') return translatedOption('options.visualizer.triangleSyncOffset.title', 'Hit timing offset');
+    if (key === 'visualizerTriangleKickResponse') return translatedOption('options.visualizer.triangleKickResponse.title', 'Kick response');
+    if (key === 'visualizerTriangleSnareResponse') return translatedOption('options.visualizer.triangleSnareResponse.title', 'Snare response');
+    if (key === 'visualizerTriangleHatResponse') return translatedOption('options.visualizer.triangleHatResponse.title', 'Hi-hat response');
+    if (key === 'visualizerTriangleBackgroundFlash') return translatedOption('options.visualizer.triangleBackgroundFlash.title', 'Background flash');
     return translatedOption('options.visualizer.triangleBorderWidth.title', 'Border thickness');
   }
 
@@ -167,7 +173,13 @@
       return `${Math.round(Number(value) * 100)}%`;
     }
     if (key === 'visualizerFrameRateLimit') return `${value} fps`;
-    if (key === 'visualizerTriangleBaseSpeed' || key === 'visualizerTriangleReactiveSpeed') return `${Number(value).toFixed(2)}x`;
+    if (key === 'visualizerTriangleBaseSpeed' || key === 'visualizerTriangleReactiveSpeed'
+      || key === 'visualizerTriangleBeatSensitivity' || key === 'visualizerTriangleKickResponse'
+      || key === 'visualizerTriangleSnareResponse' || key === 'visualizerTriangleHatResponse'
+      || key === 'visualizerTriangleBackgroundFlash') {
+      return `${Number(value).toFixed(2)}x`;
+    }
+    if (key === 'visualizerTriangleSyncOffsetMs') return `${Number(value) > 0 ? '+' : ''}${value} ms`;
     if (key === 'visualizerTriangleBorderWidth') return `${value}px`;
     return String(value);
   }

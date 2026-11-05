@@ -495,6 +495,12 @@ export interface VisualizerSettings {
   triangleMaxSize: number;
   triangleBaseSpeed: number;
   triangleReactiveSpeed: number;
+  triangleBeatSensitivity: number;
+  triangleSyncOffsetMs: number;
+  triangleKickResponse: number;
+  triangleSnareResponse: number;
+  triangleHatResponse: number;
+  triangleBackgroundFlash: number;
   triangleBorderWidth: number;
   milkDropPreset: string;
   milkDropCyclePresets: boolean;

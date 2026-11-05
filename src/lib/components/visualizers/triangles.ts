@@ -1,4 +1,6 @@
 import type { VisualizerPalette } from '$lib/services/artwork-palette';
+import { HAT_VOICE, KICK_VOICE, RHYTHM_VOICE_COUNT, SNARE_VOICE } from '$lib/services/rhythm-detector';
+import type { RhythmFrame } from '$lib/services/rhythm-tracker';
 import type { VisualizerSettings } from '$lib/types';
 
 const TRIANGLE_SIDE_X = Math.sqrt(3) / 2;
@@ -7,6 +9,33 @@ const TRIANGLE_SIZE_DAMPENING_START_PX = 160;
 const TRIANGLE_SIZE_DAMPENING_EXPONENT = 0.56;
 const TRIANGLE_SIZE_REFERENCE_MAX_PX = 340;
 const MAX_TRIANGLE_SHADOW_BLUR_PX = 18;
+const MIN_DEPTH = 0.72;
+const MAX_DEPTH = 1.62;
+
+/**
+ * Big triangles belong to the kick, mid-sized ones to the snare and small ones to the hi-hat. These
+ * cut the size rolls into roughly equal thirds whatever the configured size range is.
+ */
+const KICK_MIN_SIZE_ROLL = 0.58;
+const SNARE_MIN_SIZE_ROLL = 0.42;
+/** Share of a voice's triangles that flash on each of its onsets. */
+const ONSET_FLASH_SHARE = [1, 0.55, 0.3];
+const FLASH_DECAY_SECONDS = [0.16, 0.12, 0.07];
+/** How much a voice's envelope grows its own triangles. */
+const POP_AMOUNT = [0.22, 0.1, 0.06];
+const SNARE_SNAP_AMOUNT = 0.12;
+
+const IDLE_SPEED = 0.12;
+const PRESENCE_SPEED = 0.5;
+/** Every triangle surges upward on a hit, the drums more than the cymbals. */
+const SURGE_SPEED = [1.6, 0.55, 0.12];
+const OWN_VOICE_SPEED = 0.9;
+
+const FLASH_FILL_ALPHA = 0.7;
+const FLASH_STROKE_MIN = 0.25;
+const FLASH_GLOW_MIN = 0.35;
+const BACKGROUND_FLASH_ALPHA = 0.5;
+const MAX_BACKGROUND_FLASH_ALPHA = 0.3;
 
 interface TriangleParticle {
   x: number;
@@ -15,14 +44,9 @@ interface TriangleParticle {
   baseSpeed: number;
   depth: number;
   alpha: number;
-  bandIndex: number;
+  voice: number;
   flash: number;
-}
-
-interface TriangleRhythm {
-  amplitude: number;
-  pulse: number;
-  isBeat: boolean;
+  snapDirection: number;
 }
 
 interface TriangleVisualizerMetrics {
@@ -35,13 +59,9 @@ export class TriangleVisualizerRenderer {
   private particles: TriangleParticle[] = [];
   private particlesNeedSort = false;
   private lastTimestamp = 0;
-  private rollingEnergy = 0.12;
-  private rollingLow = 0.12;
-  private beatPulse = 0;
-  private lastBeatAt = 0;
   private generationSignature = '';
-  private beatFlashGradient: CanvasGradient | null = null;
-  private beatFlashGradientSignature = '';
+  private backgroundFlashGradient: CanvasGradient | null = null;
+  private backgroundFlashSignature = '';
   private referenceHeight = 0;
   private motionReferenceHeight = 0;
   private observedSelector: string | null = null;
@@ -52,6 +72,9 @@ export class TriangleVisualizerRenderer {
     height: 1,
     displayScale: 1
   };
+  private readonly voiceResponses = new Float64Array(RHYTHM_VOICE_COUNT);
+  private readonly voiceLevels = new Float64Array(RHYTHM_VOICE_COUNT);
+  private readonly flashDecay = new Float64Array(RHYTHM_VOICE_COUNT);
 
   resetParticles(): void {
     this.particles = [];
@@ -93,16 +116,15 @@ export class TriangleVisualizerRenderer {
 
   render(
     context: CanvasRenderingContext2D,
-    values: number[],
+    rhythm: RhythmFrame,
     settings: VisualizerSettings,
     palette: VisualizerPalette,
     timestamp: number,
     metrics: TriangleVisualizerMetrics
   ): void {
     this.metrics = metrics;
-    const { deltaSeconds } = this.getFrameDelta(timestamp);
-    const heightRatio = settings.height;
-    const visualTop = metrics.height * (1 - heightRatio);
+    const deltaSeconds = this.getFrameDelta(timestamp);
+    const visualTop = metrics.height * (1 - settings.height);
     this.referenceHeight = this.getReferenceHeight();
     this.motionReferenceHeight = this.getMotionReferenceHeight();
     const generationSignature = this.getGenerationSignature(settings);
@@ -112,24 +134,10 @@ export class TriangleVisualizerRenderer {
       this.resetParticles();
     }
 
-    this.ensureParticles(settings, values.length);
+    this.ensureParticles(settings);
     this.sortParticlesIfNeeded();
-
-    const rhythm = this.updateRhythm(values, timestamp, deltaSeconds);
-
-    if (rhythm.isBeat) {
-      const flashCount = Math.ceil(2 + rhythm.amplitude * 6);
-
-      for (let index = 0; index < flashCount; index += 1) {
-        const particle = this.particles[Math.floor(Math.random() * this.particles.length)];
-
-        if (!particle) {
-          continue;
-        }
-
-        particle.flash = Math.max(particle.flash, randomRange(0.46, 1));
-      }
-    }
+    this.updateVoices(rhythm, settings, deltaSeconds);
+    this.triggerFlashes(rhythm);
 
     const borderWidth = settings.triangleBorderWidth * metrics.displayScale;
 
@@ -138,30 +146,73 @@ export class TriangleVisualizerRenderer {
       context.lineWidth = borderWidth;
     }
 
+    const surge =
+      this.voiceLevels[KICK_VOICE] * SURGE_SPEED[KICK_VOICE] +
+      this.voiceLevels[SNARE_VOICE] * SURGE_SPEED[SNARE_VOICE] +
+      this.voiceLevels[HAT_VOICE] * SURGE_SPEED[HAT_VOICE];
+
     for (const particle of this.particles) {
-      const bandValue = values[particle.bandIndex] ?? rhythm.amplitude;
-      const activity = Math.max(rhythm.amplitude * 0.62, bandValue);
-      const speedMultiplier = 0.12 + (activity * 1.9 + rhythm.pulse * 0.58) * settings.triangleReactiveSpeed;
+      const ownLevel = this.voiceLevels[particle.voice];
+      const speedMultiplier =
+        IDLE_SPEED +
+        (rhythm.presence * PRESENCE_SPEED + surge + ownLevel * OWN_VOICE_SPEED) * settings.triangleReactiveSpeed;
 
-      particle.flash = Math.max(0, particle.flash - deltaSeconds * (2.4 + activity * 1.4));
+      particle.flash *= this.flashDecay[particle.voice];
       particle.y -= particle.baseSpeed * speedMultiplier * deltaSeconds;
-
-      const visibilityAlpha = this.getVisibilityAlpha(particle, visualTop);
 
       if (
         particle.y + particle.size * 0.5 <
         visualTop - particle.size * TRIANGLE_EDGE_FADE_SIZE_FACTOR
       ) {
-        Object.assign(particle, this.createParticle(settings, values.length));
+        Object.assign(particle, this.createParticle(settings));
         this.particlesNeedSort = true;
         continue;
       }
 
-      this.drawParticle(context, particle, palette, settings, bandValue, rhythm.pulse, borderWidth, visibilityAlpha);
+      this.drawParticle(
+        context,
+        particle,
+        palette,
+        settings.transparency,
+        rhythm.presence,
+        borderWidth,
+        this.getVisibilityAlpha(particle, visualTop)
+      );
     }
 
-    this.drawBeatFlash(context, heightRatio, palette, settings.transparency, rhythm.pulse);
+    this.drawBackgroundFlash(
+      context,
+      settings.height,
+      palette,
+      settings.transparency,
+      rhythm.envelopes[KICK_VOICE] * settings.triangleBackgroundFlash
+    );
     this.sortParticlesIfNeeded();
+  }
+
+  private updateVoices(rhythm: RhythmFrame, settings: VisualizerSettings, deltaSeconds: number): void {
+    this.voiceResponses[KICK_VOICE] = settings.triangleKickResponse;
+    this.voiceResponses[SNARE_VOICE] = settings.triangleSnareResponse;
+    this.voiceResponses[HAT_VOICE] = settings.triangleHatResponse;
+
+    for (let voice = 0; voice < RHYTHM_VOICE_COUNT; voice += 1) {
+      this.voiceLevels[voice] = rhythm.envelopes[voice] * this.voiceResponses[voice];
+      this.flashDecay[voice] = Math.exp(-deltaSeconds / FLASH_DECAY_SECONDS[voice]);
+    }
+  }
+
+  private triggerFlashes(rhythm: RhythmFrame): void {
+    if (rhythm.onsets[KICK_VOICE] <= 0 && rhythm.onsets[SNARE_VOICE] <= 0 && rhythm.onsets[HAT_VOICE] <= 0) {
+      return;
+    }
+
+    for (const particle of this.particles) {
+      const onset = rhythm.onsets[particle.voice];
+
+      if (onset > 0 && Math.random() < ONSET_FLASH_SHARE[particle.voice]) {
+        particle.flash = Math.max(particle.flash, Math.min(1, onset * this.voiceResponses[particle.voice]));
+      }
+    }
   }
 
   private updateReferenceHeight(): void {
@@ -224,11 +275,11 @@ export class TriangleVisualizerRenderer {
     ].join(':');
   }
 
-  private ensureParticles(settings: VisualizerSettings, bandCount: number): void {
+  private ensureParticles(settings: VisualizerSettings): void {
     const targetCount = Math.round(settings.triangleCount);
 
     while (this.particles.length < targetCount) {
-      this.particles.push(this.createParticle(settings, bandCount));
+      this.particles.push(this.createParticle(settings));
       this.particlesNeedSort = true;
     }
 
@@ -238,17 +289,19 @@ export class TriangleVisualizerRenderer {
     }
   }
 
-  private createParticle(settings: VisualizerSettings, bandCount: number): TriangleParticle {
+  private createParticle(settings: VisualizerSettings): TriangleParticle {
     const { width, height } = this.metrics;
     const heightRatio = settings.height;
     const visualTop = height * (1 - heightRatio);
     const visualHeight = Math.max(1, height - visualTop);
-    const depth = randomRange(0.72, 1.62);
+    const depthRoll = Math.random();
+    const sizeRoll = Math.random();
+    const depth = MIN_DEPTH + depthRoll * (MAX_DEPTH - MIN_DEPTH);
     const sizeReferenceHeight = Math.max(1, this.referenceHeight || height);
     const motionReferenceHeight = Math.max(sizeReferenceHeight, this.motionReferenceHeight * heightRatio);
     const minSize = Math.max(8, sizeReferenceHeight * settings.triangleMinSize);
     const maxSize = Math.max(minSize + 4, sizeReferenceHeight * settings.triangleMaxSize);
-    const size = randomRange(minSize, maxSize) * depth;
+    const size = (minSize + sizeRoll * (maxSize - minSize)) * depth;
     const xMargin = Math.min(width * 0.12, size * 0.28);
 
     return {
@@ -261,8 +314,9 @@ export class TriangleVisualizerRenderer {
         settings.triangleBaseSpeed,
       depth,
       alpha: randomRange(0.48, 0.9),
-      bandIndex: Math.floor(randomRange(0, Math.max(1, bandCount))),
-      flash: 0
+      voice: pickVoice((depthRoll + sizeRoll) / 2),
+      flash: 0,
+      snapDirection: Math.random() < 0.5 ? -1 : 1
     };
   }
 
@@ -287,56 +341,21 @@ export class TriangleVisualizerRenderer {
     this.particlesNeedSort = false;
   }
 
-  private getFrameDelta(timestamp: number): { deltaSeconds: number } {
+  private getFrameDelta(timestamp: number): number {
     const deltaSeconds = this.lastTimestamp
       ? Math.min(0.08, Math.max(0.001, (timestamp - this.lastTimestamp) / 1000))
       : 1 / 60;
 
     this.lastTimestamp = timestamp;
-    return { deltaSeconds };
-  }
-
-  private updateRhythm(values: number[], timestamp: number, deltaSeconds: number): TriangleRhythm {
-    const low = average(values, 0, 18);
-    const mid = average(values, 18, 46);
-    const high = average(values, 46, values.length);
-    const energy = clamp01(low * 0.5 + mid * 0.32 + high * 0.18);
-    const previousEnergy = this.rollingEnergy;
-    const previousLow = this.rollingLow;
-    const onset = energy - previousEnergy;
-    const lowOnset = low - previousLow;
-    const enoughBeatGap = timestamp - this.lastBeatAt > 145;
-    const isBeat =
-      enoughBeatGap &&
-      energy > 0.12 &&
-      (onset > 0.055 + previousEnergy * 0.12 ||
-        lowOnset > 0.065 + previousLow * 0.1 ||
-        (energy > 0.62 && onset > 0.025));
-
-    this.beatPulse *= Math.pow(0.035, deltaSeconds);
-
-    if (isBeat) {
-      this.beatPulse = Math.max(this.beatPulse, Math.min(1, 0.38 + energy * 0.78));
-      this.lastBeatAt = timestamp;
-    }
-
-    this.rollingEnergy = previousEnergy * 0.94 + Math.max(energy, 0.025) * 0.06;
-    this.rollingLow = previousLow * 0.92 + Math.max(low, 0.025) * 0.08;
-
-    return {
-      amplitude: Math.pow(energy, 0.85),
-      pulse: this.beatPulse,
-      isBeat
-    };
+    return deltaSeconds;
   }
 
   private drawParticle(
     context: CanvasRenderingContext2D,
     particle: TriangleParticle,
     palette: VisualizerPalette,
-    settings: VisualizerSettings,
-    bandValue: number,
-    pulse: number,
+    baseAlpha: number,
+    presence: number,
     borderWidth: number,
     visibilityAlpha: number
   ): void {
@@ -344,12 +363,13 @@ export class TriangleVisualizerRenderer {
       return;
     }
 
-    const baseAlpha = settings.transparency;
-    const flash = Math.max(particle.flash, pulse * 0.62);
-    const size = particle.size;
-    const fillColor = particle.depth > 1.08 ? palette.mid : palette.low;
-    const strokeColor = flash > 0.28 ? palette.high : palette.mid;
-    const x = particle.x;
+    const level = this.voiceLevels[particle.voice];
+    const flash = particle.flash;
+    const size = particle.size * (1 + level * POP_AMOUNT[particle.voice]);
+    const x =
+      particle.voice === SNARE_VOICE
+        ? particle.x + particle.snapDirection * level * particle.size * SNARE_SNAP_AMOUNT
+        : particle.x;
     const y = particle.y;
 
     context.beginPath();
@@ -357,65 +377,65 @@ export class TriangleVisualizerRenderer {
     context.lineTo(x + size * TRIANGLE_SIDE_X, y + size * 0.5);
     context.lineTo(x - size * TRIANGLE_SIDE_X, y + size * 0.5);
     context.closePath();
-    context.globalAlpha = Math.min(
-      0.94,
-      baseAlpha * visibilityAlpha * (particle.alpha * (0.72 + bandValue * 0.52) + flash * 0.32)
-    );
-    context.fillStyle = fillColor;
+    context.globalAlpha = Math.min(0.94, baseAlpha * visibilityAlpha * particle.alpha * (0.7 + presence * 0.4));
+    context.fillStyle = particle.depth > 1.08 ? palette.mid : palette.low;
     context.fill();
 
+    if (flash > 0.02) {
+      context.globalAlpha = Math.min(0.94, baseAlpha * visibilityAlpha * flash * FLASH_FILL_ALPHA);
+      context.fillStyle = palette.high;
+      context.fill();
+    }
+
     if (borderWidth > 0) {
-      context.globalAlpha = Math.min(1, baseAlpha * visibilityAlpha * (0.72 + bandValue * 0.36 + flash * 0.72));
-      context.strokeStyle = strokeColor;
-      context.shadowColor = flash > 0.18 && visibilityAlpha > 0.18 ? palette.glow : 'transparent';
-      context.shadowBlur =
-        flash > 0.18 && visibilityAlpha > 0.18
-          ? Math.min(size * 0.18, MAX_TRIANGLE_SHADOW_BLUR_PX * this.metrics.displayScale)
-          : 0;
+      const glowing = flash > FLASH_GLOW_MIN && visibilityAlpha > 0.18;
+
+      context.globalAlpha = Math.min(1, baseAlpha * visibilityAlpha * (0.7 + presence * 0.3 + flash * 0.7));
+      context.strokeStyle = flash > FLASH_STROKE_MIN ? palette.high : palette.mid;
+      context.shadowColor = glowing ? palette.glow : 'transparent';
+      context.shadowBlur = glowing
+        ? Math.min(size * 0.18, MAX_TRIANGLE_SHADOW_BLUR_PX * this.metrics.displayScale)
+        : 0;
       context.stroke();
       context.shadowBlur = 0;
     }
   }
 
-  private drawBeatFlash(
+  private drawBackgroundFlash(
     context: CanvasRenderingContext2D,
     heightRatio: number,
     palette: VisualizerPalette,
     baseAlpha: number,
-    pulse: number
+    level: number
   ): void {
-    if (pulse <= 0.02) {
+    if (level <= 0.02) {
       return;
     }
 
     const { width, height } = this.metrics;
     const visualTop = height * (1 - heightRatio);
-    const gradientSignature = `${width}:${height}:${visualTop}:${palette.high}:${palette.mid}:${palette.low}`;
+    const signature = `${width}:${height}:${visualTop}:${palette.high}:${palette.mid}:${palette.low}`;
 
-    if (!this.beatFlashGradient || this.beatFlashGradientSignature !== gradientSignature) {
-      this.beatFlashGradient = context.createLinearGradient(0, visualTop, 0, height);
-      this.beatFlashGradient.addColorStop(0, palette.high);
-      this.beatFlashGradient.addColorStop(0.52, palette.mid);
-      this.beatFlashGradient.addColorStop(1, palette.low);
-      this.beatFlashGradientSignature = gradientSignature;
+    if (!this.backgroundFlashGradient || this.backgroundFlashSignature !== signature) {
+      this.backgroundFlashGradient = context.createLinearGradient(0, visualTop, 0, height);
+      this.backgroundFlashGradient.addColorStop(0, palette.high);
+      this.backgroundFlashGradient.addColorStop(0.52, palette.mid);
+      this.backgroundFlashGradient.addColorStop(1, palette.low);
+      this.backgroundFlashSignature = signature;
     }
 
-    context.globalAlpha = Math.min(0.32, baseAlpha * pulse * 0.62);
-    context.fillStyle = this.beatFlashGradient;
+    context.globalAlpha = Math.min(MAX_BACKGROUND_FLASH_ALPHA, baseAlpha * level * BACKGROUND_FLASH_ALPHA);
+    context.fillStyle = this.backgroundFlashGradient;
     context.fillRect(0, visualTop, width, height - visualTop);
   }
 }
 
-function average(values: number[], start: number, end: number): number {
-  const normalizedStart = Math.max(0, start);
-  const normalizedEnd = Math.min(values.length, end);
-  let total = 0;
-
-  for (let index = normalizedStart; index < normalizedEnd; index += 1) {
-    total += values[index];
+function pickVoice(sizeRoll: number): number {
+  if (sizeRoll >= KICK_MIN_SIZE_ROLL) {
+    return KICK_VOICE;
   }
 
-  return total / Math.max(normalizedEnd - normalizedStart, 1);
+  return sizeRoll >= SNARE_MIN_SIZE_ROLL ? SNARE_VOICE : HAT_VOICE;
 }
 
 function clamp01(value: number): number {

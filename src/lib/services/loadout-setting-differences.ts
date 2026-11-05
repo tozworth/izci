@@ -35,6 +35,12 @@ export type LoadoutSettingDifferenceKey =
   | 'visualizerTriangleMaxSize'
   | 'visualizerTriangleBaseSpeed'
   | 'visualizerTriangleReactiveSpeed'
+  | 'visualizerTriangleBeatSensitivity'
+  | 'visualizerTriangleSyncOffsetMs'
+  | 'visualizerTriangleKickResponse'
+  | 'visualizerTriangleSnareResponse'
+  | 'visualizerTriangleHatResponse'
+  | 'visualizerTriangleBackgroundFlash'
   | 'visualizerTriangleBorderWidth';
 
 export interface LoadoutSettingDifference {
@@ -104,6 +110,12 @@ export function getLoadoutSettingDifferences(
       addDifference(differences, 'visualizerTriangleMaxSize', visualizer.triangleMaxSize, DEFAULT_VISUALIZER_SETTINGS.triangleMaxSize);
       addDifference(differences, 'visualizerTriangleBaseSpeed', visualizer.triangleBaseSpeed, DEFAULT_VISUALIZER_SETTINGS.triangleBaseSpeed);
       addDifference(differences, 'visualizerTriangleReactiveSpeed', visualizer.triangleReactiveSpeed, DEFAULT_VISUALIZER_SETTINGS.triangleReactiveSpeed);
+      addDifference(differences, 'visualizerTriangleBeatSensitivity', visualizer.triangleBeatSensitivity, DEFAULT_VISUALIZER_SETTINGS.triangleBeatSensitivity);
+      addDifference(differences, 'visualizerTriangleSyncOffsetMs', visualizer.triangleSyncOffsetMs, DEFAULT_VISUALIZER_SETTINGS.triangleSyncOffsetMs);
+      addDifference(differences, 'visualizerTriangleKickResponse', visualizer.triangleKickResponse, DEFAULT_VISUALIZER_SETTINGS.triangleKickResponse);
+      addDifference(differences, 'visualizerTriangleSnareResponse', visualizer.triangleSnareResponse, DEFAULT_VISUALIZER_SETTINGS.triangleSnareResponse);
+      addDifference(differences, 'visualizerTriangleHatResponse', visualizer.triangleHatResponse, DEFAULT_VISUALIZER_SETTINGS.triangleHatResponse);
+      addDifference(differences, 'visualizerTriangleBackgroundFlash', visualizer.triangleBackgroundFlash, DEFAULT_VISUALIZER_SETTINGS.triangleBackgroundFlash);
       addDifference(differences, 'visualizerTriangleBorderWidth', visualizer.triangleBorderWidth, DEFAULT_VISUALIZER_SETTINGS.triangleBorderWidth);
     }
   }

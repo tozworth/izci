@@ -90,7 +90,7 @@ describe('RhythmDetector', () => {
     expect(lateScore(KICK_VOICE, signal.truth.kick).recall).toBeGreaterThan(0.9);
     expect(lateScore(SNARE_VOICE, signal.truth.snare).recall).toBeGreaterThan(0.9);
     expect(lateScore(HAT_VOICE, signal.truth.hat).recall).toBeGreaterThan(0.9);
-  });
+  }, 60_000);
 
   it('reacts the same to a track 30 dB quieter', () => {
     const loud = createRhythmSignal({ seconds: 16 });

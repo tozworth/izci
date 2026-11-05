@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { extractArtworkPalette, type VisualizerPalette } from '$lib/services/artwork-palette';
   import { visualizerService } from '$lib/services/visualizer';
+  import { RhythmTracker } from '$lib/services/rhythm-tracker';
   import { DEFAULT_VISUALIZER_SETTINGS, visualizerSettings } from '$lib/stores/visualizer-settings';
   import { TriangleVisualizerRenderer } from '$lib/components/visualizers/triangles';
   import type { VisualizerSettings } from '$lib/types';
@@ -52,6 +53,7 @@
   let paletteCacheDirty = true;
   let lastPaletteRefreshAt = 0;
   const triangleRenderer = new TriangleVisualizerRenderer();
+  const rhythmTracker = new RhythmTracker();
   let resizeObserver: ResizeObserver | null = null;
   let paletteMutationObserver: MutationObserver | null = null;
   let mounted = false;
@@ -175,12 +177,7 @@
       values[index] = total / (end - start) / 255;
     }
 
-    const normalizationStrength =
-      settings.style === 'triangles'
-        ? DEFAULT_VISUALIZER_SETTINGS.normalizationStrength
-        : settings.normalizationStrength;
-
-    return normalizeBands(values, normalizationStrength);
+    return normalizeBands(values, settings.normalizationStrength);
   }
 
   function normalizeBands(values: number[], strength: number): number[] {
@@ -316,7 +313,6 @@
 
     lastRenderedAt = timestamp;
 
-    const values = sampleBands(settings);
     const palette = getPalette();
     clearVisualizerCanvas(context);
     context.save();
@@ -334,20 +330,22 @@
 
     context.globalAlpha = settings.transparency;
 
-    if (settings.style === 'wave') {
-      triangleRenderer.resetFrameTiming();
-      drawWave(context, values, settings.height, palette);
-    } else if (settings.style === 'bars') {
-      triangleRenderer.resetFrameTiming();
-      drawBars(context, values, settings.height, palette);
-    } else if (settings.style === 'mirror') {
-      triangleRenderer.resetFrameTiming();
-      drawMirror(context, values, settings.height, palette);
-    } else if (settings.style === 'blocks') {
-      triangleRenderer.resetFrameTiming();
-      drawBlocks(context, values, settings.height, palette, settings.transparency);
+    if (settings.style === 'triangles') {
+      const rhythm = rhythmTracker.sample(timestamp, settings.triangleBeatSensitivity, settings.triangleSyncOffsetMs);
+      triangleRenderer.render(context, rhythm, settings, palette, timestamp, getVisualizerMetrics());
     } else {
-      triangleRenderer.render(context, values, settings, palette, timestamp, getVisualizerMetrics());
+      const values = sampleBands(settings);
+      triangleRenderer.resetFrameTiming();
+
+      if (settings.style === 'wave') {
+        drawWave(context, values, settings.height, palette);
+      } else if (settings.style === 'bars') {
+        drawBars(context, values, settings.height, palette);
+      } else if (settings.style === 'mirror') {
+        drawMirror(context, values, settings.height, palette);
+      } else {
+        drawBlocks(context, values, settings.height, palette, settings.transparency);
+      }
     }
 
     context.restore();
@@ -467,6 +465,7 @@
   onMount(() => {
     const unsubscribeSource = visualizerService.source.subscribe((nextSource) => {
       analyser = nextSource?.analyser ?? null;
+      rhythmTracker.setAnalyser(nextSource?.rhythmAnalyser ?? null);
     });
     const unsubscribeSettings = visualizerSettings.subscribe((nextSettings) => {
       currentSettings = nextSettings;

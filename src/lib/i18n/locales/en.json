@@ -1635,7 +1635,31 @@
       },
       "triangleReactiveSpeed": {
         "title": "Reactive rise speed",
-        "hint": "Multiplies the extra upward speed added by amplitude and beat pulses."
+        "hint": "Multiplies the extra upward speed added by loudness and drum hits."
+      },
+      "triangleBeatSensitivity": {
+        "title": "Hit sensitivity",
+        "hint": "Scales how easily drum and cymbal hits are detected. Higher values also catch softer hits."
+      },
+      "triangleSyncOffset": {
+        "title": "Hit timing offset",
+        "hint": "Shifts triangle reactions relative to the timing calculated from your audio output latency. Raise it if triangles react before you hear the hit."
+      },
+      "triangleKickResponse": {
+        "title": "Kick response",
+        "hint": "Multiplies how much large triangles swell and all triangles surge upward on kick hits."
+      },
+      "triangleSnareResponse": {
+        "title": "Snare response",
+        "hint": "Multiplies how much medium triangles flash and snap sideways on snare hits."
+      },
+      "triangleHatResponse": {
+        "title": "Hi-hat response",
+        "hint": "Multiplies how much small triangles sparkle on hi-hat and cymbal hits."
+      },
+      "triangleBackgroundFlash": {
+        "title": "Background flash",
+        "hint": "Multiplies the flash that lights the visualizer area on kick hits."
       },
       "triangleBorderWidth": {
         "title": "Border thickness",

@@ -204,6 +204,12 @@
           $visualizerSettings.triangleMaxSize !== DEFAULT_VISUALIZER_SETTINGS.triangleMaxSize ||
           $visualizerSettings.triangleBaseSpeed !== DEFAULT_VISUALIZER_SETTINGS.triangleBaseSpeed ||
           $visualizerSettings.triangleReactiveSpeed !== DEFAULT_VISUALIZER_SETTINGS.triangleReactiveSpeed ||
+          $visualizerSettings.triangleBeatSensitivity !== DEFAULT_VISUALIZER_SETTINGS.triangleBeatSensitivity ||
+          $visualizerSettings.triangleSyncOffsetMs !== DEFAULT_VISUALIZER_SETTINGS.triangleSyncOffsetMs ||
+          $visualizerSettings.triangleKickResponse !== DEFAULT_VISUALIZER_SETTINGS.triangleKickResponse ||
+          $visualizerSettings.triangleSnareResponse !== DEFAULT_VISUALIZER_SETTINGS.triangleSnareResponse ||
+          $visualizerSettings.triangleHatResponse !== DEFAULT_VISUALIZER_SETTINGS.triangleHatResponse ||
+          $visualizerSettings.triangleBackgroundFlash !== DEFAULT_VISUALIZER_SETTINGS.triangleBackgroundFlash ||
           $visualizerSettings.triangleBorderWidth !== DEFAULT_VISUALIZER_SETTINGS.triangleBorderWidth;
         break;
       case 'patterns':

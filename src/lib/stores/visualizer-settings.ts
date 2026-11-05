@@ -33,6 +33,12 @@ export const DEFAULT_VISUALIZER_SETTINGS: VisualizerSettings = {
   triangleMaxSize: 0.56,
   triangleBaseSpeed: 1,
   triangleReactiveSpeed: 1,
+  triangleBeatSensitivity: 1,
+  triangleSyncOffsetMs: 0,
+  triangleKickResponse: 1,
+  triangleSnareResponse: 1,
+  triangleHatResponse: 1,
+  triangleBackgroundFlash: 1,
   triangleBorderWidth: 1,
   milkDropPreset: '',
   milkDropCyclePresets: true,
@@ -97,6 +103,14 @@ export function normalizeVisualizerSettings(value: unknown): VisualizerSettings 
       0,
       3
     ),
+    triangleBeatSensitivity: normalizeNumber(source.triangleBeatSensitivity, DEFAULT_VISUALIZER_SETTINGS.triangleBeatSensitivity, 0.25, 2),
+    triangleSyncOffsetMs: Math.round(
+      normalizeNumber(source.triangleSyncOffsetMs, DEFAULT_VISUALIZER_SETTINGS.triangleSyncOffsetMs, -150, 250)
+    ),
+    triangleKickResponse: normalizeNumber(source.triangleKickResponse, DEFAULT_VISUALIZER_SETTINGS.triangleKickResponse, 0, 2),
+    triangleSnareResponse: normalizeNumber(source.triangleSnareResponse, DEFAULT_VISUALIZER_SETTINGS.triangleSnareResponse, 0, 2),
+    triangleHatResponse: normalizeNumber(source.triangleHatResponse, DEFAULT_VISUALIZER_SETTINGS.triangleHatResponse, 0, 2),
+    triangleBackgroundFlash: normalizeNumber(source.triangleBackgroundFlash, DEFAULT_VISUALIZER_SETTINGS.triangleBackgroundFlash, 0, 2),
     triangleBorderWidth: normalizeNumber(source.triangleBorderWidth, DEFAULT_VISUALIZER_SETTINGS.triangleBorderWidth, 0, 12),
     milkDropPreset: typeof source.milkDropPreset === 'string' ? source.milkDropPreset.trim() : '',
     milkDropCyclePresets: typeof source.milkDropCyclePresets === 'boolean'

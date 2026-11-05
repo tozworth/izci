@@ -190,6 +190,7 @@ Reviewed 2026-09-29 against git history through `b2fa55c` (2026-09-28), with cha
 - Visualizer color source: theme or artwork palette
 - Visualizer height, opacity, frame cap, band normalization
 - Rhythm-triangle count, size range, rise speeds, border thickness
+- Rhythm-triangle hit sensitivity, hit timing offset, kick/snare/hi-hat response, background flash
 - Now Playing open-when-maximized toggle
 - Now Playing side-chrome auto-hide timer
 - Resizable, pinnable left/right Now Playing flyouts with movable workspace tabs

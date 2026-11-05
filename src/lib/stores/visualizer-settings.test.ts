@@ -26,6 +26,19 @@ describe('visualizer settings', () => {
     expect(visualizerSettings.getSnapshot().milkDropResolution).toBe(0.5);
   });
 
+  it('bounds triangle rhythm tweaks and keeps the sync offset in whole milliseconds', () => {
+    expect(normalizeVisualizerSettings({
+      triangleBeatSensitivity: 0, triangleSyncOffsetMs: 12.4, triangleKickResponse: -1,
+      triangleSnareResponse: 9, triangleHatResponse: 'loud', triangleBackgroundFlash: 3
+    })).toMatchObject({
+      triangleBeatSensitivity: 0.25, triangleSyncOffsetMs: 12, triangleKickResponse: 0,
+      triangleSnareResponse: 2, triangleHatResponse: DEFAULT_VISUALIZER_SETTINGS.triangleHatResponse,
+      triangleBackgroundFlash: 2
+    });
+    expect(normalizeVisualizerSettings({ triangleSyncOffsetMs: -999 }).triangleSyncOffsetMs).toBe(-150);
+    expect(normalizeVisualizerSettings({ triangleSyncOffsetMs: 999 }).triangleSyncOffsetMs).toBe(250);
+  });
+
   it('bounds expensive rendering and timing settings and rejects malformed values', () => {
     expect(normalizeVisualizerSettings({
       style: 'invalid', milkDropPreset: {}, milkDropCyclePresets: 'false',
