@@ -1,5 +1,40 @@
 # libzci implementation log
 
+## 2026-11-10: A2 persistence probe — catalog + settings survive OPFS reopen
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk in headless Helium
+  (fresh temp profile, muted, production `dist/` on a temp port with
+  `?libzci-profile=1`) under a throwaway `persistprobe15` profile: wrote a
+  catalog managed-root row (`browser_handle` locator, shape-validated only —
+  no genuine handle needed for the SQL row) and a full settings row
+  (shuffle, `all` repeat, 3 s restart, 0.5 volume, track RG +1.5 dB,
+  45 s play-count threshold), then terminated the worker and reopened the
+  same profile with a fresh worker.
+- Results: `root` outcome id 1 at catalog revision 1; `settings` outcome at
+  revision 2 with the snapshot echoing the full row. After reopen, `roots`
+  returns the identical root config and the fresh snapshot carries the
+  identical settings row (`roots stable: true; settings stable: true`) —
+  catalog tables and the settings row persist across OPFS reopen with zero
+  worker, page, and console errors throughout. PERSIST PASS on the first
+  run, throwaway profile removed afterwards.
+- Limits (unchanged): managed scans still need genuine FSA directory
+  handles; owner takeover stays an explicit gap. The probe script lived
+  under the crude-pwa harness and was deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,820 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium persistence probe: PERSIST PASS (root id 1 + full
+  settings row stable across reopen, zero worker/page/console errors).
+
 ## 2026-11-10: A2 hundred-thirtieth slice — ingest-batch posting path
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
