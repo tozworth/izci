@@ -1,6 +1,6 @@
 import type { CoreSnapshot } from './protocol';
 import type { CoreQueueCommand } from './queue-commands';
-import { buildCheckpointCommand } from './queue-commands';
+import { buildCheckpointCommand, buildNextCommand } from './queue-commands';
 import {
   buildProgressCheckpoint,
   checkpointPositionSeconds
@@ -124,4 +124,42 @@ export function buildTransportEventCheckpoint(
     return buildCheckpointCommand(transportPositionSeconds(snapshot), value);
   }
   return buildCheckpointCommand(transportPositionSeconds(snapshot), subsong);
+}
+
+export interface EndedAdvanceResult {
+  /** Final position checkpoint (`null` when not ended or already advanced). */
+  readonly checkpoint: CoreQueueCommand | null;
+  /** Queue advance (`next(ended:true)`, `null` unless advancing). */
+  readonly next: CoreQueueCommand | null;
+  /** Generation to record as handled when advancing, else `null`. */
+  readonly markGeneration: number | null;
+}
+
+/**
+ * Plan the Ended queue advancement, mirroring the crude output `finished`
+ * path (checkpoint + `next(ended:true)` once per generation).
+ *
+ * The `endedGeneration` guard lives caller-side: pass the last handled
+ * generation (or `null` before the first). Non-`Ended` snapshots and
+ * already-handled generations yield all `null`. Unconvertible positions
+ * throw, like other event edges.
+ */
+export function planEndedAdvance(
+  snapshot: CoreSnapshot,
+  lastEndedGeneration: number | null
+): EndedAdvanceResult {
+  if (lastEndedGeneration !== null) {
+    if (!Number.isSafeInteger(lastEndedGeneration) || lastEndedGeneration < 0) {
+      throw new Error(`Invalid last ended generation: ${String(lastEndedGeneration)}`);
+    }
+  }
+  if (snapshot.state !== 'Ended') return { checkpoint: null, next: null, markGeneration: null };
+  if (lastEndedGeneration !== null && snapshot.generation === lastEndedGeneration) {
+    return { checkpoint: null, next: null, markGeneration: null };
+  }
+  return {
+    checkpoint: buildTransportEventCheckpoint(snapshot, 'ended'),
+    next: buildNextCommand(true),
+    markGeneration: snapshot.generation
+  };
 }

@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-second slice — Ended queue advancement
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited the crude output `finished` path: on `Ended` it checkpoints the
+  final position once per generation (`endedGeneration` guard) and issues
+  `next(ended:true)`. Svelte `transport-sync` pinned progress and event-edge
+  checkpoints but had no Ended→advance helper — the document loop could
+  double-advance or miss the final checkpoint.
+- Extended `transport-sync.ts` with `planEndedAdvance(snapshot,
+  lastEndedGeneration)`: non-`Ended` and already-handled generations yield
+  all `null`; otherwise returns the final checkpoint (current timeline via
+  `transportPositionSeconds`) + `next(ended:true)` + `markGeneration` to
+  record. Unconvertible positions throw like other event edges; invalid
+  stored generations throw.
+- Extended `transport-sync.test.ts` with once-per-generation, non-Ended,
+  already-handled, and invalid-generation coverage.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`transport-sync`): 5 passed.
+
 ## 2026-11-09: A2 ninety-first slice — catalog add input builder
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

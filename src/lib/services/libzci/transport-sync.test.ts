@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CoreSnapshot } from './protocol';
 import {
   buildTransportEventCheckpoint,
+  planEndedAdvance,
   planTransportProgress,
   transportPositionSeconds,
   transportSubsong
@@ -90,5 +91,23 @@ describe('transport sync composer', () => {
     });
     expect(() => buildTransportEventCheckpoint(core(), 'seek', Number.NaN)).toThrow();
     expect(() => buildTransportEventCheckpoint(core(), 'subsong', -1)).toThrow();
+  });
+
+  it('advances the queue once per Ended generation', () => {
+    const ended = planEndedAdvance(core({ state: 'Ended' }), null);
+    expect(ended.checkpoint).toEqual({ kind: 'checkpoint', position_seconds: 2, subsong: 2 });
+    expect(ended.next).toEqual({ kind: 'next', ended: true });
+    expect(ended.markGeneration).toBe(7);
+    expect(planEndedAdvance(core({ state: 'Playing' }), null)).toEqual({
+      checkpoint: null,
+      next: null,
+      markGeneration: null
+    });
+    expect(planEndedAdvance(core({ state: 'Ended' }), 7)).toEqual({
+      checkpoint: null,
+      next: null,
+      markGeneration: null
+    });
+    expect(() => planEndedAdvance(core({ state: 'Ended' }), -1)).toThrow();
   });
 });
