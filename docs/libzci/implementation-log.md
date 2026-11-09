@@ -21,6 +21,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`shared-liveness`): 3 passed.
+- Full verification rerun 2026-11-09 (slices 91–95): `npm test` 291 files /
+  1,684 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,562.05 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 ninety-fourth slice — file size cap alignment
 
