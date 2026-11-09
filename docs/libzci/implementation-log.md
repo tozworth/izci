@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-tenth slice — manual navigation intent map
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new mapper only; bindings untouched). This slice
+does not close A2.
+
+- Audited the navigation seam: `playback-commands.ts` resolves start/step/
+  previous through the legacy `queue-navigation` shuffle session while core
+  owns order plus the `settings` shuffle/repeat row; automatic end-of-track
+  already has `planEndedAdvance`, but the manual path (tap/double-click,
+  next/previous buttons) had no pinned mapping — future wiring could send
+  manual next as an Ended advance or branch restart/step document-side.
+- New `queue-navigation-map.ts`: `planNavigationCommand` maps `start` →
+  `play(id)`, `next` → `next(ended:false)`, and `previous` →
+  `previous(position_seconds)` with the current timeline position (core
+  applies `previous_restart_seconds` from settings). Validation reuses the
+  command builders. Pure, no stores or audio.
+- New `queue-navigation-map.test.ts` pins all three intents, invalid
+  occurrence/position rejections, and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-navigation-map`, `queue-commands`): 12 passed.
+- Full verification rerun 2026-11-09 (slice 110): `npm test` 302 files /
+  1732 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-ninth slice — ingest batch splitter
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
