@@ -96,7 +96,7 @@ typecheck/unit/build evidence but no live execution yet.
 Queue/library persistence cutover, file-access ownership, and the remaining
 domain/transport/mobile/Oda wiring are the next slices; the browser video path
 stays native. See the latest
-[A2 implementation-log entries](implementation-log.md#2026-11-09-a2-ninetieth-slice--owner-channel-wiring).
+[A2 implementation-log entries](implementation-log.md#2026-11-09-a2-ninety-first-slice--catalog-add-input-builder).
 Preserve ordinary izci profiles/grants throughout adoption; sound checks use
 muted/low output.
 
