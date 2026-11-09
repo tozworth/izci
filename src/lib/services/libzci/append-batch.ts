@@ -3,6 +3,8 @@ import {
   CORE_MAX_APPEND_BATCH,
   type CoreQueueCommand
 } from './queue-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
 import type { TrackItem } from '$lib/types';
 
 /**
@@ -22,7 +24,33 @@ import type { TrackItem } from '$lib/types';
  * - every emitted batch revalidates through `buildAppendCommand`.
  *
  * Nothing here reads files, opens workers, or writes SQL.
+ *
+ * The posting step (`postAppendBatches`) splits via the existing splitter
+ * (inheriting its budgets and validation) and posts sequentially through
+ * `executeOwnerCommand` — drop order preserved, worker load bounded,
+ * mirroring `postIngestBatches` / `postDocumentDispatch` — collecting the
+ * owner outcomes. Validation throws before anything posts; a failing batch
+ * rejects after earlier batches landed.
  */
+
+/**
+ * Split tracks and post every batch in order through the owner client,
+ * collecting the owner outcomes. Posting stays sequential (drop order
+ * preserved, worker load bounded — mirroring `postIngestBatches`); a
+ * failing batch rejects after earlier batches landed.
+ */
+export async function postAppendBatches(
+  client: CoreOwnerClient,
+  tracks: TrackItem[],
+  keyPrefix?: string | ((batch: number) => string)
+): Promise<CoreProfileOutcome[]> {
+  const batches = splitAppendBatches(tracks, keyPrefix);
+  const outcomes: CoreProfileOutcome[] = [];
+  for (const batch of batches) {
+    outcomes.push((await executeOwnerCommand(client, batch)) as CoreProfileOutcome);
+  }
+  return outcomes;
+}
 
 /** Split tracks into validated `append` commands (count-capped, in order). */
 export function splitAppendBatches(

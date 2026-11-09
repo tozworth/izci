@@ -2,6 +2,48 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-thirty-first slice — append-batch posting path
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing splitter extended with its
+missing consumer; bindings untouched). This slice does not close A2.
+
+- Audited the append chain: `splitAppendBatches` returns postable
+  `append` commands but had no consumer — unlike the sibling splitters, the
+  drop → split → post → outcome path existed only as an unwritten
+  convention. Commands route through `executeOwnerCommand` (append is
+  queue-channel per the router), so the channel decision cannot drift at
+  future wiring sites.
+- Extended `append-batch.ts` with `postAppendBatches(client, tracks,
+  keyPrefix?)`: splits via the existing splitter (inheriting its budgets and
+  validation) and posts sequentially through `executeOwnerCommand` — drop
+  order preserved, worker load bounded, mirroring `postIngestBatches` /
+  `postDocumentDispatch` — collecting the owner outcomes. Extended the test
+  with posting cases (single batch with per-batch keys, oversized drop
+  order + outcomes, validate-before-posting, failure propagation, plus a
+  catalog-channel refusal guard on the stub).
+- Seams stay at ~129 files: this slice extends the append-batch seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`append-batch`, `document-post`): 13 passed.
+- Full verification rerun 2026-11-10 (slice 131): `npm test` 319 files /
+  1824 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk requested with one alive worker target, OPFS root holds `izci-v1`,
+  zero page/console errors. Three consecutive SMOKE PASS runs after fixing
+  two probe-side races (static server for bare `dist/`, Node-side OPFS
+  poll — the one-shot read raced worker startup; no app behavior involved).
+
 ## 2026-11-10: A2 transient-jobs probe — lyrics/artwork/rendition end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,

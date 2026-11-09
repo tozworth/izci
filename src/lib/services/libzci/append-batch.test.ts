@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TrackItem } from '$lib/types';
-import { CORE_MAX_APPEND_BATCH } from './queue-commands';
-import { splitAppendBatches } from './append-batch';
+import type { CoreCatalogCommand } from './catalog-commands';
+import { postAppendBatches, splitAppendBatches } from './append-batch';
+import type { CoreOwnerClient } from './owner-client';
+import { CORE_MAX_APPEND_BATCH, type CoreQueueCommand } from './queue-commands';
 
 function track(id: string): TrackItem {
   return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 100, lastModified: 1 };
@@ -50,5 +52,63 @@ describe('append batch splitter', () => {
 
   it('rejects empty drops', () => {
     expect(() => splitAppendBatches([])).toThrow('1..10000 tracks');
+  });
+});
+
+/** Stub owner client: records queue commands, returns canned outcomes. */
+function stubClient(failOn = -1) {
+  const posted: CoreQueueCommand[] = [];
+  const client = {
+    queue: (command: CoreQueueCommand) => {
+      posted.push(command);
+      if (posted.length === failOn) return Promise.reject(new Error('owner append failed'));
+      return Promise.resolve({ appended: [posted.length], revision: posted.length });
+    },
+    catalog: (_command: CoreCatalogCommand) => {
+      throw new Error('append posts queue-channel only');
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('append batch posting', () => {
+  it('posts one batch in order and collects the outcome', async () => {
+    const { client, posted } = stubClient();
+    const outcomes = await postAppendBatches(client, [track('a'), track('b')], 'req');
+    expect(posted).toHaveLength(1);
+    const command = posted[0];
+    if (command?.kind !== 'append') throw new Error('expected append');
+    expect(command.sources.map((source) => source.key)).toEqual(['req/0/0', 'req/0/1']);
+    expect(outcomes).toHaveLength(1);
+  });
+
+  it('posts oversized drops batch by batch in drop order', async () => {
+    const { client, posted } = stubClient();
+    const tracks: TrackItem[] = [];
+    for (let index = 0; index < CORE_MAX_APPEND_BATCH + 1; index += 1) tracks.push(track(`t-${index}`));
+    const outcomes = await postAppendBatches(client, tracks, 'req');
+    expect(posted).toHaveLength(2);
+    const first = posted[0];
+    const second = posted[1];
+    if (first?.kind !== 'append' || second?.kind !== 'append') throw new Error('expected append');
+    expect(first.sources).toHaveLength(CORE_MAX_APPEND_BATCH);
+    expect(second.sources).toHaveLength(1);
+    expect(first.sources[0]?.key).toBe('req/0/0');
+    expect(second.sources[0]?.key).toBe('req/1/0');
+    expect(outcomes).toHaveLength(2);
+  });
+
+  it('validates before posting anything', async () => {
+    const { client, posted } = stubClient();
+    await expect(postAppendBatches(client, [])).rejects.toThrow('1..10000 tracks');
+    expect(posted).toEqual([]);
+  });
+
+  it('propagates batch failures after earlier batches landed', async () => {
+    const { client, posted } = stubClient(2);
+    const tracks: TrackItem[] = [];
+    for (let index = 0; index < CORE_MAX_APPEND_BATCH + 1; index += 1) tracks.push(track(`t-${index}`));
+    await expect(postAppendBatches(client, tracks, 'req')).rejects.toThrow('owner append failed');
+    expect(posted).toHaveLength(2);
   });
 });
