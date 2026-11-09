@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-twelfth slice — queue order-edit intent map
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new mapper only; bindings untouched). This slice
+does not close A2.
+
+- Audited the order-edit seam: legacy queue UI mutates order through
+  string-id operations (remove, drag-reorder, randomize, replace-all) while
+  core owns order as `remove(id)` / `move(id, index)`. Randomize and
+  replace-all have no core equivalents and stay a future decision; the two
+  direct intents had no pinned mapping.
+- New `queue-order-edit-map.ts`: `planOrderEditCommand` maps `remove` →
+  `remove(id)` and `move` → `move(id, index)` with the core `0..9_999`
+  index bound. Validation reuses the command builders. Pure, no stores or
+  audio.
+- New `queue-order-edit-map.test.ts` pins both intents, index bounds,
+  invalid occurrence/index rejections, and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-order-edit-map`, `queue-upnext-map`): 9 passed.
+- Full verification rerun 2026-11-09 (slice 112): `npm test` 304 files /
+  1741 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-eleventh slice — up-next queueing intent map
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
