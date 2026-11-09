@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventy-fifth slice)
+# Handoff — 2026-11-09 (A2 seventy-sixth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `5234bd65` (`Publish live scan progress observation for A2`).
+- Implementation commit: `1d7e0639` (`Serve on-demand lyric jobs in the owner worker for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -73,9 +73,10 @@ landed since):
   transient job budgets (4 per kind,
   scoped cancellation), scan observation, rendition requests, lyrics documents
   + active-cue lookup, play-count and normalization observations.
-- Owner client + live worker (profile-only, `?libzci-profile=1` gated):  queue + catalog mutate + catalog_query + catalog_groups + bookmarks +
-  image_sequence + roots + begin_scan + cancel_scan + finish_scan + ingest +
-  restore + attach/context/ack/output-error/close through one shared 32-request
+- Owner client + live worker (`?libzci-profile=1` gated):  queue + catalog
+  mutate + catalog_query + catalog_groups + bookmarks + image_sequence +
+  lyrics + roots + begin_scan + cancel_scan + finish_scan + ingest + restore
+  + attach/context/ack/output-error/close through one shared 32-request
   table (attach/context/ack/output-error/close are fire-and-forget), with
   validated outcomes/pages/rows throughout (queue/ingest/catalog outcomes,
   catalog pages, bookmarks, roots, plans, summaries, loads, sequences) and
@@ -84,9 +85,9 @@ landed since):
   client + `access`/`scan` readables + unified observation; worker protocol
   pins all channels including lifecycle; worker owns OPFS/SQLite `WebProfile`,
   capabilities, file map, staging, ingest append/select, and snapshot
-  publication (transport/jobs open, scan execution live but file-evidence
-  pending); `src/main.ts` spawns `default` only when flagged, emitting the
-  worker chunks without changing default behavior.
+  publication (transport/artwork-jobs open; scan execution and lyric jobs
+  live but file-evidence pending); `src/main.ts` spawns `default` only when
+  flagged, emitting the worker chunks without changing default behavior.
 - Profile ownership: fresh `izci-v1` namespaces (OPFS/channel/lock/IDB) with
   name validation, OPFS/SQLite pool layout + error mapping, capability
   registry + staging/GC, JSON/BigInt routing boundary, single-owner election
@@ -152,6 +153,7 @@ Recent commits (this session, oldest first):
 | `b37ea971` | Validate snapshot profiles in the owner client |
 | `e41d7b1f` | Pin rendition cache boundary |
 | `5234bd65` | Publish live scan progress observation |
+| `1d7e0639` | Serve on-demand lyric jobs in the owner worker |
 
 ## Remaining work and caveats
 
@@ -182,16 +184,17 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventy-fifth slice)
+## Last verification (rerun for the seventy-sixth slice)
 
-Windows x64 (scan progress worker-side + binding flag-gated; no default
+Windows x64 (lyric jobs worker-side + binding flag-gated; no default
 behavior change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 280 files / 1,636 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries (19,517.07 KiB).
-- Focused vitest (`scan-run/worker-adapters`): 8 passed.
-- Real local-file scan/ingest/restore runs remain the gate.
+- `npm test`: 281 files / 1,641 tests passed.
+- `npm run build`: passed. PWA precache: 180 entries (19,531.16 KiB) with
+  the nested `lyrics-probe.worker` chunk.
+- Focused vitest (`lyrics-job/protocol/owner-client`): 29 passed.
+- Real local-file scan/ingest/restore/lyrics runs remain the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
