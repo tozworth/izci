@@ -23,6 +23,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`forwarded-roundtrip`): 1 passed.
+- Full verification rerun 2026-11-09 (slice 104): `npm test` 296 files /
+  1,699 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 hundred-third slice — follower sending wiring
 
