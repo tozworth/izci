@@ -108,5 +108,31 @@ describe('document tick composer', () => {
     });
     expect(result.restore.action).toBe('play');
     expect(result.checkpoint).toBeNull();
+    expect(result.endedAdvance).toEqual({ checkpoint: null, next: null, markGeneration: null });
+  });
+
+  it('adds the once-per-generation Ended advance alongside restore', () => {
+    const registry = new CoreSourceRegistry();
+    const ended = planDocumentTick({
+      snapshot: snapshot({ state: 'Ended' }),
+      load: null,
+      registry,
+      access: 'granted',
+      lastSentAt: 0,
+      now: 10_000
+    });
+    expect(ended.endedAdvance.checkpoint).toEqual({ kind: 'checkpoint', position_seconds: 2, subsong: null });
+    expect(ended.endedAdvance.next).toEqual({ kind: 'next', ended: true });
+    expect(ended.endedAdvance.markGeneration).toBe(7);
+    const handled = planDocumentTick({
+      snapshot: snapshot({ state: 'Ended' }),
+      load: null,
+      registry,
+      access: 'granted',
+      lastSentAt: 0,
+      now: 10_000,
+      lastEndedGeneration: 7
+    });
+    expect(handled.endedAdvance).toEqual({ checkpoint: null, next: null, markGeneration: null });
   });
 });

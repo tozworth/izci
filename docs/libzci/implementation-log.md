@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-third slice — document tick Ended advancement
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited the document loop against the new `planEndedAdvance`: `planDocumentTick`
+  composed playback + restore + progress checkpoint but dropped the
+  once-per-generation `Ended` checkpoint + `next(ended:true)` — the loop could
+  checkpoint progress yet never advance the queue at the audible end.
+- Extended `document-tick.ts` with `lastEndedGeneration` input and
+  `endedAdvance` output via `planEndedAdvance`; the same snapshot feeds all
+  four decisions. `Playing` ticks keep `endedAdvance` null; `Ended` ticks
+  add the final checkpoint + advance alongside restore/progress.
+- Extended `document-tick.test.ts` with throttle-hold null and `Ended`
+  first/handled coverage.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-tick`): 4 passed.
+
 ## 2026-11-09: A2 ninety-second slice — Ended queue advancement
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
