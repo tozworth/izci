@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-fifth slice — shared liveness payload
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited election snapshot sharing against the crude `ownership` marker:
+  `owner-channel.ts` routes generic `observation: unknown` with no contract,
+  so a malformed liveness payload could reach stores. Full queue/catalog pages
+  stay on the owner worker channels; liveness needs only access/scan/revision.
+- New `shared-liveness.ts` pins the payload: `buildSharedLiveness` validates
+  access/scan/revision/ownership (`owner` from the publisher, `attached`
+  after rebroadcast); `validateSharedLiveness` fails fast on receive;
+  `isAttachedLiveness` names the marker. Timers/channels/workers stay
+  caller-side.
+- New `shared-liveness.test.ts` pins owner/attached, null-revision, and
+  malformed rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`shared-liveness`): 3 passed.
+
 ## 2026-11-09: A2 ninety-fourth slice — file size cap alignment
 
 Status: **implemented; check/test evidence passed**. No worker execution yet;
