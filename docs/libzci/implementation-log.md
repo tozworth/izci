@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-fourteenth slice — append batch splitter
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new splitter only; bindings untouched). This slice
+does not close A2.
+
+- Audited the append entry point: `buildAppendCommand` validates one
+  `1..10_000` batch, but oversized multi-select drops would fail worker-side
+  after passing document validation — the same drift class fixed for ingest
+  (hundred-ninth slice) and catalog `add`/`remove`.
+- New `append-batch.ts`: `splitAppendBatches` greedily chunks tracks into
+  10k-capped `append` commands in drop order; a string prefix scopes staged
+  keys per batch (`<prefix>/<batch>/<index>`), a factory owns its scheme,
+  and no prefix keeps the default `svelte/<track.id>` keys. Every batch
+  revalidates through `buildAppendCommand`. Pure, no files or SQL.
+- New `append-batch.test.ts` pins small-drop passthrough, per-batch key
+  scoping, a 10,001-track split (10,000 + 1 with order + keys), prefix
+  factory honoring, and empty-drop rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`append-batch`, `ingest-batch`): 9 passed.
+- Full verification rerun 2026-11-09 (slice 114): `npm test` 306 files /
+  1751 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-thirteenth slice — settings change detector
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
