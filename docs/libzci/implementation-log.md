@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-ninth slice — elected binding in main entry
+
+Status: **implemented; check/test/build evidence passed**. Flag-gated only
+(`?libzci-profile=1`); default behavior unchanged. This slice does not close A2.
+
+- Audited `main.ts` flag path: every `?libzci-profile=1` document spawned its
+  own worker unconditionally — two documents on one profile would split-brain
+  OPFS/SQLite despite the new elected composer sitting unused.
+- `main.ts` now uses `createElectedProfileBinding` behind the flag with real
+  `BroadcastChannel` (data-unwrapping adapter) + `navigator.locks`
+  factories and `spawnProfileOwnerWorker`; only the elected owner spawns,
+  followers fail fast until forwarding lands. Missing election APIs fall back
+  to the direct binding (today's behavior); elected failure also falls back
+  with an error log. `pagehide` closes whichever binding resolved.
+  Request forwarding, snapshot sharing, and persistence cutover stay open.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`elected-binding`): 2 passed.
+- `npm run build`: passed (PWA precache 182 entries, 19,571.13 KiB).
+
 ## 2026-11-09: A2 ninety-eighth slice — forwarded request execution
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
