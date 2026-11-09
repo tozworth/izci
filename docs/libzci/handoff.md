@@ -272,14 +272,35 @@ The production shell imports generated browser assets from
 `libzci/generated/`; those files are ignored and must be
 built before a clean `npm run build`. Rust 1.98.1, Emscripten 4.0.10 and the
 matching wasm-bindgen CLI are recorded in the implementation log and vendor
-pins. Local audio fixtures live under `.local/libzci/media/` and
-`C:\Users\Toz\Music\izci-tests`.
+pins. Real local audio lives in `C:\Users\Toz\Music` (opus/flac plus the
+`Mod` tracker folder) and generated fixtures under `.local/libzci/media/`
+(`r3`/`r4`/`m1`/`m3`); there is no `izci-tests` folder — do not reference it.
 
-For browser checks, build first, serve `dist/` on a temporary port, use muted
-Chromium/Helium, and stop the preview server afterward. Do not edit generated
-WASM or browser source while an evidence run is active. Preserve ordinary izci
-profiles/grants; this adoption uses the same application origin but has not yet
-migrated queue/library persistence.
+## Authorized browser testing (standing user authorization, 2026-11-10)
+
+The user explicitly authorized Helium browser evidence runs for the A2 gate,
+so continuation sessions must not re-ask per the AGENTS.md build/runtime
+rule before running them. Scope:
+
+- Helium binary: `C:\Program Files\imput\Helium\Application\chrome.exe`
+  (verified on disk; Ungoogled-Chromium fork, hence the `chrome.exe` name).
+  Drive it headless via the crude-pwa Playwright 1.61.1 harness precedent
+  (`executablePath` + `--mute-audio`, cf. `libzci/consumers/crude-pwa/test/
+  *.mjs`), or via CDP for live inspection. Fall back to Playwright's bundled
+  Chromium (`chromium-1234` in the local ms-playwright cache) only if Helium
+  fails to launch headless.
+- Build first (`npm run build`), serve `dist/` on a temporary port, stop the
+  preview server afterward. Always use a fresh temporary browser profile so
+  ordinary izci data/grants are preserved; installed/offline PWA checks run
+  in the temp profile only.
+- Allowed against the live page: `?libzci-profile=1` worker runs for
+  ingest/restore/scans/OPFS reopen/owner loss/handoff/jobs, resolved-load
+  playback (muted output still advances position/EOF), console/page-error
+  collection, and OPFS/IDB inspection. Do not edit generated WASM or browser
+  source while an evidence run is active.
+- This authorization covers browser testing only. Rust/WASM rebuilds, native
+  builds, and any other AGENTS.md-gated work still need their own explicit
+  request.
 
 Commit coherent A2 slices. Record actual browser interactions and measurements
 in the implementation log; do not infer a closed milestone from typecheck or a
