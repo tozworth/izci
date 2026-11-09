@@ -1,5 +1,42 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-fifth slice — settings-toggle intent dispatcher
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new dispatcher only; bindings
+untouched). This slice does not close A2.
+
+- Audited the settings-toggle seam: the row mapper (`settings-mapping.ts`)
+  pins the full Svelte→core settings row and the sync (`settings-sync.ts`)
+  dedupes whole-row reposts — but nothing pinned how one playback-options
+  toggle computes the next value from the current one, so future wiring
+  could drift on the repeat cycle order or toggle polarity.
+- New `settings-toggle-map.ts`: `planSettingsToggle` maps `toggleShuffle` →
+  flipped flag, `cycleRepeat` → `off` → `all` → `one` → `off` (mirroring the
+  legacy `cycleRepeatMode`), and `toggleRestartOnPrevious` → flipped flag
+  (the row mapper turns enabled into 3 s, disabled into 600 s). Pure: no
+  stores, no posting; the caller still maps through `svelteSettingsToCore`.
+- New `settings-toggle-map.test.ts` pins shuffle flips both ways, the full
+  repeat cycle, restart flips both ways, non-boolean/unknown-mode rejections,
+  and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`settings-toggle-map`, `output-level-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 125): `npm test` 316 files /
+  1798 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-fourth slice — output-level intent dispatcher
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
