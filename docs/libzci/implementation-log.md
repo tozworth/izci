@@ -25,6 +25,10 @@ Evidence on Windows x64 (no browser, no device; worker execution has no unit run
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`ingest-request`): 3 passed.
+- Full verification rerun 2026-11-09 (slices 91–94): `npm test` 290 files /
+  1,681 tests passed (two consecutive clean runs after one transient
+  single-test flake); `npm run build` passed (PWA precache 182 entries,
+  19,562.05 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 ninety-third slice — document tick Ended advancement
 
