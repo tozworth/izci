@@ -1,7 +1,7 @@
 # Runtime contracts
 
-> MVP note: M4-M6 contracts are post-MVP backlog. Svelte adoption does not wait
-> for full Raf parity, core video transport or a foreign C ABI.
+> MVP note: A2 includes music processing (ReplayGain/Raf) ownership. Only
+> gapless/loadouts, core video transport, and the foreign C ABI stay post-MVP.
 
 [Plan entry point](README.md) · [Ownership boundaries](boundaries.md) ·
 [Implementation design](scaffolding.md)

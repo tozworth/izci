@@ -1,10 +1,9 @@
 # Ownership boundaries
 
-> MVP note: this is the eventual ownership map. The first Svelte adoption
-> prioritizes ordinary audio/module playback, queue/library state and
-> persistence. Full Raf parity and core video may remain explicit shell-side
-> compatibility bridges until their post-MVP migrations; see
-> [README](README.md#mvp-scope-2026-11-09).
+> MVP note: A2 moves the working Svelte shell into libzci, including music
+> processing (ReplayGain/Raf), library/play counts, lyrics, artwork, and
+> persistent settings. Only gapless/loadouts and core video may remain explicit
+> shell-side bridges; see [README](README.md#mvp-scope-2026-11-09-revised).
 
 [Plan entry point](README.md) · [Runtime contracts](contracts.md) ·
 [Implementation design](scaffolding.md)
