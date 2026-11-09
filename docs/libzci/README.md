@@ -84,15 +84,39 @@ inspection worker remains for full pattern songs; Hively pattern songs come
 from output-free replay-core inspection). Both Svelte transports share one
 engine-link runtime (`src/lib/services/libzci/runtime.ts`); generated WASM
 now emits to workspace-ignored `libzci/generated/`. Pure Svelte seams
-plus the stub worker file pin the queue/library adoption contract (commands,
-queries, groups, bookmarks, image sequences, scan roots/observations/batches,
-settings, source registry, facades, owner-client channels including ingest/
-restore/attach/context/ack/output-error/close, playback resolution + restore
-flow, play-count/normalization/lyrics/rendition observations, capability/ingest/
-durable/access/namespace/transport-guard boundaries, 17-channel worker
-protocol with unified load validation + queue/catalog outcome checks, storage/capability/routing/binding/election/checkpoint/probe-input/scan-walk/staging/filter/run/add/jobs/worker-adapters/launch/election-client/probe/scan-execution/result-validation/snapshot-validation/rendition-cache/scan-progress/lyrics/artwork/rendition/image-probe/scan-rollback/ingest-recovery/source-leaf/remove-batch/request-age/engine-observation/transport-sync/catalog-add/playback-observation/document-tick/owner-channel/shared-liveness/elected-binding/forwarded-request/forwarded-execution/forwarded-sending/document-tick-loop/queue-track-adapter/document-dispatch/queue-selection-map/ingest-batch/queue-navigation-map/queue-upnext-map/queue-order-edit-map/settings-sync/append-batch/remove-batch/user-facts-map/managed-root-map/catalog-facade-tests/boundary-quality-gate, unified store with built-in unified
-observation, durable revision-prefixed ids, live profile-only worker + flag-gated binding construction site) with
-typecheck/unit/build evidence but no live execution yet.
+plus the live profile-only worker pin the queue/library adoption contract
+with typecheck/unit/build evidence but no live execution yet:
+- Queue: snapshot probe + read-only facade, all 12 `QueueCommand`s, durable
+  revision-prefixed ids (+ request-age fidelity), live-`File` source
+  registry, `QueueLoad` → playback resolution + restore flow + `TrackItem`
+  adapter, settings mapping + change detector, checkpoint schedule, document
+  tick + tick loop + dispatch, transport guards/sync, engine/playback
+  observations (normalization, play-counts, gain keys), navigation/up-next/
+  order-edit intent maps, append/ingest batch splitters, selection identity
+  map.
+- Catalog/library: snapshot probe + read-only facade (+ revision tests),
+  user-facts commands + intent dispatcher, rating mapping, `add` builder +
+  batches, remove batches, query/groups/bookmarks/image-sequence boundaries
+  + view mapping, scan roots + managed-root dispatcher, capability/ingest/
+  durable/access/namespace boundaries.
+- Scans: walk/staging/filter/run orchestration, worker adapters, launch
+  ordering, election-client, facts-only probe worker + pool, observation +
+  progress, image probing, scan rollback, source-leaf routing.
+- Jobs: transient budgets, lyrics/artwork/rendition jobs + requests +
+  bounded caches, ingest orphan recovery.
+- Ownership: storage/capability/routing/binding, single-owner election +
+  client state machine, owner channel + shared liveness, elected binding,
+  follower forwarding (request/execution/sending/round-trip), unified store
+  + built-in unified observation, owner-client channels (queue/catalog/
+  query/groups/bookmarks/image/lyrics/artwork/rendition/roots/scans/ingest/
+  restore + fire-and-forget attach/context/ack/output-error/close),
+  17-channel worker protocol with unified load validation + queue/catalog
+  outcome checks, result/snapshot validation.
+- Bridges: native-video + shell-Raf + playback-gap registry + mobile/Oda/
+  window consumer contract; live profile-only worker behind the flag-gated
+  binding construction site.
+- A `test:quality-tools` boundary gate pins seam test coverage and legacy
+  store decoupling.
 Queue/library persistence cutover, file-access ownership, and the remaining
 domain/transport/mobile/Oda wiring are the next slices; the browser video path
 stays native. See the latest
