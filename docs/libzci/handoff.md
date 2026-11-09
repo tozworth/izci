@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 ninety-first slice)
+# Handoff — 2026-11-09 (A2 ninety-second slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `485aad26` (`Build catalog add inputs from probe facts for A2`).
+- Implementation commit: `b1fb57e` (`Plan Ended queue advancement once per generation for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -171,6 +171,7 @@ Recent commits (this session, oldest first):
 | `a2a0b353` | Compose document tick from restore and playback observation |
 | `22e0e34b` | Wire election lock/channel transport for single owner |
 | `485aad26` | Build catalog add inputs from probe facts |
+| `b1fb57e` | Plan Ended queue advancement once per generation |
 
 ## Remaining work and caveats
 
@@ -201,13 +202,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the ninety-first slice)
+## Last verification (rerun for the ninety-second slice)
 
-Windows x64 (catalog add builder + binding flag-gated; no default behavior
+Windows x64 (Ended advancement + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- Focused vitest (`catalog-add`): 4 passed.
+- Focused vitest (`transport-sync`): 5 passed.
 - `npm test` / `npm run build` / `quality:architecture`: retained history (287 files / 1,666 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
