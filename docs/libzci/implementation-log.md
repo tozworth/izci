@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-nineteenth slice — libzci boundary quality gate
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new quality gate only; picked up automatically by
+the existing `test:quality-tools` glob). This slice does not close A2.
+
+- Audited seam coverage: every `src/lib/services/libzci/` module now has a
+  unit test except the two AudioContext transports and the wire contract —
+  but nothing stops the next slice from landing untested or from importing
+  legacy queue/library truth beside the owner worker (the MVP ownership
+  rule). The architecture reporter stays informational by design, so it
+  cannot gate this.
+- New `scripts/quality/architecture/libzci-boundary.node-test.mjs`: asserts
+  every non-worker seam has a sibling test (with a reasoned allowlist that
+  fails stale) and that no seam imports legacy queue/library stores
+  (`stores/queue`, `stores/up-next`, `stores/library` in any specifier
+  form). Verified non-vacuous with a temporary forbidden import (failed as
+  `zz-boundary-probe.ts`, then removed).
+- No production code changed.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm run test:quality-tools`: 11 passed (was 9, +2 boundary assertions).
+- Full verification rerun 2026-11-09 (slice 119): `npm test` 310 files /
+  1768 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-eighteenth slice — catalog facade revision tests
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
