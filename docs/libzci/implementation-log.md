@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-sixteenth slice — user-facts intent dispatcher
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new dispatcher only; bindings untouched). This
+slice does not close A2.
+
+- Audited the user-facts seam: builders already pin each catalog command
+  shape (favorite/rate/bookmark/remove-bookmark with media/subsong
+  validation, half-star steps, label bounds), but components had no single
+  agreement on which builder serves which UI action — future wiring could
+  drift on rating domains or subsong defaults.
+- New `user-facts-map.ts`: `planUserFactCommand` maps `favorite`/`rate`/
+  `bookmark`/`removeBookmark` intents to their catalog commands (subsong
+  defaults to `null`). Validation reuses the builders. Pure, no stores or
+  audio.
+- New `user-facts-map.test.ts` pins favorite toggles, half-star rating
+  steps plus clear, bookmark add/remove, invalid-target rejections, and
+  unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`user-facts-map`, `catalog-commands`): 10 passed.
+- Full verification rerun 2026-11-09 (slice 116): `npm test` 308 files /
+  1759 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-fifteenth slice — remove batch splitter
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
