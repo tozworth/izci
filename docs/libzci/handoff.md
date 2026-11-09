@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 ninety-second slice)
+# Handoff — 2026-11-09 (A2 ninety-third slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `b1fb57e` (`Plan Ended queue advancement once per generation for A2`).
+- Implementation commit: `1642ee53` (`Fold Ended advancement into document tick for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -172,6 +172,7 @@ Recent commits (this session, oldest first):
 | `22e0e34b` | Wire election lock/channel transport for single owner |
 | `485aad26` | Build catalog add inputs from probe facts |
 | `b1fb57e` | Plan Ended queue advancement once per generation |
+| `1642ee53` | Fold Ended advancement into document tick |
 
 ## Remaining work and caveats
 
@@ -202,16 +203,14 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the ninety-second slice, full suite 2026-11-09)
+## Last verification (rerun for the ninety-third slice)
 
-Windows x64 (Ended advancement + binding flag-gated; no default behavior
+Windows x64 (document tick Ended advancement + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 290 files / 1,680 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,561.92 KiB).
-- `npm run quality:architecture`: exit 0.
-- Focused vitest (`transport-sync`): 5 passed (included in full suite).
+- Focused vitest (`document-tick`): 4 passed.
+- `npm test` / `npm run build` / `quality:architecture`: retained history (290 files / 1,680 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
