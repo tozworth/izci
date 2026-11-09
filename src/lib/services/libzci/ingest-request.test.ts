@@ -21,7 +21,12 @@ describe('core ingest request boundary', () => {
 
   it('rejects empty batches and oversized files', () => {
     expect(() => buildIngestRequest([], [], true, 'req-3/ingest')).toThrow('1..10000');
-    const big = new File([new Uint8Array(64 * 1024 * 1024 + 1)], 'big.mod');
-    expect(() => buildIngestRequest([big], [], true, 'req-4/ingest')).toThrow('64 MiB');
+    // 64 MiB modules fail at open/probe time, not ingest: large ordinary
+    // audio ingests like the crude (1 GiB decode guard).
+    const largeAudio = new File([new Uint8Array(64 * 1024 * 1024 + 1)], 'large.wav');
+    expect(() => buildIngestRequest([largeAudio], [], true, 'req-4/ingest')).not.toThrow();
+    const huge = new File(['audio'], 'huge.wav');
+    Object.defineProperty(huge, 'size', { value: 1_073_741_824 + 1 });
+    expect(() => buildIngestRequest([huge], [], true, 'req-5/ingest')).toThrow('1 GiB');
   });
 });

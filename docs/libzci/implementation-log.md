@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-fourth slice — file size cap alignment
+
+Status: **implemented; check/test evidence passed**. No worker execution yet;
+flag-gated with no default behavior change. This slice does not close A2.
+
+- Cross-read Svelte ingest/decode bounds against the crude providers:
+  `ingest-request.ts` capped every file at 64 MiB (labeled “module cap”),
+  but the crude ingests without a size check and only fails at decode —
+  1 GiB global (`decode-worker.ts` `File exceeds 1 GiB`) with the 64 MiB cap
+  enforced per-module at open (`browser-providers.ts`). Svelte
+  `playback.worker.ts`/`scan-probe.worker.ts` already enforced the module cap
+  but had no global bound, so large ordinary audio failed document-side while
+  crude would ingest it.
+- `ingest-request.ts`: `INGEST_MAX_FILE_BYTES` 64 MiB → 1 GiB with updated
+  docstring/error; modules still fail at open/probe with the specific 64 MiB
+  error. `playback.worker.ts` `openBackend` and `scan-probe.worker.ts`
+  `probe` gain the 1 GiB `resource-exhausted` guard mirroring the crude.
+- `ingest-request.test.ts`: 64 MiB+1 ordinary audio now ingests; faked
+  1 GiB+1 rejects. Worker guards have no unit run (FileReaderSync/WASM need
+  a worker), matching prior worker-only slices.
+
+Evidence on Windows x64 (no browser, no device; worker execution has no unit run):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`ingest-request`): 3 passed.
+
 ## 2026-11-09: A2 ninety-third slice — document tick Ended advancement
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

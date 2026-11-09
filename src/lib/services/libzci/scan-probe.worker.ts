@@ -282,6 +282,9 @@ let nextId = 1;
 let initialized = false;
 
 async function probe(file: File, verifyUnknown: boolean): Promise<ProbeFacts> {
+  // Global resource bound mirrors the crude decode worker and the playback
+  // open path; modules keep their own 64 MiB cap inside `moduleFacts`.
+  if (file.size > 1_073_741_824) throw { kind: 'resource-exhausted', detail: 'File exceeds 1 GiB' };
   const id = nextId++;
   source = { file, id, error: null, reads: 0 };
   cancelled = false;

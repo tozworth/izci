@@ -383,6 +383,9 @@ async function moduleBackend(id: number, file: File, kind: string): Promise<Deco
 }
 
 async function openBackend(file: File, startSeconds: number, subsong: number | null = null): Promise<DecoderBackend> {
+  // Global resource bound mirrors the crude decode worker; the 64 MiB module
+  // cap is enforced per-provider below, not here.
+  if (file.size > 1_073_741_824) throw { kind: 'resource-exhausted', detail: 'File exceeds 1 GiB' };
   const id = nextSourceId++;
   source = { file, id, error: null, reads: 0 };
   const hint = file.name.split('.').pop()?.toLowerCase() ?? '';

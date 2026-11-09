@@ -8,13 +8,18 @@ import { validateQueueRequestId } from './queue-commands';
  * genuine File System Access handles when the picker provided them. Plain
  * `File` batches become `ephemeral` sources (non-restorable); handle-backed
  * batches become `browser_handle` sources (restorable via capabilities).
- * The worker stages capability keys, requires the `require_playable_header`
- * probe, commits the SQL reference, and completes handles — never
- * synthesizing handles or persisting blobs/URLs.
+ * The worker stages capability keys, probes, commits the SQL reference, and
+ * completes handles — never synthesizing handles or persisting blobs/URLs.
  *
  * This module pins the request shape and batch budgets before any worker
  * file exists; resolution/completion/GC belong to the future capabilities +
  * owner slice. Nothing here touches handles, IDB, or SQL.
+ *
+ * Size policy mirrors the crude providers: ingest accepts up to 1 GiB per
+ * file (matching the decode-worker `File exceeds 1 GiB` guard); the 64 MiB
+ * module cap is enforced at open/probe time (`playback.worker.ts`,
+ * `scan-probe.worker.ts`), not here, so large ordinary audio ingests like
+ * the crude instead of failing document-side.
  */
 
 export interface CoreIngestRequest {
@@ -26,7 +31,7 @@ export interface CoreIngestRequest {
 }
 
 export const INGEST_MAX_FILES = 10_000;
-export const INGEST_MAX_FILE_BYTES = 64 * 1024 * 1024;
+export const INGEST_MAX_FILE_BYTES = 1_073_741_824;
 
 function isFile(value: unknown): value is File {
   return (
@@ -44,7 +49,7 @@ export function validateIngestRequest(input: CoreIngestRequest): void {
   for (const file of input.files) {
     if (!isFile(file)) throw new Error('Invalid ingest file: expected a genuine File');
     if (file.size > INGEST_MAX_FILE_BYTES) {
-      throw new Error(`Invalid ingest file size: ${file.name} exceeds 64 MiB module cap`);
+      throw new Error(`Invalid ingest file size: ${file.name} exceeds 1 GiB`);
     }
   }
   if (!Array.isArray(input.handles) || (input.handles.length !== 0 && input.handles.length !== input.files.length)) {
