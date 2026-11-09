@@ -1,7 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ForwardedSender } from './forwarded-sending';
+import { describe, expect, it } from 'vitest';
+import { electionRevisionForCoreRequest, ForwardedSender } from './forwarded-sending';
 
 describe('forwarded sending path', () => {
+  it('derives election revisions from core request ids', () => {
+    expect(electionRevisionForCoreRequest('9/abc/queue', 0)).toBe(0);
+    expect(electionRevisionForCoreRequest('9:abc/queue', 0)).toBe(9);
+    expect(electionRevisionForCoreRequest('oops:abc/queue', 3)).toBe(3);
+    expect(() => electionRevisionForCoreRequest('', 0)).toThrow();
+    expect(() => electionRevisionForCoreRequest('9/q', -1)).toThrow();
+  });
+
   it('sends validated messages and resolves election outcomes', async () => {
     const posted: Array<{ action: string; args: unknown[]; revision: number; id: string }> = [];
     const sender = new ForwardedSender(

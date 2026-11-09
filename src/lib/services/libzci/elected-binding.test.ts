@@ -90,7 +90,7 @@ describe('elected profile binding', () => {
     expect((worker as unknown as { terminate: ReturnType<typeof vi.fn> }).terminate).toHaveBeenCalled();
   });
 
-  it('creates no worker for followers and fails commands fast', async () => {
+  it('forwards follower commands over the election channel', async () => {
     const channel = mockChannel();
     let spawned = 0;
     const client = await createElectedProfileBinding({
@@ -107,8 +107,21 @@ describe('elected profile binding', () => {
     expect(client.worker).toBeNull();
     expect(spawned).toBe(0);
     expect(channel.posted).toContainEqual({ type: 'hello', from: 'client-1' });
-    await expect(client.store.client.restore()).rejects.toThrow('owned by another document');
-    // Throwing transports leave no orphaned request behind.
+    // Follower queue command forwards as an election request (no throw).
+    const pending = client.store.client.queue({ kind: 'clear_up_next' }, 'fwd');
+    const election = channel.posted.find(
+      (message) => (message as { type?: string }).type === 'request'
+    ) as { type: string; from: string; id: string; action: string; args: unknown[]; revision: number };
+    expect(election).toMatchObject({ type: 'request', action: 'profile:queue' });
+    expect(client.store.client.pending).toBe(1);
+    // Owner reply arrives as an election result; follower resolves the core waiter.
+    client.channel.handleMessage({
+      type: 'result',
+      to: 'client-1',
+      id: election.id,
+      value: { duplicate: false, appended: [], revision: 9, load: null, stop: false }
+    });
+    await expect(pending).resolves.toMatchObject({ revision: 9 });
     expect(client.store.client.pending).toBe(0);
     client.close();
   });

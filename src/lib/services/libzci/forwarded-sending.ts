@@ -37,6 +37,26 @@ function defaultRandomId(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * Election revision for a follower core request id: the numeric `revision:`
+ * prefix when present, else the fallback (0 before the first snapshot).
+ * Non-numeric prefixes fall back rather than blocking forwarding; core
+ * receipt-age checks still apply worker-side.
+ */
+export function electionRevisionForCoreRequest(request: unknown, fallback = 0): number {
+  if (!Number.isSafeInteger(fallback) || fallback < 0) {
+    throw new Error(`Invalid forwarded fallback revision: ${String(fallback)}`);
+  }
+  if (typeof request !== 'string' || request.length === 0) {
+    throw new Error('Invalid forwarded core request: expected non-empty string');
+  }
+  const separator = request.indexOf(':');
+  if (separator < 0) return fallback;
+  const base = Number(request.slice(0, separator));
+  if (!Number.isSafeInteger(base) || base < 0) return fallback;
+  return base;
+}
+
 export class ForwardedSender {
   private readonly pending = new Map<
     string,

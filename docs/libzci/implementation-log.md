@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-third slice — follower sending wiring
+
+Status: **implemented; check/test evidence passed**. Flag-gated only
+(`?libzci-profile=1` elected binding); default behavior unchanged. This slice
+does not close A2.
+
+- Audited the elected follower: `createElectedProfileBinding` created the
+  `ForwardedSender` contract and owner-side execution, but follower posts
+  still threw `owned by another document` — the sender was never wired, so
+  followers could not issue any profile command.
+- `elected-binding.ts` now wires follower sending: the follower store posts
+  through `ForwardedSender` (election revision from the core `request`
+  prefix, 0 before the first snapshot) over `channel.request`; election
+  results route via channel `onResult` → `sender.handleResult` → follower
+  `client.handleMessage` as worker-style core results (followers revalidate
+  per channel). `close` tears down sender + client + channel. Owner path
+  unchanged.
+- Reworked `elected-binding.test.ts` follower coverage end-to-end: queue
+  command → election `profile:queue` post → simulated owner result →
+  core waiter resolves with no orphan.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`elected-binding`): 3 passed.
+
 ## 2026-11-09: A2 hundred-second slice — forwarded sending path
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

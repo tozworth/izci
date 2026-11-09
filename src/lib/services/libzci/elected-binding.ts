@@ -1,5 +1,6 @@
 import { createCoreProfileStore, type CoreProfileStore } from './profile-store';
 import { executeForwardedRequest } from './forwarded-execution';
+import { ForwardedSender, electionRevisionForCoreRequest } from './forwarded-sending';
 import type { CoreOwnerClient, OwnerIncomingMessage, OwnerOutgoingMessage } from './owner-client';
 import type { ProfileOwnerHandle } from './profile-owner';
 import {
@@ -20,14 +21,15 @@ import {
  * is unit-testable without browsers, workers, or storage:
  *
  * - `owner-channel.ts` decides ownership (`lockNameForProfile`,
- *   `channelNameForProfile`) and intercepts forwarded `profile:*` follower
- *   requests on the owner for async worker execution;
- * - only the owner spawns the worker (`spawnWorker`); clients get no worker
- *   (follower sending lands next — client commands fail fast for now
- *   instead of splitting brain);
+ *   `channelNameForProfile`), intercepts `profile:*` follower requests on
+ *   the owner for async worker execution, and routes election results to
+ *   followers;
+ * - only the owner spawns the worker (`spawnWorker`); followers forward
+ *   through `ForwardedSender` + `forwarded-request.ts` with preserved core
+ *   `request` ids, awaiting election results back into the follower store;
  * - both sides get a unified `CoreProfileStore` (facades + registry + owner
- *   client + unified observation); owner posts go to the worker, client
- *   posts throw until forwarding lands.
+ *   client + unified observation); owner posts go to the worker, follower
+ *   posts go over the channel.
  *
  * Nothing here opens real channels, locks, workers, or audio. Switching
  * `main.ts`/`profile-binding.ts` to this composer stays a future cutover
@@ -57,13 +59,15 @@ export interface ElectedBinding {
 
 /**
  * Create the elected binding: acquire the profile lock, spawn the worker
- * only when elected owner, and bind the store to the worker (owner) with
- * fail-fast client commands. Resolves after the ownership decision.
+ * only when elected owner, and bind the store to the worker (owner) or the
+ * election forwarder (follower). Resolves after the ownership decision.
  */
 export async function createElectedProfileBinding(options: ElectedBindingOptions): Promise<ElectedBinding> {
   // Filled after the store exists; the channel interceptor only runs on the
   // owner, which always has a worker-backed store by the time requests arrive.
   let ownerClient: CoreOwnerClient | null = null;
+  // Follower sending path: election results route back through the sender.
+  let followerSender: ForwardedSender | null = null;
   const channel = createOwnerChannel({
     profile: options.profile,
     selfId: options.selfId,
@@ -71,6 +75,9 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
     createChannel: options.createChannel,
     locks: options.locks,
     onError: options.onError ? (message) => options.onError?.(new Error(message)) : undefined,
+    onResult: (id, outcome) => {
+      followerSender?.handleResult(id, outcome);
+    },
     executeForwarded: async (action, args) => {
       if (!ownerClient) return { error: 'Profile owner is not ready' };
       return executeForwardedRequest({ forward: (message) => ownerClient!.forward(message) }, action, args);
@@ -80,12 +87,38 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
   await channel.acquire();
   const isOwner = channel.state.isOwner;
   if (!isOwner) {
+    const sender = new ForwardedSender({
+      request: (action, args, revision, id) => channel.request(action, args, revision, id)
+    });
+    followerSender = sender;
+    let followerClient: CoreOwnerClient | null = null;
     const store = createCoreProfileStore({
-      post: () => {
-        throw new Error('Profile is owned by another document; request forwarding lands next');
+      post: (message: OwnerOutgoingMessage) => {
+        const coreRequest = (message as { request?: unknown }).request;
+        const revision = electionRevisionForCoreRequest(coreRequest, 0);
+        void sender
+          .forward(message, revision)
+          .then(
+            (outcome) => {
+              followerClient?.handleMessage({
+                type: 'result',
+                request: coreRequest as string,
+                ...(outcome.error !== undefined ? { error: outcome.error } : { value: outcome.value })
+              });
+            },
+            (error) => {
+              followerClient?.handleMessage({
+                type: 'result',
+                request: coreRequest as string,
+                error: String((error as { message?: unknown })?.message ?? error)
+              });
+            }
+          )
+          .catch(() => undefined);
       },
       onError: options.onError
     });
+    followerClient = store.client;
     return {
       store,
       worker: null,
@@ -93,9 +126,13 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
       isOwner: false,
       close(reason = 'libzci elected binding closed'): void {
         try {
-          store.client.close(reason);
+          sender.close(reason);
         } finally {
-          channel.close();
+          try {
+            store.client.close(reason);
+          } finally {
+            channel.close();
+          }
         }
       }
     };
