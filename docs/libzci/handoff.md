@@ -26,9 +26,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `b26a4da8` (`Record A2 live-worker
-  ingest/restore/reopen evidence`); prior `baeff115` pinned the
-  settings-toggle intent dispatcher.
+- Implementation commit: `42bd1a37` (`Record A2 offline-launch
+  evidence`); prior `b26a4da8` recorded live-worker ingest/restore/reopen
+  evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -49,31 +49,31 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `test:quality-tools` boundary gate keeps seams tested and legacy stores
   out). All typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, live-worker probe): `npm run check`
-  0/0, `npm test` 316 files / 1,798 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, offline probe): `npm run check` 0/0,
+  `npm test` 316 files / 1,798 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
-  Headless Helium drove the production profile-owner worker directly:
-  real-file ingest (opus + mp3 → occurrences `[1, 2]`), `restore` returns
-  the occurrence-1 load, catalog stays empty (queue/catalog separation
-  confirmed live), OPFS reopen returns the identical load; zero
-  worker/page/console errors. Still open: managed scans (genuine FSA
-  handles), owner loss/handoff, installed/offline launch. Headed Helium
-  earlier played real `C:\Users\Toz\Music` tracks across
-  streams/OpenMPT/Hively.
+  Headless Helium offline launch: manifest 200 (`izci`, standalone, 2
+  icons), SW-controlled boot, offline reload renders (`izci` title,
+  `Add files`, worker chunk from precache); zero page/console errors.
+  Earlier the same round: live-worker probe with real-file ingest (opus +
+  mp3 → occurrences `[1, 2]`), `restore`, empty catalog (queue/catalog
+  separation live), OPFS reopen stable. Still open: managed scans (genuine
+  FSA handles), owner loss/handoff. Headed Helium earlier played real
+  `C:\Users\Toz\Music` tracks across streams/OpenMPT/Hively.
 - Open: managed scans with owner handoff, persistence cutover,
   music-processing ownership, gapless/loadouts, and the remaining
-  domain/transport/window wiring (ingest/restore + OPFS reopen are
-  evidenced). Full commit list is in the log; the frontier below is what
-  matters.
+  domain/transport/window wiring (ingest/restore + OPFS reopen + offline
+  launch are evidenced). Full commit list is in the log; the frontier below
+  is what matters.
 
 ## Next (do in this order)
 
-1. **Evidence the live worker (A2c foundation).** Ingest/restore + OPFS
-   reopen are now evidenced headless with real files (see Last evidence).
-   Still to evidence with muted Helium `?libzci-profile=1` runs: managed
-   scans reconciling only their root (needs genuine FSA handles), owner
-   loss/handoff across documents, installed/offline launch. Log commands +
-   results; this gates everything after it.
+1. **Evidence the live worker (A2c foundation).** Ingest/restore, OPFS
+   reopen, and offline launch are now evidenced headless with real files
+   (see Last evidence). Still to evidence with muted Helium
+   `?libzci-profile=1` runs: managed scans reconciling only their root
+   (needs genuine FSA handles) and owner loss/handoff across documents.
+   Log commands + results; this gates everything after it.
 2. **Cut over persistence and file access (A2c).** OPFS profile as truth
    (Svelte IDBs become migration sources/read caches); real `File`/FSA/native
    access with one profile owner; orphan recovery; fresh libzci state, no
