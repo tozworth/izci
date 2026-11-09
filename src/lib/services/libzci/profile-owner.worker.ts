@@ -11,7 +11,9 @@ import { SvelteCapabilities, SvelteCapabilityStaging, type SvelteDirectoryHandle
 import { idleScanObservation, type CoreScanObservation } from './scan-observation';
 import { runWorkerScan } from './scan-worker-adapters';
 import { ScanProbePool } from './scan-probe';
+import { LyricsJobPool } from './lyrics-job';
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
+import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
 import type { ScanEnumDirectoryHandle, ScanEnumFileHandle } from './scan-enumeration';
 import type { ScanRunFileHandle } from './scan-run';
@@ -41,12 +43,14 @@ import {
  * names. `begin_scan` enumerates the staged directory, probes files through
  * pooled `scan-probe.worker.ts` children, normalizes metadata with generated
  * WASM, stages `MediaInput` batches, and finishes through core; launch roots
- * drain automatically. Documents talk to it only through the 17-channel
+ * drain automatically. On-demand lyric documents resolve media ids to live
+ * files and read through pooled lyric workers (transient, never persisted).
+ * Documents talk to it only through the 18-channel
  * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
  * scan}` for the document `CoreOwnerClient`.
  *
- * Transport attachment (`attach`/`context`) and lyrics/artwork/rendition
- * jobs land next; materialization (`QueueLoad` → transport) stays
+ * Transport attachment (`attach`/`context`) and artwork/rendition jobs land
+ * next; materialization (`QueueLoad` → transport) stays
  * document-side via `resolveQueuePlayback`. Nothing here touches Svelte
  * stores or the audio graph directly.
  */
@@ -76,6 +80,7 @@ interface ActiveScan {
 
 let activeScan: ActiveScan | null = null;
 let launchQueue: number[] = [];
+let lyricPool: LyricsJobPool | null = null;
 let wasmReady = false;
 
 async function ensureWasm(): Promise<void> {
@@ -134,6 +139,24 @@ function toProbeFacts(facts: CoreFacts): ProbeFacts {
       normalization_points: (facts.normalization_points ?? []) as ProbeAudioFacts['normalization_points']
     }
   };
+}
+
+/**
+ * Resolve a catalog media id to its live `File` for transient jobs (lyrics
+ * today, artwork/renditions next). Handle-backed sources resolve through
+ * capabilities (permission-checked); ephemeral sources resolve through the
+ * live file map. Failures carry `{kind, detail}` for access mapping.
+ */
+async function resolveJobFile(media: number): Promise<File> {
+  if (!core || !handles) throw new Error('Profile is not initialized');
+  const page = routeCatalogQuery(core, { collection: 'all', media, limit: 1 }) as CoreCatalogPage;
+  validateCatalogPage(page);
+  const row = page.rows[0];
+  if (!row) throw new Error('Unknown lyric media');
+  if (row.source.kind === 'browser_handle') return handles.resolve(row.source.locator);
+  const file = files.get(row.source.key);
+  if (!file) throw Object.assign(new Error('Lyric source is not currently accessible'), { kind: 'access-required' });
+  return file;
 }
 
 /** Drain one launch root (no-op when the queue is empty or unowned). */
@@ -464,6 +487,14 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           reply(message.request, routeImageSequence(core, message.query), 'image_sequence');
           return;
         }
+        case 'lyrics': {
+          if (!core || !handles) throw new Error('Profile is not initialized');
+          const file = await resolveJobFile(message.media as number);
+          lyricPool ??= new LyricsJobPool();
+          const document = await lyricPool.inspect(file);
+          reply(message.request, document, 'lyrics');
+          return;
+        }
         case 'roots': {
           if (!core) throw new Error('Profile is not initialized');
           reply(message.request, routeRoots(core), 'roots');
@@ -523,6 +554,12 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
             self.postMessage({ type: 'result', request, value: null });
           } finally {
             stopActiveScan();
+            try {
+              lyricPool?.close();
+            } catch {
+              // Best effort.
+            }
+            lyricPool = null;
             launchQueue = [];
             core = null;
             handles = null;

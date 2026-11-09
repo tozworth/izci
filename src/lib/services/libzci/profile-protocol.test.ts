@@ -30,6 +30,8 @@ describe('profile worker protocol', () => {
     expect(() => validateDocumentMessage({ type: 'context', state: 'bogus' })).toThrow();
     expect(() => validateDocumentMessage({ type: 'ack' })).not.toThrow();
     expect(() => validateDocumentMessage({ type: 'output-error', detail: '' })).toThrow();
+    expect(() => validateDocumentMessage({ type: 'lyrics', media: 7, request: 'a/b' })).not.toThrow();
+    expect(() => validateDocumentMessage({ type: 'lyrics', media: 0, request: 'a/b' })).toThrow();
   });
 
   it('validates snapshot and result payloads', () => {
@@ -50,6 +52,10 @@ describe('profile worker protocol', () => {
     ).not.toThrow();
     expect(() => validateResultPayload('ingest', null)).toThrow();
     expect(() => validateResultPayload('queue', null)).toThrow();
+    const document = { raw: '[00:01.00] hi', plain: 'hi', lines: [{ time_ms: 1000, text: 'hi' }], offset_ms: 0 };
+    expect(() => validateResultPayload('lyrics', null)).not.toThrow();
+    expect(() => validateResultPayload('lyrics', document)).not.toThrow();
+    expect(() => validateResultPayload('lyrics', { ...document, lines: 'x' })).toThrow();
   });
 
   it('validates profile outcomes with core id/revision bounds', () => {

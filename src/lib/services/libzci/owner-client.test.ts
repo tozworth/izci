@@ -193,6 +193,37 @@ describe('core owner client', () => {
     expect(get(facade.view)).toBeNull();
   });
 
+  it('reads lyric documents through the lyrics channel', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const document = { raw: '[00:01.00] hi', plain: 'hi', lines: [{ time_ms: 1000, text: 'hi' }], offset_ms: 0 };
+    const pending = client.queryLyrics(7, 'lyrics');
+    expect(posted[0]).toMatchObject({ type: 'lyrics', media: 7 });
+    client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: document
+    });
+    await expect(pending).resolves.toEqual(document);
+
+    const missing = client.queryLyrics(9, 'lyrics-missing');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[1] as { request: string }).request,
+      value: null
+    });
+    await expect(missing).resolves.toBeNull();
+
+    const bad = client.queryLyrics(11, 'lyrics-bad');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[2] as { request: string }).request,
+      value: { raw: 1 }
+    });
+    await expect(bad).rejects.toThrow();
+    await expect(client.queryLyrics(0, 'lyrics-zero')).rejects.toThrow('Invalid lyric media');
+  });
+
   it('rejects malformed snapshot profiles before facades update', () => {
     const facade = createCoreQueueFacade();
     const client = new CoreOwnerClient({ post: () => undefined, queueFacade: facade });

@@ -22,6 +22,7 @@ import {
   type CoreBookmark
 } from './bookmarks';
 import { validateImageSequence, type CoreImageSequence } from './image-sequence';
+import { validateLyricsDocument, type CoreLyricsDocument } from './lyrics-document';
 import { validateScanObservation, type CoreScanObservation } from './scan-observation';
 import { buildIngestRequest } from './ingest-request';
 import {
@@ -69,6 +70,9 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  * - `queryImageSequence(query)` posts `{type:'image_sequence', query,
  *   request}` and validates the returned captured sequence. No image facade
  *   exists yet; callers render from the returned sequence.
+ * - `queryLyrics(media)` posts `{type:'lyrics', media, request}` and
+ *   validates the returned transient document (`null` when the entry
+ *   carries none).
  * - `queryRoots()` posts `{type:'roots', request}` and validates the
  *   returned managed roots. `beginScan(root)` posts `{type:'begin_scan',
  *   root, request}` and validates the returned scan plan.
@@ -149,6 +153,11 @@ export type OwnerOutgoingMessage =
   | {
       type: 'image_sequence';
       query: CoreCatalogQuery;
+      request: string;
+    }
+  | {
+      type: 'lyrics';
+      media: number;
       request: string;
     }
   | {
@@ -556,6 +565,31 @@ export class CoreOwnerClient {
     const sequence = await pending;
     validateImageSequence(sequence);
     return sequence;
+  }
+
+  /**
+   * Read one media entry's lyric document (`null` when it carries none).
+   * Results stay transient and never enter queue/catalog records. Shares the
+   * 32-request budget with all other channels.
+   */
+  async queryLyrics(media: number, scope = 'lyrics'): Promise<CoreLyricsDocument | null> {
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    if (!Number.isSafeInteger(media) || media <= 0) {
+      throw new Error(`Invalid lyric media: ${String(media)}`);
+    }
+    const request = this.#newRequest(scope);
+    const pending = new Promise<CoreLyricsDocument | null>((resolve, reject) => {
+      this.#table.add(request, {
+        resolve: (value) => resolve(value as CoreLyricsDocument | null),
+        reject
+      });
+    });
+    this.#post({ type: 'lyrics', media, request });
+    const document = await pending;
+    if (document !== null) validateLyricsDocument(document);
+    return document;
   }
 
   /**

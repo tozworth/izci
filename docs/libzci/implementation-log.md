@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-sixth slice — on-demand lyric jobs
+
+Status: **implemented; check/focused-test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- New `lyrics-probe.worker.ts`: embedded-lyrics reader through shared-Rust
+  `read_embedded_lyrics` over a bounded `File`-slice bridge (32 KiB per
+  read, mirroring crude), sequential one-job design, reusable across jobs.
+- New `lyrics-job.ts` `LyricsJobPool`: 4-concurrent pool over the single
+  lyrics-worker import site with request routing, kind-propagating failures,
+  and cancelled close (mock-`Worker` testable).
+- Protocol grows the eighteenth channel (`lyrics` with media-id envelope and
+  nullable document results); `owner-client.ts` gains validated
+  `queryLyrics()`; the owner resolves media ids to live files (catalog row
+  → capability/file map, access-kind failures) and serves documents through
+  the pool, closing it on teardown. Results stay transient.
+- Tests cover pool budgets/round-trips/failures/close, protocol envelopes,
+  and client round-trips/rejections. Artwork/rendition execution stays open.
+
+Evidence on Windows x64 (no browser, no device; lyric workers have no unit
+run — FileReaderSync/WASM need a worker):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`lyrics-job/protocol/owner-client`): 29 passed.
+
 ## 2026-11-09: A2 seventy-fifth slice — live scan progress observation
 
 Status: **implemented; check/focused-test/build evidence passed, no browser

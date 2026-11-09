@@ -33,6 +33,7 @@ export const PROFILE_PROTOCOL_CHANNELS = [
   'catalog_groups',
   'bookmarks',
   'image_sequence',
+  'lyrics',
   'roots',
   'begin_scan',
   'cancel_scan',
@@ -132,6 +133,10 @@ export function validateDocumentMessage(message: { type: string; [key: string]: 
       break;
     case 'bookmarks':
       validateBookmarkTarget(message.media as number, (message.subsong as number | null) ?? null);
+      checkRequest(message.request);
+      break;
+    case 'lyrics':
+      if (!isValidId(message.media)) throw new Error(`Invalid lyric media: ${String(message.media)}`);
       checkRequest(message.request);
       break;
     case 'roots':
@@ -281,6 +286,9 @@ export function validateResultPayload(channel: ProfileWorkerChannel, value: unkn
       break;
     case 'image_sequence':
       validateImageSequence(value as never);
+      break;
+    case 'lyrics':
+      if (value !== null) validateLyricsDocument(value as never);
       break;
     case 'restore':
       if (value !== null) validateQueueLoad(value as never);
