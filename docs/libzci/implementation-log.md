@@ -1,5 +1,36 @@
 # libzci implementation log
 
+## 2026-11-10: A2 offline-launch evidence — manifest + SW precache boot
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove production `dist/` on a temp port in headless Helium (fresh temp
+  profile, muted, `?libzci-profile=1`): installability first — manifest
+  link resolves to `/manifest.webmanifest` with HTTP 200, `name: izci`,
+  `display: standalone`, 2 icons. Then let the registered service worker
+  install and take control (controlled after ~5 s on localhost, no extra
+  reload needed), cut the network (`context.setOffline(true)`), and
+  reloaded.
+- Results: offline reload boots the shell — page title `izci`, `Add files`
+  renders, the `profile-owner.worker-*.js` chunk is served (from SW precache
+  with the network cut), zero page/console errors. OFFLINE PASS on the first
+  run.
+- Limits (still open): managed scans (need genuine FSA directory handles),
+  owner loss/handoff across documents. The probe script lived under the
+  crude-pwa harness and was deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 316 files / 1,798 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium offline probe: OFFLINE PASS (manifest 200 + standalone,
+  SW-controlled boot, offline reload renders, zero page/console errors).
+
 ## 2026-11-10: A2 live-worker evidence — real-file ingest/restore/OPFS reopen
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
