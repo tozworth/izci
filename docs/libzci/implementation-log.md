@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventieth slice — facts-only probe worker and pool
+
+Status: **implemented; check/focused-test/build evidence passed**. No owner
+wiring, directory opens, or browser execution yet. This slice does not close
+A2.
+
+- New `scan-probe.worker.ts`: facts-only inspection through the same
+  provider stack as playback (reference Opus with bounded comments +
+  normalization points, Symphonia-backed ordinary audio, libopenmpt/Hively
+  modules with duration probe + pattern facts) without decoding output,
+  preparing sources, or touching the audio graph. Unknown extensions verify
+  through a background OpenMPT open when requested, else fail `unsupported`
+  for the scan filter to ignore; image probing stays explicitly deferred.
+  Sequential one-job design; the owner pools children per plan concurrency.
+- New `scan-probe.ts` `ScanProbePool`: bounded pool (1..8 children) over the
+  single probe-worker import site with queued callers, per-request routing,
+  failure-kind propagation, and cancelled close. Injectable spawn keeps it
+  unit-testable with mock workers.
+- New `scan-probe.test.ts` pins pool sizes, probe round-trips, single-child
+  queueing + failure surfacing, and close/cancel semantics.
+
+Evidence on Windows x64 (no browser, no device; probe worker itself has no
+unit run — FileReaderSync/codec WASM need a worker):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-probe`): 4 passed.
+- `npm run build`: passed (see handoff precache).
+
 ## 2026-11-09: A2 sixty-ninth slice — election client state machine
 
 Status: **implemented; check/focused-test evidence passed**. No channel/lock
