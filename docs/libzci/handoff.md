@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-eighth slice)
+# Handoff — 2026-11-09 (A2 hundred-ninth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `05250c72` (`Pin queue selection identity map for A2`).
+- Implementation commit: `03b2f07a` (`Pin ingest batch splitter for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -188,6 +188,7 @@ Recent commits (this session, oldest first):
 | `0bf9508b` | Pin queue-load playback adapter |
 | `2bf144b7` | Pin document dispatch composer |
 | `05250c72` | Pin queue selection identity map |
+| `03b2f07a` | Pin ingest batch splitter |
 
 ## Remaining work and caveats
 
@@ -218,13 +219,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-eighth slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-ninth slice, full suite 2026-11-09)
 
-Windows x64 (queue selection identity map; no default behavior
+Windows x64 (ingest batch splitter; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 300 files / 1,723 tests passed.
+- `npm test`: 301 files / 1,727 tests passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
