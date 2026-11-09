@@ -3,6 +3,8 @@ import {
   CATALOG_MAX_REMOVE_BATCH,
   type CoreCatalogCommand
 } from './catalog-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreCatalogOutcome, CoreOwnerClient } from './owner-client';
 
 /**
  * Remove batch splitter for bulk library deletes.
@@ -18,7 +20,35 @@ import {
  * - every emitted batch revalidates through `buildRemoveMediaCommand`.
  *
  * Nothing here queries, opens workers, or writes SQL.
+  *
+  * The posting step (`postRemoveMediaBatches`) splits via the existing
+  * splitter (inheriting its budgets and validation) and posts sequentially
+  * through `executeOwnerCommand` — selection order preserved, worker load
+  * bounded, mirroring `postAppendBatches` / `postIngestBatches` /
+  * `postDocumentDispatch` — collecting the owner outcomes. The
+  * media-array shape routes to the catalog channel per the router (never
+  * the queue-channel occurrence `remove`); validation throws before
+  * anything posts and a failing batch rejects after earlier batches
+  * landed.
  */
+
+/**
+ * Split media ids and post every batch in order through the owner client,
+ * collecting the owner outcomes. Posting stays sequential (selection order
+ * preserved, worker load bounded — mirroring `postAppendBatches`); a
+ * failing batch rejects after earlier batches landed.
+ */
+export async function postRemoveMediaBatches(
+  client: CoreOwnerClient,
+  mediaIds: number[]
+): Promise<CoreCatalogOutcome[]> {
+  const batches = splitRemoveMediaBatches(mediaIds);
+  const outcomes: CoreCatalogOutcome[] = [];
+  for (const batch of batches) {
+    outcomes.push((await executeOwnerCommand(client, batch)) as CoreCatalogOutcome);
+  }
+  return outcomes;
+}
 
 /** Split media ids into validated catalog `remove` commands (count-capped, in order). */
 export function splitRemoveMediaBatches(mediaIds: number[]): CoreCatalogCommand[] {

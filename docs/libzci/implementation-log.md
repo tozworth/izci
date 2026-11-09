@@ -2,6 +2,50 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-thirty-second slice — remove-batch posting path
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing splitter extended with its
+missing consumer; bindings untouched). This slice does not close A2.
+
+- Audited the remove chain: `splitRemoveMediaBatches` returns postable
+  catalog `remove` commands but had no consumer — the drop → split → post
+  → outcome path existed only as an unwritten convention, and the
+  queue/catalog `remove` shape collision (occurrence `id` vs media batch)
+  made hand-posting the riskiest of the three batch chains to wire by
+  hand. Commands route through `executeOwnerCommand`, so the media-array
+  shape lands on the catalog channel per the router — never the
+  queue-channel occurrence `remove`.
+- Extended `remove-batch.ts` with `postRemoveMediaBatches(client,
+  mediaIds)`: splits via the existing splitter (inheriting its budgets and
+  validation) and posts sequentially through `executeOwnerCommand` —
+  selection order preserved, worker load bounded, mirroring
+  `postAppendBatches` / `postIngestBatches` / `postDocumentDispatch` —
+  collecting the owner outcomes. Extended the test with posting cases
+  (single batch to the catalog channel, oversized delete order + outcomes,
+  validate-before-posting, failure propagation, plus a queue-channel
+  refusal guard on the stub). With this slice all three batch splitters
+  (ingest, append, remove) have pinned posting consumers.
+- Seams stay at ~129 files: this slice extends the remove-batch seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`remove-batch`, `append-batch`): 16 passed.
+- Full verification rerun 2026-11-10 (slice 132): `npm test` 319 files /
+  1828 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk requested with one alive worker target, OPFS root holds `izci-v1`,
+  zero page/console errors across three consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-thirty-first slice — append-batch posting path
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
