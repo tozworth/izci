@@ -1,5 +1,34 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-fifth slice — engine normalization/play-count observation
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited `libzci-web` `WebEngine.snapshot()` against the Svelte
+  `CoreSnapshot` transport type: Rust publishes `normalization`,
+  `normalization_revision` and `play_counts` on every engine snapshot (plus
+  `replay_gain` settings already covered by the queue-settings boundary), but
+  the Svelte type dropped all three — play-count/normalization sync from
+  observations had no typed contract.
+- Extended `protocol.ts` `CoreSnapshot` with optional `normalization`,
+  `normalization_revision` and `play_counts` (type-only imports, no runtime
+  cycle; absent fields stay backward compatible with older snapshots/tests).
+- New `engine-observation.ts` pins the document-side extraction: absent
+  fields yield `null`, present fields validate through the existing
+  `normalization`/`play-counts` boundaries, and `engineGainScheduleKey`
+  mirrors the crude `${generation}/${revision}` gate for future worklet
+  `gain-schedule` updates. Engine attachment, checkpoint issue and profile
+  `sync_playback` remain open.
+- New `engine-observation.test.ts` pins present/absent/invalid paths and the
+  schedule-key gate.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`engine-observation/snapshot/normalization/play-counts`): 11 passed.
+- `npm run quality:architecture`: exit 0 (new boundary is test-only referenced, like other pure seams).
+
 ## 2026-11-09: A2 eighty-fourth slice — request-age prefix fidelity
 
 Status: **implemented; check/test evidence passed**. No worker, protocol,

@@ -1,4 +1,7 @@
 /** Shared contracts for the production libzci browser playback bridge. */
+import type { CoreNormalization } from './normalization';
+import type { CorePlayCountSnapshot } from './play-counts';
+
 export const BLOCK_FRAMES = 4096;
 export const POOL_SIZE = 8;
 
@@ -40,6 +43,16 @@ export interface CoreSnapshot {
   error: string | null;
   tag: CoreTag;
   subsong?: number | null;
+  /**
+   * Effective pre-Raf normalization from the shared session. Optional for
+   * backward compatibility (older snapshots/tests omit it); when present it
+   * is validated by `engine-observation.ts` before reaching stores/bridges.
+   */
+  normalization?: CoreNormalization | null;
+  /** Gain-program revision gating worklet `gain-schedule` updates. */
+  normalization_revision?: number;
+  /** Consumed-media play-count credit from the shared session. */
+  play_counts?: CorePlayCountSnapshot | null;
   capabilities?: Record<string, number | boolean>;
   module?: CoreModuleObservation | null;
 }
