@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `64834606` (`Pin document-dispatch posting step
-  for A2`); prior `b03006bc` pinned the owner-command router.
+- Implementation commit: `ac4550b7` (`Pin ingest-batch posting path for
+  A2`); prior `64834606` pinned the document-dispatch posting step.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -46,21 +46,22 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
   and owner-command executors that route them, the
-  toggle→snapshot→row→command chain, and the tick→dispatch→post chain;
-  `test:quality-tools` boundary gate keeps seams tested and legacy stores
-  out). All typechecked/unit-tested/built, worker chunk emitted but
+  toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
+  the drop→split→post ingest chain; `test:quality-tools` boundary gate
+  keeps seams tested and legacy stores out). All
+  typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, slice 129): `npm run check` 0/0,
-  `npm test` 319 files / 1,816 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, slice 130): `npm run check` 0/0,
+  `npm test` 319 files / 1,820 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium re-smoke on `?libzci-profile=1` with live worker (title,
   `Add files`, file-input accept, worker chunk + alive target, OPFS `izci-v1`,
-  zero page/console errors). Earlier: owner-command router,
-  settings-toggle applier, owner-call executor, two-document owner handoff
-  (single owner, safe owner loss), real-file ingest/restore + OPFS reopen
-  stable, offline launch; headed Helium played real `C:\Users\Toz\Music`
-  tracks across streams/OpenMPT/Hively. Still open: managed scans
-  (genuine FSA handles).
+  zero page/console errors). Earlier: document-post step, owner-command
+  router, settings-toggle applier, owner-call executor, two-document owner
+  handoff (single owner, safe owner loss), real-file ingest/restore + OPFS
+  reopen stable, offline launch; headed Helium played real
+  `C:\Users\Toz\Music` tracks across streams/OpenMPT/Hively. Still open:
+  managed scans (genuine FSA handles).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, and owner handoff are
