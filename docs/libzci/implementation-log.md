@@ -1,5 +1,43 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-second slice — catalog-browsing intent dispatcher
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new dispatcher only; bindings
+untouched). This slice does not close A2.
+
+- Audited the catalog-browsing seam: the owner client already pins
+  `queryCatalog` / `queryGroups` (shared 32-request budget, page validation
+  into the read-only catalog facade) — but browsing UI had no single
+  agreement on which owner query serves page reads vs group rollups, and the
+  `serializeCatalogGroupBy` helper stringifies without checking, so a typo'd
+  selector would fail worker-side after passing document validation.
+- New `catalog-browse-map.ts`: `planCatalogBrowse` maps `queryPage` →
+  `queryCatalog(validated query)` and `queryGroups` → `queryGroups(validated
+  selector, validated query)`. Validation reuses `buildCatalogQuery` plus a
+  group-by allowlist (`artist`/`album`/`genre`/`kind`) so malformed intents
+  throw before touching the request table. Pure, no posting or SQL.
+- New `catalog-browse-map.test.ts` pins page defaults, filtered/paged reads,
+  group rollup mapping, invalid-query rejections (collection/limit/NUL
+  search), invalid group-by rejection, and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-browse-map`, `details-query-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 122): `npm test` 313 files /
+  1783 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-first slice — details-query intent dispatcher
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
