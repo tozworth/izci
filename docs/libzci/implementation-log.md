@@ -1,5 +1,42 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twentieth slice — scan execution intent dispatcher
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new dispatcher only; bindings untouched). This slice
+does not close A2.
+
+- Audited the scan-execution seam: the owner client already pins `beginScan` /
+  `cancelScan` / `finishScan` (root-id and token bounds, shared 32-request
+  budget) and the worker preempts the launch queue plus supersedes live runs
+  on manual scans — but scan buttons had no single agreement on which owner
+  call serves which UI action, so future wiring could drift on token/root
+  validation or mix manual and launch paths.
+- New `scan-intent-map.ts`: `planScanCall` maps `beginScan` → `beginScan(root)`
+  and `cancelScan` / `finishScan` → their token owner calls. Validation mirrors
+  the owner-client bounds (root id `1..SCAN_MAX_ID`, token `1..128` chars
+  without NUL). Pure, no posting or SQL.
+- New `scan-intent-map.test.ts` pins begin/cancel/finish mapping, invalid-root
+  rejections (zero/negative/fractional/oversized), invalid-token rejections
+  (empty/NUL/oversized), and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-intent-map`, `managed-root-map`, `user-facts-map`):
+  15 passed.
+- Full verification rerun 2026-11-10 (slice 120): `npm test` 311 files /
+  1773 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run; pre-existing `:5199`
+  preview left untouched): page title `izci`, `Add files` renders, hidden
+  file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk is requested and a matching worker target
+  is alive, OPFS root holds `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 verification — Svelte end-to-end playback + live worker smoke
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
