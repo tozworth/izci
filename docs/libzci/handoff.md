@@ -26,8 +26,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `ac4550b7` (`Pin ingest-batch posting path for
-  A2`); prior `64834606` pinned the document-dispatch posting step.
+- Implementation commit: `bba416e8` (`Record A2 catalog/settings
+  persistence evidence`); prior `ac4550b7` pinned the ingest-batch posting
+  path.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -51,22 +52,23 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   keeps seams tested and legacy stores out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, slice 130): `npm run check` 0/0,
-  `npm test` 319 files / 1,820 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, persistence probe): `npm run check`
+  0/0, `npm test` 319 files / 1,820 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
-  Headless Helium re-smoke on `?libzci-profile=1` with live worker (title,
-  `Add files`, file-input accept, worker chunk + alive target, OPFS `izci-v1`,
-  zero page/console errors). Earlier: document-post step, owner-command
-  router, settings-toggle applier, owner-call executor, two-document owner
-  handoff (single owner, safe owner loss), real-file ingest/restore + OPFS
-  reopen stable, offline launch; headed Helium played real
+  Headless Helium drove the production worker under a throwaway profile:
+  catalog root row (id 1) + full settings row written, worker terminated,
+  fresh worker reopened the same profile — roots query and snapshot carry
+  the identical rows (stable: true/true); zero worker/page/console errors.
+  Earlier: ingest-batch posting, document-post step, owner-command router,
+  settings-toggle applier, owner-call executor, two-document handoff,
+  ingest/restore + OPFS reopen, offline launch; headed Helium played real
   `C:\Users\Toz\Music` tracks across streams/OpenMPT/Hively. Still open:
   managed scans (genuine FSA handles).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
-  (ingest/restore, OPFS reopen, offline launch, and owner handoff are
-  evidenced). Full commit list is in the log; the frontier below is what
-  matters.
+  (ingest/restore, OPFS reopen, offline launch, owner handoff, and
+  catalog/settings persistence are evidenced). Full commit list is in the
+  log; the frontier below is what matters.
 
 ## Next (do in this order)
 
@@ -79,7 +81,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 2. **Cut over persistence and file access (A2c).** OPFS profile as truth
    (Svelte IDBs become migration sources/read caches); real `File`/FSA/native
    access with one profile owner; orphan recovery; fresh libzci state, no
-   old-state conversion. Flip the flag default only with reopen evidence.
+   old-state conversion. Worker-side persistence it depends on is now
+   evidenced (catalog roots + settings row stable across reopen); flip the
+   flag default only with that reopen evidence in hand.
 3. **Move music processing into core DSP (A2b).** RG/R128, full Raf chain,
    master/mute, analysis taps in shared native/WASM code; delete the second JS
    engine path instead of bridging around it. Keep the `auto-amp` video bypass
