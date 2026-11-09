@@ -6,29 +6,31 @@ replaces izci's overlapping player, catalog, persistence, and DSP
 implementations. The existing shells remain presentation code.
 
 R1–M3 are done (see [roadmap cliffnotes](phases.md#done-r1m3-cliffnotes)).
-Current goal is **A2: move more and more of the confirmed-baseline Svelte
-shell into libzci** — all music processing (ReplayGain/R128, full Raf,
-master/analysis), library management and play counts, lyrics, artwork, and
+Current goal is **A2, the monster phase: everything into libzci**. Move more
+and more of the confirmed-baseline Svelte shell into shared core — all music
+processing (ReplayGain/R128, full Raf, master/analysis), library management
+and play counts, lyrics, artwork, gapless/prepared overlap, loadouts, and
 persistent settings — with Svelte stores shrinking to observation/binding
-facades.
+facades. After A2, the planned future is a native program hooking straight
+into libzci with no Chromium in sight.
 
 ## MVP scope (2026-11-09, revised)
 
-Required for MVP:
+Required for A2:
 
 - The PWA/desktop shells consume libzci for queue, library, persistence and
   playback: MP3, WAV, FLAC, OGG/Vorbis, Opus, OpenMPT modules, AHX/HVL.
 - All music processing in shared core DSP: ReplayGain/R128, full Raf chain,
-  master/volume/mute, analysis taps.
+  master/volume/mute, analysis taps — plus gapless/crossfade and
+  prepared-source overlap.
 - Library membership, favorites/ratings/scans, metadata, lyrics, artwork/
-  images, play counts, persistent settings, real file access, installed/offline
-  behavior, one owner per profile.
+  images, play counts, loadouts, persistent settings, real file access,
+  installed/offline behavior, one owner per profile.
 - Basic transport/status/control continuity. Browser `<video>` stays
-  presentation-owned.
+  presentation-owned until post-A2 video work.
 
-Deferred (post-MVP backlog unless re-prioritized):
+Deferred (post-A2 backlog unless re-prioritized):
 
-- Gapless/crossfade and prepared-source overlap, loadout bundles.
 - Core WebCodecs/FFmpeg video transport, native surfaces, hidden-video recovery.
 - C ABI / foreign-caller proof, izci-server adoption ahead of the shells.
 - AVIF, HDR/non-ICC color, heap accounting, physical Android/background,
@@ -40,21 +42,22 @@ Work was paused and the goal cleared on 2026-11-08. See the
 [handoff](handoff.md) for the checkout, verified checkpoint, outstanding work and
 local setup before continuing in a new chat.
 
-Current work: A2 is in progress. Svelte transport already runs on the libzci
-`WebEngine` (reference Opus/Symphonia/modules-reference + bounded decode worker
-+ shared worklet via the audio bus; Howler removed). The flag-gated
-(`?libzci-profile=1`) profile owner worker pins the queue/library adoption
-contract; persistence cutover, music-processing ownership, and remaining
-domain/transport/window wiring are the next slices. See the
-[handoff](handoff.md), [roadmap](phases.md) and
+Current work: A2 is in progress, split into subphases (see
+[roadmap](phases.md#a2-monster-phase-everything-into-libzci)). Svelte transport
+already runs on the libzci `WebEngine` (reference Opus/Symphonia/
+modules-reference + bounded decode worker + shared worklet via the audio bus;
+Howler removed). The flag-gated (`?libzci-profile=1`) profile owner worker pins
+the queue/library adoption contract; music-processing ownership, persistence
+cutover, gapless/loadouts, and remaining domain/transport/window wiring are the
+next slices. See the [handoff](handoff.md), [roadmap](phases.md) and
 [MVP gate](validation.md#mvp-svelte-adoption-gate). Preserve ordinary
 profiles/grants; sound checks use muted/low output.
 
 ```text
 lossless pipeline -> one transport -> native Opus CLI -> browser Opus
   -> files/modules/crudes -> persistent queue/PWA -> library/assets
-  -> Svelte shell into libzci (current: processing + library + settings)
-  -> backlog: gapless/loadouts -> video -> C embedding/server
+  -> everything into libzci (current: A2a-f)
+  -> native program with no Chromium (next)
 ```
 
 ## Product decisions carried forward
@@ -72,7 +75,8 @@ lossless pipeline -> one transport -> native Opus CLI -> browser Opus
   lyrics, patterns, artwork, images are engine scope. Images never enter the
   music queue.
 - Raf keeps useful roles/controls with shared native/WASM kernels as part of
-  A2. Old algorithms/sound/defaults/presets need no compatibility.
+  A2, plus gapless/prepared overlap and loadout matching. Old algorithms/sound/
+  defaults/presets need no compatibility.
 - Video uses browser codecs under core transport/timing in the long term; the
   PWA ships no software video bundle. Keep the existing browser video path
   during adoption.

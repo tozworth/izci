@@ -38,8 +38,8 @@ viewport state stay local. Disable unsupported controls with a capability reason
 | M1 | Supported module subsong/interpolation/ramping/speed/pitch/channel controls; metadata/pattern inspection; separate probe/render job; codec capabilities |
 | M2 | Queue duplicates/remove/move/play/next/previous/up-next/shuffle/repeat; profile; restore/grants; attached client; install/offline/update |
 | M3 | Paged Library/Favorites sort/filter/group; roots/rescan/cancel; ratings/bookmarks/count threshold; details/lyrics/current line/pattern table; artwork; independent image navigation |
-| M4 (post-MVP) | Gapless/loadout/preparation controls; Raf/RG itself is A2 scope |
-| M5 (post-MVP) | Core video viewport and stream/surface diagnostics; existing browser video path stays functional meanwhile |
+| A2b–A2e | Full Raf rack/preset/loadout/preparation controls through core DSP |
+| Post-A2 | Core video viewport and stream/surface diagnostics; existing browser video path stays functional meanwhile |
 
 Editing/closing a window never owns playback progression, counts, matching, or DSP.
 

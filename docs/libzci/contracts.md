@@ -1,7 +1,8 @@
 # Runtime contracts
 
-> MVP note: A2 includes music processing (ReplayGain/Raf) ownership. Only
-> gapless/loadouts, core video transport, and the foreign C ABI stay post-MVP.
+> MVP note: A2 absorbs old M4 — music processing, gapless/prepared overlap,
+> and loadouts are A2 scope. Only core video transport and the foreign C ABI
+> stay post-A2.
 
 [Plan entry point](README.md) · [Ownership boundaries](boundaries.md) ·
 [Implementation design](scaffolding.md)
@@ -9,7 +10,8 @@
 These are preserved behavioral requirements, not a requirement to create every
 type during recovery. The [roadmap](phases.md) introduces session/output repair
 in R1-R4, remaining providers/crudes in M1, queue/storage in M2, catalog/assets in
-M3, Raf/preparation in M4, video in M5, and foreign embedding in M6. Implement
+M3, everything-into-libzci in A2 (subphases A2a–A2f, absorbing old M4), video in
+post-A2 backlog, and foreign embedding in post-A2 backlog. Implement
 concrete types with their operations. The design document specifies execution;
 this document specifies the invariants those operations must preserve.
 

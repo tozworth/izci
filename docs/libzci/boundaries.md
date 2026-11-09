@@ -1,9 +1,10 @@
 # Ownership boundaries
 
-> MVP note: A2 moves the working Svelte shell into libzci, including music
-> processing (ReplayGain/Raf), library/play counts, lyrics, artwork, and
-> persistent settings. Only gapless/loadouts and core video may remain explicit
-> shell-side bridges; see [README](README.md#mvp-scope-2026-11-09-revised).
+> MVP note: A2 is the monster phase — everything into libzci, including music
+> processing (ReplayGain/Raf), gapless/prepared overlap, loadouts, library/
+> play counts, lyrics, artwork, and persistent settings. Only core video may
+> remain an explicit shell-side bridge; see
+> [README](README.md#mvp-scope-2026-11-09-revised).
 
 [Plan entry point](README.md) · [Runtime contracts](contracts.md) ·
 [Implementation design](scaffolding.md)
