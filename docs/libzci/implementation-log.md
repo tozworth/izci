@@ -1,5 +1,35 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-sixth slice — elected profile binding
+
+Status: **implemented; check/test evidence passed**. No existing behavior
+changes (new composer only; `main.ts`/`profile-binding.ts` untouched). This
+slice does not close A2.
+
+- Audited multi-document `?libzci-profile=1` runs: every document spawns its
+  own `profile-owner.worker.ts`, so two documents on one profile would
+  split-brain OPFS/SQLite. The crude avoids this with one Web Lock + channel;
+  Svelte pinned names/protocol/state/transport/liveness but had no composer
+  enforcing single-worker ownership.
+- New `elected-binding.ts`: `createElectedProfileBinding` acquires the owner
+  channel, spawns the worker only when elected owner, binds the unified store
+  to the worker (owner) with fail-fast client commands until request
+  forwarding lands. `close` tears down worker + channel; timers stay
+  caller-side.
+- Fixed a real `owner-client.ts` leak the composer exposed: every channel
+  method registered the request table entry *before* posting, so a throwing
+  transport (like the fail-fast client post) orphaned the entry. All 14
+  channels now post before registering (results still arrive asynchronously
+  later); the elected-binding test pins `pending === 0` after the fail-fast
+  rejection.
+- New `elected-binding.test.ts` pins owner-spawns/client-skips, post routing
+  with simulated worker results, fail-fast + cleanup, and close teardown.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`elected-binding/owner-client`): 25 passed.
+
 ## 2026-11-09: A2 ninety-fifth slice — shared liveness payload
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

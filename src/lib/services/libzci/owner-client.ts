@@ -301,13 +301,15 @@ export class CoreOwnerClient {
     const request = this.#newRequest(scope);
     if (type === 'queue') serializeQueueCommand(command as CoreQueueCommand);
     else serializeCatalogCommand(command as CoreCatalogCommand);
+    // Post before registering: a throwing transport leaves no orphaned
+    // request behind (results always arrive asynchronously later).
+    this.#post({ type, command, request } as OwnerOutgoingMessage);
     const pending = new Promise<T>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as T),
         reject
       });
     });
-    this.#post({ type, command, request } as OwnerOutgoingMessage);
     return pending;
   }
 
@@ -352,13 +354,13 @@ export class CoreOwnerClient {
     const normalizedSubsong = subsong ?? null;
     validateBookmarkTarget(media, normalizedSubsong);
     const request = this.#newRequest(scope);
+    this.#post({ type: 'bookmarks', media, subsong: normalizedSubsong, request });
     const pending = new Promise<CoreBookmark[]>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreBookmark[]),
         reject
       });
     });
-    this.#post({ type: 'bookmarks', media, subsong: normalizedSubsong, request });
     const rows = await pending;
     if (!Array.isArray(rows)) throw new Error('Invalid bookmarks result: expected an array');
     for (const row of rows) validateCoreBookmark(row);
@@ -374,13 +376,13 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'roots', request });
     const pending = new Promise<CoreManagedRoot[]>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreManagedRoot[]),
         reject
       });
     });
-    this.#post({ type: 'roots', request });
     const roots = await pending;
     if (!Array.isArray(roots)) throw new Error('Invalid roots result: expected an array');
     for (const root of roots) validateManagedRoot(root);
@@ -399,13 +401,13 @@ export class CoreOwnerClient {
       throw new Error(`Invalid scan root id: ${String(root)}`);
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'begin_scan', root, request });
     const pending = new Promise<CoreScanPlan>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreScanPlan),
         reject
       });
     });
-    this.#post({ type: 'begin_scan', root, request });
     const plan = await pending;
     validateScanPlan(plan);
     return plan;
@@ -422,13 +424,13 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'cancel_scan', token, request });
     const pending = new Promise<void>((resolve, reject) => {
       this.#table.add(request, {
         resolve: () => resolve(),
         reject
       });
     });
-    this.#post({ type: 'cancel_scan', token, request });
     await pending;
   }
 
@@ -443,13 +445,13 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'finish_scan', token, request });
     const pending = new Promise<CoreScanSummary>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreScanSummary),
         reject
       });
     });
-    this.#post({ type: 'finish_scan', token, request });
     const summary = await pending;
     validateScanSummary(summary);
     return summary;
@@ -474,13 +476,13 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const built = buildIngestRequest(files, handles, open, this.#newRequest(scope));
+    this.#post({ type: 'ingest', files: built.files, handles: built.handles, open: built.open, request: built.request });
     const pending = new Promise<CoreProfileOutcome>((resolve, reject) => {
       this.#table.add(built.request, {
         resolve: (value) => resolve(value as CoreProfileOutcome),
         reject
       });
     });
-    this.#post({ type: 'ingest', files: built.files, handles: built.handles, open: built.open, request: built.request });
     const outcome = await pending;
     validateProfileOutcome(outcome);
     return outcome;
@@ -498,13 +500,13 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'restore', request });
     const pending = new Promise<QueueLoadLike | null>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as QueueLoadLike | null),
         reject
       });
     });
-    this.#post({ type: 'restore', request });
     const load = await pending;
     if (load !== null) validateQueueLoad(load);
     return load;
@@ -575,13 +577,13 @@ export class CoreOwnerClient {
     }
     const request = this.#newRequest(scope);
     serializeCatalogQuery(query);
+    this.#post({ type: 'image_sequence', query, request });
     const pending = new Promise<CoreImageSequence>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreImageSequence),
         reject
       });
     });
-    this.#post({ type: 'image_sequence', query, request });
     const sequence = await pending;
     validateImageSequence(sequence);
     return sequence;
@@ -600,13 +602,13 @@ export class CoreOwnerClient {
       throw new Error(`Invalid lyric media: ${String(media)}`);
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'lyrics', media, request });
     const pending = new Promise<CoreLyricsDocument | null>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreLyricsDocument | null),
         reject
       });
     });
-    this.#post({ type: 'lyrics', media, request });
     const document = await pending;
     if (document !== null) validateLyricsDocument(document);
     return document;
@@ -625,13 +627,13 @@ export class CoreOwnerClient {
       throw new Error(`Invalid artwork media: ${String(media)}`);
     }
     const request = this.#newRequest(scope);
+    this.#post({ type: 'artwork', media, request });
     const pending = new Promise<CoreEncodedArtwork | null>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreEncodedArtwork | null),
         reject
       });
     });
-    this.#post({ type: 'artwork', media, request });
     const artwork = await pending;
     if (artwork !== null) validateEncodedArtwork(artwork);
     return artwork;
@@ -656,13 +658,13 @@ export class CoreOwnerClient {
     }
     const job = buildRenditionRequest(kind, maxEdge);
     const request = this.#newRequest(scope);
+    this.#post({ type: 'rendition', media, kind: job.kind, max_edge: job.spec.max_edge, request });
     const pending = new Promise<CoreRenditionResult>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreRenditionResult),
         reject
       });
     });
-    this.#post({ type: 'rendition', media, kind: job.kind, max_edge: job.spec.max_edge, request });
     const result = await pending;
     validateRenditionResult(result);
     return result;
@@ -683,13 +685,13 @@ export class CoreOwnerClient {
     const request = this.#newRequest(scope);
     serializeCatalogGroupBy(by);
     serializeCatalogQuery(query);
+    this.#post({ type: 'catalog_groups', by, query, request });
     const pending = new Promise<CoreCatalogGroupPage>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreCatalogGroupPage),
         reject
       });
     });
-    this.#post({ type: 'catalog_groups', by, query, request });
     const page = await pending;
     validateCatalogGroupPage(page);
     return page;
@@ -705,13 +707,13 @@ export class CoreOwnerClient {
     }
     const request = this.#newRequest(scope);
     serializeCatalogQuery(query);
+    this.#post({ type: 'catalog_query', query, request });
     const pending = new Promise<CoreCatalogPage>((resolve, reject) => {
       this.#table.add(request, {
         resolve: (value) => resolve(value as CoreCatalogPage),
         reject
       });
     });
-    this.#post({ type: 'catalog_query', query, request });
     const page = await pending;
     validateCatalogPage(page);
     this.#catalogFacade?.pushObservation(page);
