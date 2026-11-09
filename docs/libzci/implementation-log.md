@@ -1,5 +1,28 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-eighteenth slice — catalog facade revision tests
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new test-only composition). This slice does not
+close A2.
+
+- Audited the facade coverage: the queue facade pins first-apply plus
+  duplicate/out-of-order revision guards, but the catalog facade had no
+  tests — late or duplicate catalog pages from owner handoff would slip
+  through unobserved despite sharing the same guard.
+- New `catalog-facade.test.ts`: first-page apply with row mapping, duplicate
+  and out-of-order revision guards (object identity), newer-revision apply,
+  and title-fallback plus cleared-rating carriage through the facade.
+- No production code changed; the guard passes on the existing seam.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-facade`, `queue-facade`): 7 passed.
+- Full verification rerun 2026-11-09 (slice 118): `npm test` 310 files /
+  1768 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-seventeenth slice — managed-root intent dispatcher
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
