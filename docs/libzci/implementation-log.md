@@ -1,5 +1,30 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundredth slice — forwarded request interception
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new `executeForwarded` path; existing sync
+`execute` and liveness untouched). This slice does not close A2.
+
+- Audited owner-side forwarding: `forwarded-execution.ts` could execute
+  `profile:*` requests, but `owner-channel.ts` routed every election
+  `request` through the synchronous state machine — async worker round-trips
+  would have failed with `No owner executor` and bypassed the preserved core
+  `request` ids.
+- `owner-channel.ts`: new `executeForwarded(action, args)` async hook.
+  `profile:*` requests on the owner bypass the state machine and post
+  `result` asynchronously (validation/worker errors become `{error}`
+  results); non-profile traffic, followers, and missing hooks keep the
+  existing sync path. Channel `onmessage` and public `handleMessage` share
+  the interceptor.
+- Extended `owner-channel.test.ts` with async value round-trip, sync-path
+  preservation, and follower-ignore coverage.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-channel`): 8 passed.
+
 ## 2026-11-09: A2 ninety-ninth slice — elected binding in main entry
 
 Status: **implemented; check/test/build evidence passed**. Flag-gated only

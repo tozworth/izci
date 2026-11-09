@@ -29,6 +29,8 @@ import { channelNameForProfile, lockNameForProfile, validateProfileName } from '
  * - `locks.request(name, {ifAvailable:true}, callback)` acquires the owner
  *   lock (falsy lock callback argument means “stay client”);
  * - `execute(action, args)` runs owner-side commands synchronously;
+ * - `executeForwarded(action, args)` runs forwarded `profile:*` follower
+ *   requests asynchronously (worker round-trip via `forwarded-execution.ts`);
  * - `onObservation`/`onError`/`onConnected`/`onResult` surface effects.
  *
  * Timers stay on the caller: call `tick()` every second. Nothing here opens
@@ -56,6 +58,7 @@ export interface OwnerChannelOptions {
   createChannel: (name: string) => OwnerChannelTransport;
   locks: OwnerChannelLocks;
   execute?: (action: string, args: unknown[]) => { value?: unknown; error?: string };
+  executeForwarded?: (action: string, args: unknown[]) => Promise<{ value?: unknown; error?: string }>;
   onObservation?: (observation: unknown) => void;
   onError?: (message: string) => void;
   onConnected?: () => void;
@@ -135,8 +138,61 @@ export function createOwnerChannel(options: OwnerChannelOptions): OwnerChannel {
     };
   }
 
+  /** True when `data` is a forwardable `profile:*` election request. */
+  function isForwardedProfileRequest(data: unknown): data is {
+    type: 'request';
+    from: string;
+    id: string;
+    action: string;
+    args: unknown[];
+    revision: number;
+  } {
+    if (typeof data !== 'object' || data === null) return false;
+    const message = data as Record<string, unknown>;
+    return (
+      message.type === 'request' &&
+      typeof message.from === 'string' &&
+      typeof message.id === 'string' &&
+      typeof message.action === 'string' &&
+      (message.action as string).startsWith('profile:') &&
+      Array.isArray(message.args)
+    );
+  }
+
+  /**
+   * Route one incoming message: forwarded `profile:*` owner requests run
+   * through the async executor (worker round-trip) without touching the
+   * synchronous state machine; everything else uses the state machine.
+   * Returns true when the message was consumed as a forwarded request.
+   */
+  function routeForwardedRequest(data: unknown): boolean {
+    if (!isForwardedProfileRequest(data)) return false;
+    if (!state.isOwner || !options.executeForwarded) return false;
+    const { from, id, action, args } = data;
+    void (async () => {
+      try {
+        const outcome = await options.executeForwarded!(action, args);
+        if (closed) return;
+        try {
+          channel.postMessage({ type: 'result', to: from, id, ...outcome });
+        } catch (error) {
+          options.onError?.(String(error));
+        }
+      } catch (error) {
+        if (closed) return;
+        try {
+          channel.postMessage({ type: 'result', to: from, id, error: String(error) });
+        } catch (postError) {
+          options.onError?.(String(postError));
+        }
+      }
+    })();
+    return true;
+  }
+
   channel.onmessage = (data: unknown) => {
     if (closed) return;
+    if (routeForwardedRequest(data)) return;
     applyEffects(handleElectionMessage(state, data as ElectionMessage, handleOptions(nowFn())));
   };
 
@@ -191,6 +247,7 @@ export function createOwnerChannel(options: OwnerChannelOptions): OwnerChannel {
     },
     handleMessage(data: unknown): void {
       if (closed) return;
+      if (routeForwardedRequest(data)) return;
       applyEffects(handleElectionMessage(state, data as ElectionMessage, handleOptions(nowFn())));
     },
     tick(): void {

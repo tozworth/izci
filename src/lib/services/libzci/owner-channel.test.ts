@@ -156,4 +156,63 @@ describe('owner channel wiring', () => {
     expect(channel.posted).toHaveLength(posted);
     expect(errors).toHaveLength(0);
   });
+
+  it('executes forwarded profile requests asynchronously without the state machine', async () => {
+    const ownerChannel = mockChannel();
+    const owner = createOwnerChannel({
+      profile: 'default',
+      selfId: 'owner-1',
+      createChannel: () => ownerChannel,
+      locks: mockLocks({ held: true }),
+      executeForwarded: async (action, args) => ({ value: `forwarded:${action}:${JSON.stringify(args)}` })
+    });
+    owner.state.isOwner = true;
+    owner.state.term = 'term-1';
+    owner.handleMessage({
+      type: 'request',
+      from: 'client-1',
+      id: 'f1',
+      action: 'profile:queue',
+      args: [{ command: { kind: 'clear_up_next' }, request: '9/q' }],
+      revision: 9
+    });
+    await vi.waitFor(() => {
+      expect(ownerChannel.posted).toContainEqual({
+        type: 'result',
+        to: 'client-1',
+        id: 'f1',
+        value: 'forwarded:profile:queue:[{"command":{"kind":"clear_up_next"},"request":"9/q"}]'
+      });
+    });
+    // Non-profile requests still use the synchronous state machine.
+    owner.handleMessage({ type: 'request', from: 'client-1', id: 's1', action: 'queue', args: [], revision: 1 });
+    expect(ownerChannel.posted).toContainEqual({
+      type: 'result',
+      to: 'client-1',
+      id: 's1',
+      error: 'No owner executor'
+    });
+    owner.close();
+  });
+
+  it('ignores forwarded profile requests when not owner', () => {
+    const channel = mockChannel();
+    const client = createOwnerChannel({
+      profile: 'default',
+      selfId: 'client-1',
+      createChannel: () => channel,
+      locks: mockLocks(null),
+      executeForwarded: async () => ({ value: 'must-not-run' })
+    });
+    client.handleMessage({
+      type: 'request',
+      from: 'client-2',
+      id: 'f1',
+      action: 'profile:queue',
+      args: [{}],
+      revision: 1
+    });
+    expect(channel.posted).not.toContainEqual(expect.objectContaining({ type: 'result', to: 'client-2', id: 'f1' }));
+    client.close();
+  });
 });
