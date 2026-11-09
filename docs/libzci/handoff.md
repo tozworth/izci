@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventy-eighth slice)
+# Handoff — 2026-11-09 (A2 seventy-ninth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `49cacef4` (`Serve cached rendition jobs in the owner worker for A2`).
+- Implementation commit: `1310749e` (`Probe raster images in scans for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -68,7 +68,7 @@ landed since):
   scan run orchestration (walk→filter→probe→change-check→stage with injected
   adapters, live progress reporting), worker scan adapters (injected probe/WASM, SHA-256 digests,
   capability staging, `stage_scan` calls), facts-only probe worker + pool
-  (same provider stack, no output; image probing deferred), separate
+  (same provider stack plus raster image inspection, no output), separate
   rendition cache (64 MiB/256 entries, injected Rust eviction policy),
   transient job budgets (4 per kind,
   scoped cancellation), scan observation, rendition requests, lyrics documents
@@ -158,6 +158,7 @@ Recent commits (this session, oldest first):
 | `1d7e0639` | Serve on-demand lyric jobs in the owner worker |
 | `a0d695f8` | Serve on-demand artwork jobs in the owner worker |
 | `49cacef4` | Serve cached rendition jobs in the owner worker |
+| `1310749e` | Probe raster images in scans |
 
 ## Remaining work and caveats
 
@@ -188,16 +189,15 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventy-eighth slice)
+## Last verification (rerun for the seventy-ninth slice)
 
-Windows x64 (rendition jobs worker-side + binding flag-gated; no default
+Windows x64 (image probing worker-side + binding flag-gated; no default
 behavior change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 283 files / 1,653 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,560.68 KiB) with
-  the nested `rendition-probe.worker` chunk.
-- Focused vitest (`rendition-job/protocol/owner-client`): 32 passed.
+- `npm run build`: passed. PWA precache: 182 entries (19,561.63 KiB).
+- Focused vitest (`scan-probe/scan-run/worker-adapters`): 12 passed.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
