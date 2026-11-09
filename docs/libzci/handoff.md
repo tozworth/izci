@@ -26,9 +26,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `bba416e8` (`Record A2 catalog/settings
-  persistence evidence`); prior `ac4550b7` pinned the ingest-batch posting
-  path.
+- Implementation commit: `d76dbe57` (`Record A2 transient-jobs
+  evidence`); prior `bba416e8` recorded catalog/settings persistence
+  evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -52,18 +52,19 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   keeps seams tested and legacy stores out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, persistence probe): `npm run check`
+- Last evidence (2026-11-10 round, transient-jobs probe): `npm run check`
   0/0, `npm test` 319 files / 1,820 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium drove the production worker under a throwaway profile:
-  catalog root row (id 1) + full settings row written, worker terminated,
-  fresh worker reopened the same profile — roots query and snapshot carry
-  the identical rows (stable: true/true); zero worker/page/console errors.
-  Earlier: ingest-batch posting, document-post step, owner-command router,
-  settings-toggle applier, owner-call executor, two-document handoff,
-  ingest/restore + OPFS reopen, offline launch; headed Helium played real
-  `C:\Users\Toz\Music` tracks across streams/OpenMPT/Hively. Still open:
-  managed scans (genuine FSA handles).
+  real-file ingest + `catalog add`, then `lyrics`/`artwork` → null (job
+  paths executed, no embedded payloads) and `rendition` → typed byte
+  failure (graceful, no worker error); zero worker/page/console errors.
+  Earlier: catalog/settings persistence, ingest-batch posting,
+  document-post step, owner-command router, settings-toggle applier,
+  owner-call executor, two-document handoff, ingest/restore + OPFS reopen,
+  offline launch; headed Helium played real `C:\Users\Toz\Music` tracks
+  across streams/OpenMPT/Hively. Still open: managed scans
+  (genuine FSA handles).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff, and
@@ -90,7 +91,10 @@ Subphases (logical, not a strict sequence — persistence foundation first):
    and the existing `<video>` path.
 4. **Wire details and counts (A2d).** Probe-time normalization, lyrics/artwork/
    rendition jobs + cache + viewer, play-count sync from engine observations,
-   groups/scan/bookmark execution, `Add` builder from probe `Metadata`.
+   groups/scan/bookmark execution, `Add` builder from probe `Metadata`. The
+   lyric/artwork/rendition job paths are now evidenced headless (see Last
+   evidence); viewer, cache behavior under load, counts sync, and shell
+   wiring remain.
 5. **Close gapless + loadouts + settings (A2e).** Prepared/next-source overlap,
    fades/crossfades, failure policy, loadout context matching + persistent
    bundles. Then **cut over the shell (A2f)**: facade stores, mobile/Oda/window
