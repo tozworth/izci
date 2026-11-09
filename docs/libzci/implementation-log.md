@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-seventh slice — catalog add batch splitter
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited picker Add flows against core `catalog_request` limits: `buildAddMediaCommand`
+  enforces `1..256` entries but never checks the 4 MiB `catalog_request`
+  envelope — a 256-entry batch of large metadata documents would pass document
+  validation and fail core-side (same drift class as the eighty-third `remove`
+  fix). Scans already split via `scan-staging.ts`; Adds had no splitter.
+- New `catalog-add.ts` pins the pure splitter: greedy stable-order fill, batch
+  closes before exceeding 256 entries or the 4 MiB command envelope, single
+  oversized entries throw, every batch revalidates through
+  `buildAddMediaCommand` with a final command-JSON cap check.
+- New `catalog-add.test.ts` pins single-batch, 256/257 split with order
+  preservation, and empty/oversized rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-add`): 3 passed.
+
 ## 2026-11-09: A2 eighty-sixth slice — transport sync composer
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
