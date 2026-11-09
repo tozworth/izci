@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 fifty-seventh slice)
+# Handoff — 2026-11-09 (A2 fifty-eighth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `fd4c122c` (`Wire first profile binding construction site for A2`).
+- Implementation commit: `bd8cf07c` (`Pin single-owner election boundary for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -43,9 +43,9 @@ A2's transport slices are implemented in the production Svelte main window
 
 Since then, pure Svelte seams plus the live profile-only worker pin
 the queue/library adoption contract (all typechecked, unit-tested, built;
-worker chunk emitted but flag-gated with no default behavior change; scan
-enumeration/probing, transport, and jobs remain open; storage/capability/
-routing/binding landed since):
+worker chunk emitted but flag-gated with no default behavior change; lock/
+channel wiring, scan enumeration/probing, transport, and jobs remain open;
+storage/capability/routing/binding/election landed since):
 
 - Queue: snapshot probe + read-only facade (+ `catalog_revision`), command
   boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
@@ -75,8 +75,10 @@ routing/binding landed since):
   default behavior.
 - Profile ownership: fresh `izci-v1` namespaces (OPFS/channel/lock/IDB) with
   name validation, OPFS/SQLite pool layout + error mapping, capability
-  registry + staging/GC, JSON/BigInt routing boundary, access contract +
-  UI-action mapping, transport guards.
+  registry + staging/GC, JSON/BigInt routing boundary, single-owner election
+  protocol + budgets/timeouts (16 clients, 32 in-flight/pending, 64 cached
+  results, 1 s tick, 3.5 s owner timeout, 30 s client/request timeouts),
+  access contract + UI-action mapping, transport guards.
 - Explicit bridges: native-video + shell-Raf + playback-gap registry +
   mobile/Oda/window consumer contract.
 
@@ -116,17 +118,18 @@ Recent commits (this session, oldest first):
 | `7022130c` | Add Svelte profile storage and capability seams |
 | `94ed50fd` | Grow stub worker into live profile-only owner |
 | `fd4c122c` | Wire first profile binding construction site |
+| `bd8cf07c` | Pin single-owner election boundary |
 
 ## Remaining work and caveats
 
-1. **Attach transport and elect one owner.** The live profile-only worker +
-   flag-gated binding exist and the chunk is emitted, but Web-Lock +
-   BroadcastChannel election, `attach`/`context` output wiring, restore/
-   materialization (`QueueLoad` → `resolveQueuePlayback` → transport),
-   checkpoints (2 s throttle + play-count `syncPlayback`), and scan execution
-   (probe `MediaInput`/`Metadata` normalization, `stage_scan`, enumeration,
-   reconciliation) remain open. Start with the existing profile-only binding,
-   then attach the engine-link transport.
+1. **Wire locks/channels onto the election boundary and attach transport.**
+   The protocol, budgets, timeouts, and dedup keys are pinned pure, but no
+   code opens BroadcastChannels, Web Locks, or output ports yet. Next: lock
+   acquisition + channel announce/hello/snapshot/ack, `attach`/`context`
+   output wiring, restore/materialization (`QueueLoad` →
+   `resolveQueuePlayback` → transport), checkpoints (2 s throttle +
+   play-count `syncPlayback`), and scan execution (probe `MediaInput`/
+   `Metadata` normalization, `stage_scan`, enumeration, reconciliation).
 2. **Cut over persistence and file access.** OPFS profile as truth (Svelte
    IDBs become migration sources/read caches); real `File`/FSA/native access
    with one profile owner; staged scans reconciling only their root; orphan
@@ -147,17 +150,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the fifty-seventh slice)
+## Last verification (rerun for the fifty-eighth slice)
 
-Windows x64 (binding flag-gated; no default behavior change; transport
-evidence below is retained history, not rerun):
+Windows x64 (election pure + binding flag-gated; no default behavior change;
+transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 267 files / 1,577 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries (was 172),
-  `profile-owner.worker` + `sqlite3` WASM/workers + shared `libzci_web`
-  emitted; default runtime unchanged (flag-gated).
-- Focused vitest (`profile-binding/owner-handlers`): 5 passed.
+- `npm test`: 268 files / 1,583 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries, unchanged (pure seam;
+  no new production import).
+- Focused vitest (`owner-election`): 6 passed.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
