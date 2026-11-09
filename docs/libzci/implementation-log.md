@@ -1,5 +1,28 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixtieth slice — probe input boundary
+
+Status: **implemented; check/focused-test evidence passed**. No enumeration,
+byte probing, worker WASM calls, or SQL writes yet. This slice does not close
+A2.
+
+- New `probe-input.ts` pins pure scan/`Add` input construction before any
+  probe executes: provider → catalog kind (the two module ids → `module`,
+  image facts → `image`, else `audio`, mirroring crude `BrowserCatalog.media`),
+  `${size}:${lastModified}` source revisions, audio durations from the probe
+  timeline (`null` total → unknown), `MediaInput` build/validation with
+  object-document metadata passthrough (normalization itself stays
+  worker-side in generated WASM), and `stage_scan` batch validation reusing
+  the `1..256` envelope plus the core 4 MiB JSON cap. Nothing enumerates,
+  probes bytes, opens workers, or writes SQL.
+- New `probe-input.test.ts` pins kind mapping, revision/duration binding,
+  input build/validation, and batch envelope + 4 MiB rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`probe-input`): 4 passed.
+
 ## 2026-11-09: A2 fifty-ninth slice — checkpoint scheduling boundary
 
 Status: **implemented; check/focused-test evidence passed**. No worker timer
