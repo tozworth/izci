@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 import initWasm, {
+  image_cache_key,
+  image_cache_plan,
   image_metadata,
   known_extension,
   normalize_metadata
@@ -13,6 +15,13 @@ import { runWorkerScan } from './scan-worker-adapters';
 import { ScanProbePool } from './scan-probe';
 import { LyricsJobPool } from './lyrics-job';
 import { ArtworkJobPool } from './artwork-job';
+import { RenditionJobPool, validateRenditionResult, type CoreRenditionResult } from './rendition-job';
+import { buildRenditionRequest, type CoreRenditionKind } from './rendition-request';
+import {
+  RENDITION_CACHE_BYTES,
+  RENDITION_CACHE_ENTRIES,
+  SvelteRenditionCache
+} from './rendition-cache';
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
@@ -44,13 +53,14 @@ import {
  * names. `begin_scan` enumerates the staged directory, probes files through
  * pooled `scan-probe.worker.ts` children, normalizes metadata with generated
  * WASM, stages `MediaInput` batches, and finishes through core; launch roots
- * drain automatically. On-demand lyric documents and encoded artwork
- * resolve media ids to live files and read through pooled job workers
- * (transient, never persisted). Documents talk to it only through the
- * 19-channel `profile-protocol.ts` envelope; snapshots publish `{profile,
- * access, scan}` for the document `CoreOwnerClient`.
+ * drain automatically. On-demand lyric documents, encoded artwork, and
+ * bounded PNG renditions (separate revision-keyed cache) resolve media ids
+ * to live files and read through pooled job workers (transient, never
+ * persisted). Documents talk to it only through the 20-channel
+ * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
+ * scan}` for the document `CoreOwnerClient`.
  *
- * Transport attachment (`attach`/`context`) and rendition jobs land
+ * Transport attachment (`attach`/`context`) lands
  * next; materialization (`QueueLoad` → transport) stays
  * document-side via `resolveQueuePlayback`. Nothing here touches Svelte
  * stores or the audio graph directly.
@@ -83,6 +93,8 @@ let activeScan: ActiveScan | null = null;
 let launchQueue: number[] = [];
 let lyricPool: LyricsJobPool | null = null;
 let artworkPool: ArtworkJobPool | null = null;
+let renditionPool: RenditionJobPool | null = null;
+let renditionCache: SvelteRenditionCache | null = null;
 let wasmReady = false;
 
 async function ensureWasm(): Promise<void> {
@@ -144,17 +156,23 @@ function toProbeFacts(facts: CoreFacts): ProbeFacts {
 }
 
 /**
- * Resolve a catalog media id to its live `File` for transient jobs (lyrics
- * today, artwork/renditions next). Handle-backed sources resolve through
- * capabilities (permission-checked); ephemeral sources resolve through the
- * live file map. Failures carry `{kind, detail}` for access mapping.
+ * Resolve a catalog media id to its live `File` for transient jobs (lyrics,
+ * artwork, renditions). Handle-backed sources resolve through capabilities
+ * (permission-checked); ephemeral sources resolve through the live file map.
+ * Failures carry `{kind, detail}` for access mapping.
  */
-async function resolveJobFile(media: number): Promise<File> {
+async function resolveJobRow(media: number): Promise<CoreCatalogPage['rows'][number]> {
   if (!core || !handles) throw new Error('Profile is not initialized');
   const page = routeCatalogQuery(core, { collection: 'all', media, limit: 1 }) as CoreCatalogPage;
   validateCatalogPage(page);
   const row = page.rows[0];
   if (!row) throw new Error('Unknown media');
+  return row;
+}
+
+async function resolveJobFile(media: number): Promise<File> {
+  if (!handles) throw new Error('Profile is not initialized');
+  const row = await resolveJobRow(media);
   if (row.source.kind === 'browser_handle') return handles.resolve(row.source.locator);
   const file = files.get(row.source.key);
   if (!file) throw Object.assign(new Error('Media source is not currently accessible'), { kind: 'access-required' });
@@ -505,6 +523,65 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           reply(message.request, artwork, 'artwork');
           return;
         }
+        case 'rendition': {
+          if (!core || !handles) throw new Error('Profile is not initialized');
+          const job = buildRenditionRequest(
+            message.kind as CoreRenditionKind,
+            message.max_edge as number
+          );
+          const row = await resolveJobRow(message.media as number);
+          const file = await resolveJobFile(message.media as number);
+          renditionCache ??= new SvelteRenditionCache(profileName, (entries, key, bytes, budget) =>
+            JSON.parse(image_cache_plan(JSON.stringify(entries), key, bytes, JSON.stringify(budget)))
+          );
+          renditionPool ??= new RenditionJobPool();
+          const revision = `${file.size}:${file.lastModified}`;
+          const key = image_cache_key(row.source.key, revision, JSON.stringify(job));
+          const cached = await renditionCache.get(key).catch(() => null);
+          if (cached) {
+            const verify = await resolveJobFile(message.media as number).catch(() => null);
+            if (verify && `${verify.size}:${verify.lastModified}` === revision) {
+              const stored = cached.metadata as {
+                facts: Record<string, unknown> | null;
+                rendition: CoreRenditionResult['rendition'];
+                metadata: Record<string, unknown> | null;
+                displayPath?: string;
+              };
+              const hit: CoreRenditionResult = {
+                facts: stored.facts,
+                rendition: stored.rendition,
+                metadata: stored.metadata,
+                png: new Uint8Array(await cached.png.arrayBuffer()),
+                displayPath: row.source.display_path,
+                cache: 'hit'
+              };
+              reply(message.request, hit, 'rendition');
+              return;
+            }
+          }
+          const rendered = await renditionPool.render(file, job);
+          const result: CoreRenditionResult = {
+            ...rendered,
+            displayPath: row.source.display_path,
+            cache: 'miss'
+          };
+          validateRenditionResult(result);
+          try {
+            await renditionCache.put(
+              key,
+              { facts: result.facts, rendition: result.rendition, metadata: result.metadata, displayPath: result.displayPath },
+              result.png
+            );
+          } catch {
+            result.cache = 'unavailable';
+          }
+          const verify = await resolveJobFile(message.media as number).catch(() => null);
+          if (!verify || `${verify.size}:${verify.lastModified}` !== revision) {
+            throw Object.assign(new Error('Visual source changed during rendition'), { kind: 'unavailable' });
+          }
+          reply(message.request, result, 'rendition');
+          return;
+        }
         case 'roots': {
           if (!core) throw new Error('Profile is not initialized');
           reply(message.request, routeRoots(core), 'roots');
@@ -576,6 +653,13 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
               // Best effort.
             }
             artworkPool = null;
+            try {
+              renditionPool?.close();
+            } catch {
+              // Best effort.
+            }
+            renditionPool = null;
+            renditionCache = null;
             launchQueue = [];
             core = null;
             handles = null;

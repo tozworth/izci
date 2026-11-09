@@ -23,6 +23,8 @@ import {
 } from './bookmarks';
 import { validateImageSequence, type CoreImageSequence } from './image-sequence';
 import { validateEncodedArtwork, type CoreEncodedArtwork } from './artwork-job';
+import { validateRenditionResult, type CoreRenditionResult } from './rendition-job';
+import { buildRenditionRequest, type CoreRenditionKind } from './rendition-request';
 import { validateLyricsDocument, type CoreLyricsDocument } from './lyrics-document';
 import { validateScanObservation, type CoreScanObservation } from './scan-observation';
 import { buildIngestRequest } from './ingest-request';
@@ -77,6 +79,8 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  * - `queryArtwork(media)` posts `{type:'artwork', media, request}` and
  *   validates the returned encoded payload (`null` when the entry carries
  *   no cover).
+ * - `queryRendition(media, kind, maxEdge)` posts `{type:'rendition', media,
+ *   kind, max_edge, request}` and validates the returned PNG result.
  * - `queryRoots()` posts `{type:'roots', request}` and validates the
  *   returned managed roots. `beginScan(root)` posts `{type:'begin_scan',
  *   root, request}` and validates the returned scan plan.
@@ -167,6 +171,13 @@ export type OwnerOutgoingMessage =
   | {
       type: 'artwork';
       media: number;
+      request: string;
+    }
+  | {
+      type: 'rendition';
+      media: number;
+      kind: CoreRenditionKind;
+      max_edge: number;
       request: string;
     }
   | {
@@ -624,6 +635,37 @@ export class CoreOwnerClient {
     const artwork = await pending;
     if (artwork !== null) validateEncodedArtwork(artwork);
     return artwork;
+  }
+
+  /**
+   * Render one media entry's bounded PNG rendition. Results stay transient
+   * and never enter queue/catalog records. Shares the 32-request budget
+   * with all other channels.
+   */
+  async queryRendition(
+    media: number,
+    kind: CoreRenditionKind,
+    maxEdge: number,
+    scope = 'rendition'
+  ): Promise<CoreRenditionResult> {
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    if (!Number.isSafeInteger(media) || media <= 0) {
+      throw new Error(`Invalid rendition media: ${String(media)}`);
+    }
+    const job = buildRenditionRequest(kind, maxEdge);
+    const request = this.#newRequest(scope);
+    const pending = new Promise<CoreRenditionResult>((resolve, reject) => {
+      this.#table.add(request, {
+        resolve: (value) => resolve(value as CoreRenditionResult),
+        reject
+      });
+    });
+    this.#post({ type: 'rendition', media, kind: job.kind, max_edge: job.spec.max_edge, request });
+    const result = await pending;
+    validateRenditionResult(result);
+    return result;
   }
 
   /**

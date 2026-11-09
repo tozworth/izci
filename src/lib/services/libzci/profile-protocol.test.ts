@@ -34,6 +34,16 @@ describe('profile worker protocol', () => {
     expect(() => validateDocumentMessage({ type: 'lyrics', media: 0, request: 'a/b' })).toThrow();
     expect(() => validateDocumentMessage({ type: 'artwork', media: 7, request: 'a/b' })).not.toThrow();
     expect(() => validateDocumentMessage({ type: 'artwork', media: 0, request: 'a/b' })).toThrow();
+    expect(() =>
+      validateDocumentMessage({ type: 'rendition', media: 7, kind: 'artwork', max_edge: 512, request: 'a/b' })
+    ).not.toThrow();
+    expect(() => validateDocumentMessage({ type: 'rendition', media: 0, kind: 'artwork', max_edge: 512, request: 'a/b' })).toThrow();
+    expect(() =>
+      validateDocumentMessage({ type: 'rendition', media: 7, kind: 'tape' as never, max_edge: 512, request: 'a/b' })
+    ).toThrow();
+    expect(() =>
+      validateDocumentMessage({ type: 'rendition', media: 7, kind: 'artwork', max_edge: 0, request: 'a/b' })
+    ).toThrow();
   });
 
   it('validates snapshot and result payloads', () => {
@@ -62,6 +72,14 @@ describe('profile worker protocol', () => {
     expect(() => validateResultPayload('artwork', null)).not.toThrow();
     expect(() => validateResultPayload('artwork', cover)).not.toThrow();
     expect(() => validateResultPayload('artwork', { ...cover, bytes: 'x' })).toThrow();
+    const rendition = {
+      facts: null,
+      rendition: { width: 256, height: 128, mime: 'image/png', bytes: 3 },
+      metadata: null,
+      png: new Uint8Array([1, 2, 3])
+    };
+    expect(() => validateResultPayload('rendition', rendition)).not.toThrow();
+    expect(() => validateResultPayload('rendition', { ...rendition, png: 'x' })).toThrow();
   });
 
   it('validates profile outcomes with core id/revision bounds', () => {

@@ -1,5 +1,34 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-eighth slice — rendition execution with cache
+
+Status: **implemented; check/focused-test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- New `rendition-probe.worker.ts`: PNG rendition worker through shared-Rust
+  `WebImageJob` over a bounded `File`-slice bridge (request-validated,
+  bytes transferred, reusable sequential design).
+- New `rendition-job.ts`: `CoreRenditionResult` + `validateRenditionResult`
+  (descriptor/mime/bytes/display-path/cache bounds) and 4-concurrent
+  `RenditionJobPool` with payload validation at the slot.
+- Protocol grows the twentieth channel (`rendition` with media/kind/
+  max-edge envelope and PNG result validation); `owner-client.ts` gains
+  validated `queryRendition()`.
+- The owner serves renditions through the revision-keyed
+  `SvelteRenditionCache` (`image_cache_key`/`image_cache_plan` WASM):
+  cache hits verify the source revision before serving stored envelopes;
+  misses render through the pool, persist full envelopes, and re-verify
+  bytes; failures mark `unavailable`. Pool/cache teardown on close.
+- Tests cover pool budgets/round-trips/failures/close, validation,
+  protocol envelopes, and client round-trips/rejections.
+
+Evidence on Windows x64 (no browser, no device; rendition workers have no
+unit run — FileReaderSync/WASM need a worker):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`rendition-job/protocol/owner-client`): 32 passed.
+
 ## 2026-11-09: A2 seventy-seventh slice — on-demand artwork jobs
 
 Status: **implemented; check/focused-test/build evidence passed, no browser

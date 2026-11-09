@@ -255,6 +255,36 @@ describe('core owner client', () => {
     await expect(client.queryArtwork(0, 'artwork-zero')).rejects.toThrow('Invalid artwork media');
   });
 
+  it('renders bounded PNG renditions through the rendition channel', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const rendition = {
+      facts: null,
+      rendition: { width: 256, height: 128, mime: 'image/png', bytes: 3 },
+      metadata: null,
+      png: new Uint8Array([1, 2, 3])
+    };
+    const pending = client.queryRendition(7, 'artwork', 512, 'rendition');
+    expect(posted[0]).toMatchObject({ type: 'rendition', media: 7, kind: 'artwork', max_edge: 512 });
+    client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: rendition
+    });
+    await expect(pending).resolves.toMatchObject({ rendition: { width: 256 } });
+
+    const bad = client.queryRendition(11, 'artwork', 512, 'rendition-bad');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[1] as { request: string }).request,
+      value: { ...rendition, png: 'x' }
+    });
+    await expect(bad).rejects.toThrow('bytes');
+    await expect(client.queryRendition(0, 'artwork', 512, 'rendition-zero')).rejects.toThrow('Invalid rendition media');
+    await expect(client.queryRendition(7, 'tape' as never, 512, 'rendition-kind')).rejects.toThrow();
+    await expect(client.queryRendition(7, 'artwork', 0, 'rendition-edge')).rejects.toThrow();
+  });
+
   it('rejects malformed snapshot profiles before facades update', () => {
     const facade = createCoreQueueFacade();
     const client = new CoreOwnerClient({ post: () => undefined, queueFacade: facade });
