@@ -103,7 +103,7 @@ async function ensureWasm(): Promise<void> {
 }
 
 /** Supersede the active run (pool close rejects in-flight probes). */
-function stopActiveScan(): void {
+function stopActiveScan(rollback: boolean): void {
   const active = activeScan;
   activeScan = null;
   if (!active) return;
@@ -112,6 +112,15 @@ function stopActiveScan(): void {
     active.pool?.close();
   } catch {
     // Best effort.
+  }
+  if (rollback) {
+    // Core clears same-root jobs on begin, but cross-root orphans would leak
+    // TEMP staging toward the 8-job budget — roll them back best-effort.
+    try {
+      if (core) routeCancelScan(core, active.token);
+    } catch {
+      // Best effort: the connection drop cleans TEMP staging anyway.
+    }
   }
   staging.release(active.staged);
 }
@@ -576,8 +585,15 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           if (!core) throw new Error('Profile is not initialized');
           // Manual scans preempt pending launch runs and supersede live ones.
           launchQueue = clearLaunchQueue();
-          stopActiveScan();
-          const plan = routeBeginScan(core, message.root) as CoreScanPlan;
+          stopActiveScan(true);
+          let plan: CoreScanPlan;
+          try {
+            plan = routeBeginScan(core, message.root) as CoreScanPlan;
+          } catch (error) {
+            scan = { ...scan, state: 'failed', detail: `Scan start failed: ${failureDetail(error)}` };
+            publish();
+            throw error;
+          }
           reply(message.request, plan, 'begin_scan');
           await executeScanPlan(plan);
           return;
@@ -585,7 +601,7 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
         case 'cancel_scan': {
           if (!core) throw new Error('Profile is not initialized');
           routeCancelScan(core, message.token);
-          if (activeScan && message.token === activeScan.token) stopActiveScan();
+          if (activeScan && message.token === activeScan.token) stopActiveScan(false);
           scan = { ...scan, state: 'idle', detail: 'Scan cancelled; prior Library preserved' };
           publish();
           reply(message.request, null, 'cancel_scan');
@@ -595,7 +611,7 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
         case 'finish_scan': {
           if (!core) throw new Error('Profile is not initialized');
           // A racing run for this token yields so staged rows can reconcile.
-          if (activeScan && message.token === activeScan.token) stopActiveScan();
+          if (activeScan && message.token === activeScan.token) stopActiveScan(false);
           const summary = routeFinishScan(core, message.token, message.request as string);
           scan = { ...scan, state: 'idle', detail: 'Scan complete' };
           publish();
@@ -625,7 +641,7 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           try {
             self.postMessage({ type: 'result', request, value: null });
           } finally {
-            stopActiveScan();
+            stopActiveScan(false);
             try {
               lyricPool?.close();
             } catch {

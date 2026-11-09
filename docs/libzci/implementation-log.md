@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eightieth slice — superseded scan rollback
+
+Status: **implemented; check/test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- Audit against `catalog/scans.rs` found superseded runs leaked TEMP staging:
+  core clears same-root jobs on begin, but cross-root orphans held rows
+  toward the 8-job budget (`stopActiveScan` only closed the probe pool).
+  `stopActiveScan` now takes a rollback flag and best-effort cancels the
+  orphaned token core-side: manual begins roll back, racing `finish_scan`
+  yields preserve staging for reconciliation, explicit cancels and close
+  skip the redundant rollback.
+- Failed `begin_scan` (e.g. budget exhausted) no longer strands the
+  observation in `scanning`: it publishes `failed` with the cause before the
+  result error. Worker-only change; no protocol or client impact.
+
+Evidence on Windows x64 (no browser, no device; worker execution has no
+unit run):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 283 files / 1,653 tests passed.
+- `npm run build`: passed (see handoff precache).
+
 ## 2026-11-09: A2 seventy-ninth slice — image probing in scans
 
 Status: **implemented; check/focused-test/build evidence passed, no browser
