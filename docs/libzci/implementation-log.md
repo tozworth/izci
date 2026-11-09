@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-ninth slice — election client state machine
+
+Status: **implemented; check/focused-test evidence passed**. No channel/lock
+wiring, worker changes, or persistence cutover yet. This slice does not close
+A2.
+
+- New `election-client.ts` pins the pure single-owner message/timeout logic
+  both sides share (mirroring crude `BrowserRuntime` receive/tick paths):
+  term tracking with hello answers, 16-client registration, per-client
+  one-snapshot-in-flight sequencing, snapshot/ack/observe routing, owner
+  request execution through injected synchronous core calls with
+  `${revision}:${from}/${id}` dedup (duplicates re-post cached outcomes;
+  32 in-flight cap; 64-entry outcome cache), document pending queue (32
+  cap) with result resolution, tick liveness (owner announce + client
+  pruning; hello + 3.5 s owner-loss + 30 s request timeout/resend), and
+  silent drops for malformed traffic. Nothing opens BroadcastChannels, Web
+  Locks, workers, or storage.
+- New `election-client.test.ts` pins term/hello, registration caps +
+  sequencing, snapshot ack/observe, execute-once + cached replay + error
+  results, pending cap + resolution, and tick timeouts.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`election-client/owner-election`): 12 passed.
+
 ## 2026-11-09: A2 sixty-eighth slice — launch-scan ordering
 
 Status: **implemented; check/focused-test evidence passed**. No worker
