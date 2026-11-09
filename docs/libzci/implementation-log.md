@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-ninth slice — ingest batch splitter
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new splitter only; bindings untouched). This slice
+does not close A2.
+
+- Audited the ingest entry point: `buildIngestRequest` validates one
+  `1..10_000` batch (parallel handles empty or one per file, 1 GiB per
+  file), but oversized picker drops would fail worker-side after passing
+  document validation — the same drift class fixed for catalog `add`
+  (eighty-seventh slice) and `remove` (eighty-third slice).
+- New `ingest-batch.ts`: `splitIngestBatches` greedily chunks files (+
+  parallel handle slices, never re-paired) into 10k-capped batches in drop
+  order; every batch revalidates through `buildIngestRequest`. Pure, no
+  bytes, pickers, workers, or SQL.
+- New `ingest-batch.test.ts` pins small-drop passthrough, handle pairing,
+  a 10,001-file split (10,000 + 1, order + request ids), and empty/
+  mismatched/`open` rejections. Fixed a wrong test expectation while
+  writing it (1 file + 1 handle is valid pairing, not a mismatch).
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`ingest-batch`, `ingest-request`): 7 passed.
+- Full verification rerun 2026-11-09 (slice 109): `npm test` 301 files /
+  1727 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-eighth slice — queue selection identity map
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
