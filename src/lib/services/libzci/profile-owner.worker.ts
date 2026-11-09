@@ -27,8 +27,6 @@ import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
 import type { ScanEnumDirectoryHandle, ScanEnumFileHandle } from './scan-enumeration';
 import type { ScanRunFileHandle } from './scan-run';
-import type { ProbeAudioFacts, ProbeFacts } from './probe-input';
-import type { CoreFacts } from './protocol';
 import {
   routeBeginScan,
   routeBookmarks,
@@ -142,19 +140,6 @@ function asScanDirectory(handle: SvelteDirectoryHandle): ScanEnumDirectoryHandle
   };
 }
 
-function toProbeFacts(facts: CoreFacts): ProbeFacts {
-  return {
-    kind: 'audio',
-    facts: {
-      provider: { id: facts.provider.id },
-      rate: facts.rate,
-      total: facts.total,
-      comments: facts.comments,
-      normalization_points: (facts.normalization_points ?? []) as ProbeAudioFacts['normalization_points']
-    }
-  };
-}
-
 /**
  * Resolve a catalog media id to its live `File` for transient jobs (lyrics,
  * artwork, renditions). Handle-backed sources resolve through capabilities
@@ -261,7 +246,7 @@ async function executeScanPlan(plan: CoreScanPlan): Promise<void> {
             ) as Record<string, unknown>,
           normalizeImage: (imageFacts, displayPath) =>
             JSON.parse(image_metadata(JSON.stringify(imageFacts), displayPath)) as Record<string, unknown>,
-          probe: (file, verifyUnknown) => pool.inspect(file as File, verifyUnknown).then(toProbeFacts)
+          probe: (file, verifyUnknown) => pool.inspect(file as File, verifyUnknown)
         }
       }
     );

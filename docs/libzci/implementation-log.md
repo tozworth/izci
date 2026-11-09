@@ -1,5 +1,28 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-ninth slice — image probing in scans
+
+Status: **implemented; check/focused-test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- `scan-probe.worker.ts` now inspects raster images through `WebImageJob`
+  (bounded, output-free, same `libzciRead` bridge) instead of failing them
+  as unsupported — folders with cover art no longer fail scans at the first
+  image, and image entries flow into catalog staging through the existing
+  run/filter/input path.
+- The probe pool contract now carries catalog `ProbeFacts` (audio/module/
+  image) end to end instead of audio-only `CoreFacts`; the owner passes pool
+  results straight into the scan runner (mapping helper removed).
+- Extended `scan-probe.test.ts` with image round-trip coverage. Unknown and
+  corrupt inputs keep their ignore/fail behavior.
+
+Evidence on Windows x64 (no browser, no device; probe workers have no unit
+run — FileReaderSync/WASM need a worker):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-probe/scan-run/worker-adapters`): 12 passed.
+
 ## 2026-11-09: A2 seventy-eighth slice — rendition execution with cache
 
 Status: **implemented; check/focused-test/build evidence passed, no browser

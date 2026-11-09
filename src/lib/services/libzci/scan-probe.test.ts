@@ -44,9 +44,21 @@ describe('scan probe pool', () => {
     expect(pool.pending).toBe(1);
     expect(workers[0]!.posted).toEqual([{ type: 'init' }, { type: 'probe', file, verifyUnknown: true, request: expect.any(String) }]);
     const request = (workers[0]!.posted[1] as { request: string }).request;
-    workers[0]!.emit({ type: 'probe-complete', request, facts: { provider: { id: 'org.xiph.opus' } } });
-    await expect(pending).resolves.toMatchObject({ provider: { id: 'org.xiph.opus' } });
+    workers[0]!.emit({
+      type: 'probe-complete',
+      request,
+      probe: { kind: 'audio', facts: { provider: { id: 'org.xiph.opus' }, rate: 48_000, total: 1, comments: [] } }
+    });
+    await expect(pending).resolves.toMatchObject({
+      kind: 'audio',
+      facts: { provider: { id: 'org.xiph.opus' } }
+    });
     expect(pool.pending).toBe(0);
+
+    const image = pool.inspect(new File(['art'], 'cover.png'), false);
+    const imageRequest = (workers[0]!.posted[2] as { request: string }).request;
+    workers[0]!.emit({ type: 'probe-complete', request: imageRequest, probe: { kind: 'image', facts: { mime: 'image/png' } } });
+    await expect(image).resolves.toMatchObject({ kind: 'image' });
     pool.close();
   });
 
@@ -66,8 +78,12 @@ describe('scan probe pool', () => {
     // The queued caller flows onto the freed child.
     expect(workers[0]!.posted).toHaveLength(3);
     const secondRequest = (workers[0]!.posted[2] as { request: string }).request;
-    workers[0]!.emit({ type: 'probe-complete', request: secondRequest, facts: { provider: { id: 'x' } } });
-    await expect(second).resolves.toMatchObject({ provider: { id: 'x' } });
+    workers[0]!.emit({
+      type: 'probe-complete',
+      request: secondRequest,
+      probe: { kind: 'audio', facts: { provider: { id: 'x' }, rate: 48_000, total: 1, comments: [] } }
+    });
+    await expect(second).resolves.toMatchObject({ kind: 'audio', facts: { provider: { id: 'x' } } });
     pool.close();
     expect(workers[0]!.terminated).toEqual(['terminated']);
   });

@@ -1,14 +1,15 @@
-import type { CoreFacts } from './protocol';
+import type { ProbeFacts } from './probe-input';
 
 /**
  * Bounded probe-worker pool for scan execution (no AudioContext).
  *
  * The owner keeps one pool sized to the scan plan `probe_concurrency` and
  * probes files through facts-only `scan-probe.worker.ts` children (same
- * provider stack as playback, no output). Each child runs one probe at a
- * time; this pool queues callers over free children so scans overlap probing
- * without growing unbounded workers. Unknown-extension verification rides
- * the regular `verifyUnknown` flag per file.
+ * provider stack as playback, no output): audio/module facts plus raster
+ * image facts. Each child runs one probe at a time; this pool queues callers
+ * over free children so scans overlap probing without growing unbounded
+ * workers. Unknown-extension verification rides the regular `verifyUnknown`
+ * flag per file.
  *
  * The `spawn` injection exists for unit tests (mock `Worker`); production
  * passes nothing and gets real children through the single
@@ -27,7 +28,7 @@ interface PoolSlot {
   worker: ScanProbeWorkerLike;
   busy: boolean;
   request: string | null;
-  resolve: ((facts: CoreFacts) => void) | null;
+  resolve: ((probe: ProbeFacts) => void) | null;
   reject: ((error: unknown) => void) | null;
 }
 
@@ -51,7 +52,7 @@ export class ScanProbePool {
   private readonly queue: Array<{
     file: File;
     verifyUnknown: boolean;
-    resolve: (facts: CoreFacts) => void;
+    resolve: (probe: ProbeFacts) => void;
     reject: (error: unknown) => void;
   }> = [];
   private closed = false;
@@ -81,7 +82,7 @@ export class ScanProbePool {
     if (message.type === 'ready') return;
     if (!slot.busy || message.request !== slot.request) return;
     if (message.type === 'probe-complete') {
-      this.release(slot, () => slot.resolve?.(message.facts as CoreFacts));
+      this.release(slot, () => slot.resolve?.(message.probe as ProbeFacts));
       return;
     }
     if (message.type === 'failed') {
@@ -112,9 +113,9 @@ export class ScanProbePool {
     else this.queue.unshift(next);
   }
 
-  private start(slot: PoolSlot, file: File, verifyUnknown: boolean): Promise<CoreFacts> {
+  private start(slot: PoolSlot, file: File, verifyUnknown: boolean): Promise<ProbeFacts> {
     const request = crypto.randomUUID();
-    return new Promise<CoreFacts>((resolve, reject) => {
+    return new Promise<ProbeFacts>((resolve, reject) => {
       slot.busy = true;
       slot.request = request;
       slot.resolve = resolve;
@@ -123,12 +124,12 @@ export class ScanProbePool {
     });
   }
 
-  /** Probe one file to provider facts (unknown verification per file). */
-  inspect(file: File, verifyUnknown: boolean): Promise<CoreFacts> {
+  /** Probe one file to catalog facts (audio/module/image; unknown verification per file). */
+  inspect(file: File, verifyUnknown: boolean): Promise<ProbeFacts> {
     if (this.closed) return Promise.reject(new Error('Probe pool is closed'));
     const free = this.slots.find((slot) => !slot.busy);
     if (free) return this.start(free, file, verifyUnknown);
-    return new Promise<CoreFacts>((resolve, reject) => {
+    return new Promise<ProbeFacts>((resolve, reject) => {
       this.queue.push({ file, verifyUnknown, resolve, reject });
     });
   }

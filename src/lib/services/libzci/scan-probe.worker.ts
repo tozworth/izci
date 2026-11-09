@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import init, {
   WebAudioDecoder,
+  WebImageJob,
   classify,
   MetadataBudget,
   normalize_metadata
@@ -10,17 +11,18 @@ import codecWasm from '../../../../libzci/generated/opus-reference.wasm?url';
 import createModules from '../../../../libzci/generated/modules-reference.js';
 import moduleWasm from '../../../../libzci/generated/modules-reference.wasm?url';
 import type { CoreFacts } from './protocol';
+import type { ProbeFacts } from './probe-input';
 
 /**
  * Facts-only probe worker for managed scans and `Add` flows (no output).
  *
  * Opens one file at a time through the same provider stack as the playback
  * worker (reference Opus, Symphonia-backed ordinary audio, libopenmpt/Hively
- * modules) and reports provider facts without decoding output, preparing
- * sources, or touching the audio graph. Unknown extensions verify through
- * the background OpenMPT open when requested; anything unverifiable fails as
- * `unsupported` so the scan filter ignores it. Image probing stays deferred
- * (fails `unsupported` with a named detail).
+ * modules, raster images via `WebImageJob` inspection) and reports provider
+ * facts without decoding output, preparing sources, or touching the audio
+ * graph. Unknown extensions verify through the background OpenMPT open when
+ * requested; anything unverifiable fails as `unsupported` so the scan filter
+ * ignores it.
  *
  * Sequential by design: the owner keeps a bounded pool (plan
  * `probe_concurrency`) instead. Nothing here stages media, touches
@@ -279,7 +281,7 @@ async function moduleFacts(id: number, file: File, kind: string): Promise<CoreFa
 let nextId = 1;
 let initialized = false;
 
-async function probe(file: File, verifyUnknown: boolean): Promise<CoreFacts> {
+async function probe(file: File, verifyUnknown: boolean): Promise<ProbeFacts> {
   const id = nextId++;
   source = { file, id, error: null, reads: 0 };
   cancelled = false;
@@ -288,19 +290,43 @@ async function probe(file: File, verifyUnknown: boolean): Promise<CoreFacts> {
     const header = new FileReaderSync().readAsArrayBuffer(file.slice(0, 8192));
     await init();
     const kind = classify(new Uint8Array(header), hint);
-    if (kind === 'ordinary') return ordinaryFacts(id, file);
-    if (kind === 'opus') return opusFacts(id, file);
-    if (kind === 'module' || kind === 'hively') return moduleFacts(id, file, kind);
-    if (kind === 'image') throw { kind: 'unsupported', detail: 'Image probing lands in a later slice' };
+    if (kind === 'ordinary') return { kind: 'audio', facts: toAudioFacts(ordinaryFacts(id, file)) };
+    if (kind === 'opus') return { kind: 'audio', facts: toAudioFacts(await opusFacts(id, file)) };
+    if (kind === 'module' || kind === 'hively') return { kind: 'audio', facts: toAudioFacts(await moduleFacts(id, file, kind)) };
+    if (kind === 'image') return { kind: 'image', facts: imageFacts(id, file) };
     if (!verifyUnknown) throw { kind: 'unsupported', detail: 'No provider claimed this File' };
     try {
-      return await moduleFacts(id, file, 'module');
+      return { kind: 'audio', facts: toAudioFacts(await moduleFacts(id, file, 'module')) };
     } catch (error) {
       const failure = error as { kind?: string; detail?: string };
       throw { kind: 'unsupported', detail: `Unknown file did not verify as a module: ${String(failure.detail ?? error)}` };
     }
   } finally {
     source = null;
+  }
+}
+
+function toAudioFacts(facts: CoreFacts): ProbeFacts['facts'] & object {
+  return {
+    provider: { id: facts.provider.id },
+    rate: facts.rate,
+    total: facts.total,
+    comments: facts.comments,
+    normalization_points: facts.normalization_points ?? []
+  };
+}
+
+/** Raster image facts via inspection (bounded, output-free). */
+function imageFacts(id: number, file: File): Record<string, unknown> {
+  const job = WebImageJob.run(id, file.size, JSON.stringify({ kind: 'inspect' }));
+  try {
+    return (JSON.parse(job.info()) as { facts: Record<string, unknown> }).facts;
+  } finally {
+    try {
+      job.free();
+    } catch {
+      // Best effort.
+    }
   }
 }
 
