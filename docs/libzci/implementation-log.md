@@ -1,5 +1,49 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-eighth slice — owner-command router
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new router only; bindings
+untouched). This slice does not close A2.
+
+- Audited the command-posting seam: intent dispatchers pin which builder
+  serves each UI intent and the owner client pins the `queue()` / `catalog()`
+  channel methods — but nothing pinned which channel a planned command posts
+  to, so every future wiring site would re-derive it from `kind` by hand.
+  The hand-derivation has three traps: `settings`/`checkpoint` read
+  catalog-ish but are queue-channel; `remove` collides across channels
+  (`{id}` drops a queue occurrence, `{media:[...]}` deletes catalog media);
+  `finish_scan` is catalog-kind but must go through the `finishScan` helper.
+- New `owner-command-dispatch.ts`: `routeOwnerCommand` pins the single
+  channel decision (shape-aware for the `remove` collision, refusal for
+  worker-owned/unknown shapes); `executeOwnerCommand` posts through the
+  binding's owner client, async so routing refusals surface as rejections
+  alongside owner failures. Pure routing; not wired into production yet.
+  With `owner-call-dispatch.ts`, planned intents of both families now have
+  a pinned execution site.
+- New `owner-command-dispatch.test.ts` pins queue routing (including the
+  catalog-sounding commands), the `remove` shape collision both ways,
+  catalog routing, worker-owned/unknown refusals, channel-correct posting,
+  and refusal-without-touching-the-client (this last case caught a sync
+  throw in the first draft, fixed by making the executor async).
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-command-dispatch`, `owner-call-dispatch`): 11 passed.
+- Full verification rerun 2026-11-10 (slice 128): `npm test` 318 files /
+  1812 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-seventh slice — settings-toggle applier
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
