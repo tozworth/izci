@@ -3,7 +3,14 @@ import {
   buildAddMediaCommand,
   serializeCatalogCommand
 } from './catalog-commands';
-import { validateProbeMediaInput, type ProbeMediaInput } from './probe-input';
+import {
+  buildProbeMediaInput,
+  probeKindForFacts,
+  validateProbeMediaInput,
+  type ProbeFacts,
+  type ProbeMediaInput
+} from './probe-input';
+import type { CoreSourceReference } from './queue-snapshot';
 
 /**
  * Catalog `add` batch splitter for picker Add flows.
@@ -13,9 +20,16 @@ import { validateProbeMediaInput, type ProbeMediaInput } from './probe-input';
  * per `add` and at most 4 MiB of JSON per `catalog_request` — oversized adds
  * fail core-side after passing document validation (the same class of drift
  * fixed for `remove` in the eighty-third slice). This module pins the pure
+ * input builder (probe facts + normalized metadata → `MediaInput`) and the
  * splitter so larger corpora fail fast into right-sized commands before
  * workers or SQL:
  *
+ * - picker entries carry their already-normalized metadata document
+ *   (`normalize_metadata`/`image_metadata` run worker-side in generated WASM;
+ *   nothing here calls it);
+ * - kind derives from probe facts (`org.openmpt.libopenmpt` /
+ *   `hivelytracker.replay` → `module`, image facts → `image`, else `audio`,
+ *   mirroring `scan-run.ts`);
  * - greedy fill in input order (stable retries keep stable batching);
  * - a batch closes before adding an entry that would exceed 256 entries or
  *   the 4 MiB command envelope;
@@ -26,6 +40,29 @@ import { validateProbeMediaInput, type ProbeMediaInput } from './probe-input';
  */
 
 export const CATALOG_ADD_MAX_JSON = 4 * 1024 * 1024;
+
+/** One picker file with its probe facts and normalized metadata document. */
+export interface AddProbeEntry {
+  readonly file: Pick<File, 'size' | 'lastModified'>;
+  readonly source: CoreSourceReference;
+  readonly facts: ProbeFacts;
+  readonly metadata: Record<string, unknown>;
+}
+
+/**
+ * Build validated `MediaInput` entries from picker probe results.
+ * Kind mirrors `scan-run.ts`; metadata must already be the normalized
+ * document (worker-side WASM output). Malformed entries throw before workers.
+ */
+export function buildAddInputs(entries: readonly AddProbeEntry[]): ProbeMediaInput[] {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error('Invalid add batch: expected a non-empty probe array');
+  }
+  return entries.map((entry) => {
+    const kind = entry.facts.kind === 'image' ? 'image' : probeKindForFacts(entry.facts);
+    return buildProbeMediaInput(entry.source, entry.file, kind, entry.metadata);
+  });
+}
 
 /** Split probed inputs into `add` command payloads (count + JSON capped). */
 export function splitAddMediaBatches(media: readonly ProbeMediaInput[]): ProbeMediaInput[][] {

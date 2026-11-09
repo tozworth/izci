@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-first slice — catalog add input builder
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited picker Add flows against `scan-run.ts`: scans map probe facts +
+  normalized metadata to `MediaInput` via `buildProbeMediaInput` +
+  `probeKindForFacts`, but catalog Adds had only the count/JSON splitter —
+  no builder from probe results to inputs. The handoff names this
+  “Add media builder (needs probe Metadata)” as open.
+- Extended `catalog-add.ts` with `buildAddInputs`:Kind mirrors scans
+  (`openmpt`/`hively` → `module`, image facts → `image`, else `audio`);
+  metadata must already be the worker-side normalized document; every entry
+  validates through `buildProbeMediaInput`. Splitting/encoding unchanged.
+- Extended `catalog-add.test.ts` with audio/module/image mapping and
+  empty/malformed rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-add`): 4 passed.
+
 ## 2026-11-09: A2 ninetieth slice — owner channel wiring
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildAddMediaCommand } from './catalog-commands';
 import type { ProbeMediaInput } from './probe-input';
-import { CATALOG_ADD_MAX_JSON, encodeAddMediaCommand, splitAddMediaBatches } from './catalog-add';
+import { buildAddInputs, CATALOG_ADD_MAX_JSON, encodeAddMediaCommand, splitAddMediaBatches } from './catalog-add';
 
 function entry(index: number, title = `Track ${index}`): ProbeMediaInput {
   return {
@@ -39,5 +39,40 @@ describe('catalog add batch splitter', () => {
     };
     expect(() => splitAddMediaBatches([huge])).toThrow('single entry exceeds 4 MiB');
     expect(() => encodeAddMediaCommand([])).toThrow('1..256');
+  });
+
+  it('builds add inputs from probe facts and normalized metadata', () => {
+    const source = { key: 'cap/file', kind: 'browser_handle' as const, locator: 'cap/file', display_path: 'Music/one.mp3' };
+    const file = { size: 10, lastModified: 3 };
+    const audio = buildAddInputs([
+      {
+        file,
+        source,
+        facts: { kind: 'audio', facts: { provider: { id: 'org.xiph.opus' }, rate: 48_000, total: 96_000, comments: [] } },
+        metadata: { title: 'One' }
+      }
+    ]);
+    expect(audio).toHaveLength(1);
+    expect(audio[0]).toMatchObject({ kind: 'audio', source_revision: '10:3', metadata: { title: 'One' } });
+
+    const module = buildAddInputs([
+      {
+        file,
+        source,
+        facts: { kind: 'audio', facts: { provider: { id: 'org.openmpt.libopenmpt' }, rate: 48_000, total: 96_000, comments: [] } },
+        metadata: { title: 'Mod' }
+      }
+    ]);
+    expect(module[0]!.kind).toBe('module');
+
+    const image = buildAddInputs([
+      { file, source, facts: { kind: 'image', facts: { width: 10 } }, metadata: { title: 'Cover' } }
+    ]);
+    expect(image[0]!.kind).toBe('image');
+
+    expect(() => buildAddInputs([])).toThrow('non-empty probe array');
+    expect(() =>
+      buildAddInputs([{ file, source, facts: { kind: 'audio', facts: { provider: { id: 'org.xiph.opus' }, rate: 48_000, total: 96_000, comments: [] } }, metadata: [] as never }])
+    ).toThrow('expected an object document');
   });
 });
