@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-seventeenth slice — managed-root intent dispatcher
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new dispatcher only; bindings untouched). This
+slice does not close A2.
+
+- Audited the managed-roots seam: builders already pin the `root`/
+  `remove_root` shapes (source validation plus launch/verification settings
+  mapping), but folder UI had no single agreement on which builder serves
+  which action — future wiring could drift on startup-scan opt-in.
+- New `managed-root-map.ts`: `planRootCommand` maps `addRoot` → `root`
+  and `removeRoot` → `remove_root`. Validation reuses the builders. Pure,
+  no enumeration or SQL.
+- New `managed-root-map.test.ts` pins launch/manual settings mapping,
+  remove mapping, invalid-root rejections, and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`managed-root-map`, `user-facts-map`): 10 passed.
+- Full verification rerun 2026-11-09 (slice 117): `npm test` 309 files /
+  1764 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-sixteenth slice — user-facts intent dispatcher
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
