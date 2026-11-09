@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-first slice — worker scan execution wiring
+
+Status: **implemented; check/test/build evidence passed, no browser
+execution yet**. Flag-gated (`?libzci-profile=1`); default behavior
+unchanged. This slice does not close A2.
+
+- `profile-owner.worker.ts` now executes scans end to end: WASM init before
+  profile open, `begin_scan` replies the plan then runs enumeration (real
+  directory handles via capabilities), pooled facts-only probes
+  (`probe_concurrency`-sized `ScanProbePool`), generated WASM metadata
+  normalization, stable capability staging, `stage_scan` batches, and core
+  `finish_scan` with `Scan complete` counts; failures roll back staging and
+  report `failed` observations; `cancel_scan` supersedes live runs;
+  `finish_scan` yields racing runs; manual begins preempt the launch queue;
+  launch roots drain automatically after open; `close` tears down runs,
+  pools, and queues. Transport attachment and lyric/artwork jobs stay open.
+- Verified: `npm run check` clean, full `npm test` green, `npm run build`
+  emits the nested `scan-probe.worker` chunk alongside the grown profile
+  worker (precache 179 entries, 19,511 KiB). No browser/file run yet; real
+  local-file scan evidence remains the gate.
+
 ## 2026-11-09: A2 seventieth slice — facts-only probe worker and pool
 
 Status: **implemented; check/focused-test/build evidence passed**. No owner

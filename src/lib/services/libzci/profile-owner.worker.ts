@@ -1,9 +1,22 @@
 /// <reference lib="webworker" />
+import initWasm, {
+  image_metadata,
+  known_extension,
+  normalize_metadata
+} from '../../../../libzci/generated/libzci_web.js';
 import { validateDocumentMessage, validateResultPayload } from './profile-protocol';
 import { validateProfileName } from './profile-names';
 import { openSvelteProfile } from './profile-storage';
-import { SvelteCapabilities, SvelteCapabilityStaging } from './profile-capabilities';
+import { SvelteCapabilities, SvelteCapabilityStaging, type SvelteDirectoryHandle } from './profile-capabilities';
 import { idleScanObservation, type CoreScanObservation } from './scan-observation';
+import { runWorkerScan } from './scan-worker-adapters';
+import { ScanProbePool } from './scan-probe';
+import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
+import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
+import type { ScanEnumDirectoryHandle, ScanEnumFileHandle } from './scan-enumeration';
+import type { ScanRunFileHandle } from './scan-run';
+import type { ProbeAudioFacts, ProbeFacts } from './probe-input';
+import type { CoreFacts } from './protocol';
 import {
   routeBeginScan,
   routeBookmarks,
@@ -20,29 +33,22 @@ import {
 } from './profile-owner-handlers';
 
 /**
- * Live Svelte profile owner worker (profile-only, no AudioContext yet).
+ * Live Svelte profile owner worker (scan execution live, no AudioContext).
  *
  * Owns one `WebProfile` (OPFS/SQLite via `profile-storage.ts`), one
- * `SvelteCapabilities` registry, live `File` map, and staging refcounts
- * behind the pinned `izci-v1` names. This is the second worker step after
- * the validating-only stub: `profile-init` now opens the database and
- * recovers capabilities instead of replying `not-implemented`.
+ * `SvelteCapabilities` registry, live `File` map, staging refcounts, a
+ * facts-only probe pool, and the launch queue behind the pinned `izci-v1`
+ * names. `begin_scan` enumerates the staged directory, probes files through
+ * pooled `scan-probe.worker.ts` children, normalizes metadata with generated
+ * WASM, stages `MediaInput` batches, and finishes through core; launch roots
+ * drain automatically. Documents talk to it only through the 17-channel
+ * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
+ * scan}` for the document `CoreOwnerClient`.
  *
- * Documents talk to it only through the 17-channel `profile-protocol.ts`
- * envelope; snapshots publish `{profile, access, scan}` for the document
- * `CoreOwnerClient`. Request routing owns the JSON/BigInt boundary in
- * `profile-owner-handlers.ts` so it stays unit-testable with a mocked core.
- *
- * Profile-only first: `attach`/`context`/`ack`/`output-error` are accepted
- * (transport wiring lands next) but own no audio nodes. Scan enumeration/
- * probing/staging (`stage_scan` batches, `MediaInput` normalization) and
- * lyrics/artwork/rendition jobs land in later slices; `begin`/`cancel`/
- * `finish` already round-trip through core. Ingest stages genuine handles,
- * appends queue sources, and optionally selects the first occurrence;
- * materialization (`QueueLoad` → transport) stays document-side via
- * `resolveQueuePlayback`.
- *
- * Nothing here touches Svelte stores or the audio graph directly.
+ * Transport attachment (`attach`/`context`) and lyrics/artwork/rendition
+ * jobs land next; materialization (`QueueLoad` → transport) stays
+ * document-side via `resolveQueuePlayback`. Nothing here touches Svelte
+ * stores or the audio graph directly.
  */
 
 type CoreProfile = OwnerWorkerCore & {
@@ -59,6 +65,188 @@ const staging = new SvelteCapabilityStaging();
 let access = '';
 let scan: CoreScanObservation = idleScanObservation();
 let profileName = '';
+
+interface ActiveScan {
+  token: string;
+  root: number;
+  cancelled: boolean;
+  pool: ScanProbePool | null;
+  staged: Set<string>;
+}
+
+let activeScan: ActiveScan | null = null;
+let launchQueue: number[] = [];
+let wasmReady = false;
+
+async function ensureWasm(): Promise<void> {
+  if (!wasmReady) {
+    await initWasm();
+    wasmReady = true;
+  }
+}
+
+/** Supersede the active run (pool close rejects in-flight probes). */
+function stopActiveScan(): void {
+  const active = activeScan;
+  activeScan = null;
+  if (!active) return;
+  active.cancelled = true;
+  try {
+    active.pool?.close();
+  } catch {
+    // Best effort.
+  }
+  staging.release(active.staged);
+}
+
+function isLiveKey(key: string): boolean {
+  try {
+    return (
+      (core as CoreProfile | null)?.references_browser_capability?.(key) === true ||
+      (core as CoreProfile | null)?.references_source?.(key) === true
+    );
+  } catch {
+    return true;
+  }
+}
+
+function asScanDirectory(handle: SvelteDirectoryHandle): ScanEnumDirectoryHandle {
+  return {
+    kind: 'directory',
+    name: handle.name,
+    async *values(): AsyncGenerator<ScanEnumFileHandle | ScanEnumDirectoryHandle> {
+      for await (const entry of handle.values()) {
+        if (entry.kind === 'file') yield entry as unknown as ScanRunFileHandle;
+        else yield asScanDirectory(entry as SvelteDirectoryHandle);
+      }
+    }
+  };
+}
+
+function toProbeFacts(facts: CoreFacts): ProbeFacts {
+  return {
+    kind: 'audio',
+    facts: {
+      provider: { id: facts.provider.id },
+      rate: facts.rate,
+      total: facts.total,
+      comments: facts.comments,
+      normalization_points: (facts.normalization_points ?? []) as ProbeAudioFacts['normalization_points']
+    }
+  };
+}
+
+/** Drain one launch root (no-op when the queue is empty or unowned). */
+function drainLaunch(): void {
+  if (!core || !handles || activeScan) return;
+  const next = nextLaunchRoot(launchQueue);
+  if (!next) return;
+  launchQueue = next.rest;
+  void (async () => {
+    try {
+      if (!core) return;
+      const plan = routeBeginScan(core, next.id) as CoreScanPlan;
+      await executeScanPlan(plan);
+    } catch (error) {
+      scan = { ...idleScanObservation(), state: 'failed', detail: `Launch scan failed: ${failureDetail(error)}` };
+      publish();
+      drainLaunch();
+    }
+  })();
+}
+
+/** Execute a begun plan end to end (caller owns the `begin_scan` reply). */
+async function executeScanPlan(plan: CoreScanPlan): Promise<void> {
+  if (!core || !handles) throw new Error('Profile is not initialized');
+  const active: ActiveScan = { token: plan.token, root: plan.root.id, cancelled: false, pool: null, staged: new Set<string>() };
+  activeScan = active;
+  scan = { state: 'scanning', root: plan.root.id, visited: 0, accepted: 0, ignored: 0, detail: 'Checking directory access' };
+  publish();
+  const check = (): void => {
+    if (active.cancelled || activeScan !== active) {
+      throw Object.assign(new Error('Scan cancelled'), { kind: 'cancelled' });
+    }
+  };
+  try {
+    await ensureWasm();
+    const registry = handles;
+    const directory = await registry.directory(plan.root.config.source.locator);
+    check();
+    const concurrency = Math.min(8, Math.max(1, plan.root.config.settings.probe_concurrency ?? 2));
+    const pool = new ScanProbePool(concurrency);
+    active.pool = pool;
+    const protect = (key: string): void => staging.protect(key, active.staged);
+    const counts = await runWorkerScan(
+      {
+        root: asScanDirectory(directory),
+        rootKey: plan.root.config.source.key,
+        rootDisplayPath: plan.root.config.source.display_path,
+        settings: {
+          recursive: plan.root.config.settings.recursive,
+          verify_unknown: plan.root.config.settings.verify_unknown
+        },
+        token: plan.token,
+        check
+      },
+      {
+        handles: { stage: (handle, key) => registry.stage(handle as never, key, protect) },
+        core: {
+          stage_scan: (token, media) => {
+            if (!core?.stage_scan) throw new Error('stage_scan is unavailable');
+            return core.stage_scan(token, media);
+          }
+        },
+        wasm: {
+          isKnownExtension: (extension) => known_extension(extension),
+          normalizeAudio: (comments, durationSeconds, displayPath, points) =>
+            JSON.parse(
+              normalize_metadata(JSON.stringify(comments), durationSeconds, displayPath, JSON.stringify(points ?? []))
+            ) as Record<string, unknown>,
+          normalizeImage: (imageFacts, displayPath) =>
+            JSON.parse(image_metadata(JSON.stringify(imageFacts), displayPath)) as Record<string, unknown>,
+          probe: (file, verifyUnknown) => pool.inspect(file as File, verifyUnknown).then(toProbeFacts)
+        }
+      }
+    );
+    check();
+    const summary = routeFinishScan(core, plan.token, `${plan.token}/finish-scan`) as CoreScanSummary;
+    scan = {
+      state: 'idle',
+      root: plan.root.id,
+      visited: counts.visited,
+      accepted: counts.accepted,
+      ignored: counts.ignored,
+      detail: `Scan complete: ${summary.entries} media, ${summary.added} added, ${summary.removed} removed`
+    };
+  } catch (error) {
+    if (activeScan === active) {
+      try {
+        if (core) routeCancelScan(core, plan.token);
+      } catch (cleanupError) {
+        self.postMessage({ type: 'error', detail: `Scan staging cleanup failed: ${failureDetail(cleanupError)}` });
+      }
+      const kind = (error as { kind?: string }).kind ?? 'scan-failed';
+      scan = { ...scan, state: 'failed', detail: `${kind}: ${failureDetail(error)}` };
+    }
+  } finally {
+    try {
+      active.pool?.close();
+    } catch {
+      // Best effort.
+    }
+    staging.release(active.staged);
+    if (activeScan === active) {
+      activeScan = null;
+      try {
+        if (handles) await handles.recoverReferenced(isLiveKey, staging);
+      } catch (error) {
+        scan = { ...scan, detail: `${scan.detail}; capability cleanup: ${failureDetail(error)}` };
+      }
+      publish();
+      drainLaunch();
+    }
+  }
+}
 
 function failureDetail(error: unknown): string {
   const typed = error as { kind?: unknown; detail?: unknown; message?: unknown };
@@ -188,35 +376,29 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           }
           profileName = name;
           try {
+            await ensureWasm();
             const opened = await openSvelteProfile(name);
             core = opened.profile as unknown as CoreProfile;
             handles = new SvelteCapabilities(name);
             // Recover orphaned capabilities against live SQL references.
             try {
-              await handles.recoverReferenced((key) => {
-                try {
-                  return (
-                    (core as CoreProfile).references_browser_capability?.(key) === true ||
-                    (core as CoreProfile).references_source?.(key) === true
-                  );
-                } catch {
-                  return true;
-                }
-              }, staging);
+              await handles.recoverReferenced(isLiveKey, staging);
             } catch (error) {
               self.postMessage({ type: 'error', detail: `Capability recovery: ${String(error)}` });
             }
             access = '';
             scan = idleScanObservation();
+            launchQueue = [];
             self.postMessage({ type: 'profile-ready' });
             publish();
             // Launch scans for roots that opt in, without prompting.
             try {
-              const roots = routeRoots(core) as { id: number; config?: { settings?: { scan_on_launch?: boolean } } }[];
-              void roots;
+              const roots = routeRoots(core) as CoreManagedRoot[];
+              launchQueue = launchRootIds(roots);
             } catch {
-              // Launch-scan enumeration lands with scan execution.
+              launchQueue = [];
             }
+            drainLaunch();
           } catch (error) {
             self.postMessage({ type: 'profile-failed', error: failureDetail(error) });
           }
@@ -275,29 +457,28 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
         }
         case 'begin_scan': {
           if (!core) throw new Error('Profile is not initialized');
-          const plan = routeBeginScan(core, message.root) as { root?: { id?: number } };
-          scan = {
-            state: 'scanning',
-            root: (plan.root?.id as number | undefined) ?? (message.root as number),
-            visited: 0,
-            accepted: 0,
-            ignored: 0,
-            detail: 'Scan started; enumeration lands next'
-          };
-          publish();
+          // Manual scans preempt pending launch runs and supersede live ones.
+          launchQueue = clearLaunchQueue();
+          stopActiveScan();
+          const plan = routeBeginScan(core, message.root) as CoreScanPlan;
           reply(message.request, plan, 'begin_scan');
+          await executeScanPlan(plan);
           return;
         }
         case 'cancel_scan': {
           if (!core) throw new Error('Profile is not initialized');
           routeCancelScan(core, message.token);
+          if (activeScan && message.token === activeScan.token) stopActiveScan();
           scan = { ...scan, state: 'idle', detail: 'Scan cancelled; prior Library preserved' };
           publish();
           reply(message.request, null, 'cancel_scan');
+          drainLaunch();
           return;
         }
         case 'finish_scan': {
           if (!core) throw new Error('Profile is not initialized');
+          // A racing run for this token yields so staged rows can reconcile.
+          if (activeScan && message.token === activeScan.token) stopActiveScan();
           const summary = routeFinishScan(core, message.token, message.request as string);
           scan = { ...scan, state: 'idle', detail: 'Scan complete' };
           publish();
@@ -327,6 +508,8 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           try {
             self.postMessage({ type: 'result', request, value: null });
           } finally {
+            stopActiveScan();
+            launchQueue = [];
             core = null;
             handles = null;
             files.clear();
