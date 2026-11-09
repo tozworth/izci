@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 eightieth slice)
+# Handoff — 2026-11-09 (A2 eighty-first slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `417523b7` (`Roll back superseded scan staging for A2`).
+- Implementation commit: `6ebd0a29` (`Recover orphaned capabilities on ingest failure for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -160,6 +160,7 @@ Recent commits (this session, oldest first):
 | `49cacef4` | Serve cached rendition jobs in the owner worker |
 | `1310749e` | Probe raster images in scans |
 | `417523b7` | Roll back superseded scan staging |
+| `6ebd0a29` | Recover orphaned capabilities on ingest failure |
 
 ## Remaining work and caveats
 
@@ -190,14 +191,14 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the eightieth slice)
+## Last verification (rerun for the eighty-first slice)
 
-Windows x64 (scan rollback worker-side + binding flag-gated; no default
+Windows x64 (ingest recovery worker-side + binding flag-gated; no default
 behavior change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 283 files / 1,653 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,561.75 KiB).
+- `npm run build`: passed. PWA precache: 182 entries (19,561.91 KiB).
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
