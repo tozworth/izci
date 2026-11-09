@@ -1,5 +1,6 @@
 import { createCoreProfileStore, type CoreProfileStore } from './profile-store';
-import type { OwnerIncomingMessage, OwnerOutgoingMessage } from './owner-client';
+import { executeForwardedRequest } from './forwarded-execution';
+import type { CoreOwnerClient, OwnerIncomingMessage, OwnerOutgoingMessage } from './owner-client';
 import type { ProfileOwnerHandle } from './profile-owner';
 import {
   createOwnerChannel,
@@ -11,17 +12,18 @@ import {
 /**
  * Elected profile binding for the A2 Svelte adoption.
  *
- * Every `?libzci-profile=1` document currently spawns its own
- * `profile-owner.worker.ts`, so two documents on the same profile would
+ * Every `?libzci-profile=1` document previously spawned its own
+ * `profile-owner.worker.ts`, so two documents on one profile would
  * split-brain OPFS/SQLite. The crude avoids this with one Web Lock per
  * profile and a BroadcastChannel for followers. This module composes the
  * existing seams behind injectable factories so the single-owner invariant
  * is unit-testable without browsers, workers, or storage:
  *
  * - `owner-channel.ts` decides ownership (`lockNameForProfile`,
- *   `channelNameForProfile`);
+ *   `channelNameForProfile`) and intercepts forwarded `profile:*` follower
+ *   requests on the owner for async worker execution;
  * - only the owner spawns the worker (`spawnWorker`); clients get no worker
- *   (request forwarding lands next — client commands fail fast for now
+ *   (follower sending lands next — client commands fail fast for now
  *   instead of splitting brain);
  * - both sides get a unified `CoreProfileStore` (facades + registry + owner
  *   client + unified observation); owner posts go to the worker, client
@@ -59,6 +61,9 @@ export interface ElectedBinding {
  * fail-fast client commands. Resolves after the ownership decision.
  */
 export async function createElectedProfileBinding(options: ElectedBindingOptions): Promise<ElectedBinding> {
+  // Filled after the store exists; the channel interceptor only runs on the
+  // owner, which always has a worker-backed store by the time requests arrive.
+  let ownerClient: CoreOwnerClient | null = null;
   const channel = createOwnerChannel({
     profile: options.profile,
     selfId: options.selfId,
@@ -66,6 +71,10 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
     createChannel: options.createChannel,
     locks: options.locks,
     onError: options.onError ? (message) => options.onError?.(new Error(message)) : undefined,
+    executeForwarded: async (action, args) => {
+      if (!ownerClient) return { error: 'Profile owner is not ready' };
+      return executeForwardedRequest({ forward: (message) => ownerClient!.forward(message) }, action, args);
+    },
     now: options.now
   });
   await channel.acquire();
@@ -97,6 +106,7 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
     post: (message: OwnerOutgoingMessage) => handle.worker.postMessage(message),
     onError: options.onError
   });
+  ownerClient = store.client;
   handle.worker.onmessage = (event: MessageEvent) => {
     const message = event.data as OwnerIncomingMessage | { type: string; error?: unknown };
     if (!message || typeof (message as { type?: unknown }).type !== 'string') return;

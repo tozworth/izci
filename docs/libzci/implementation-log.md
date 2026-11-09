@@ -1,5 +1,28 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-first slice — owner executes forwarded requests
+
+Status: **implemented; check/test evidence passed**. Flag-gated only
+(`?libzci-profile=1` elected binding); default behavior unchanged. This slice
+does not close A2.
+
+- Audited the elected owner: `owner-channel.ts` could intercept `profile:*`
+  requests, but `elected-binding.ts` never passed an executor — forwarded
+  follower traffic would still have failed with `No owner executor` despite
+  slices 97–98 pinning the contract and execution helper.
+- `elected-binding.ts` now wires `executeForwarded` into its owner channel
+  via `executeForwardedRequest` + the owner store's `forward` (preserved
+  follower core ids, per-slice 98). The closure fills in after store
+  creation; followers keep fail-fast posts until their sending path lands.
+- Extended `elected-binding.test.ts` with end-to-end forwarded execution:
+  follower election request → owner worker post (follower core id preserved)
+  → simulated worker result → owner election result for the follower.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`elected-binding`): 3 passed.
+
 ## 2026-11-09: A2 hundredth slice — forwarded request interception
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

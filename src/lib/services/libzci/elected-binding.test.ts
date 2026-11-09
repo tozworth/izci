@@ -112,4 +112,54 @@ describe('elected profile binding', () => {
     expect(client.store.client.pending).toBe(0);
     client.close();
   });
+
+  it('executes forwarded follower requests on the owner worker', async () => {
+    const channel = mockChannel();
+    const worker = mockWorker();
+    const owner = await createElectedProfileBinding({
+      profile: 'default',
+      selfId: 'owner-1',
+      randomId: () => 'term-1',
+      createChannel: () => channel,
+      locks: mockLocks({ held: true }),
+      spawnWorker: () => worker
+    });
+    expect(owner.isOwner).toBe(true);
+    // Follower profile request arrives over the election channel.
+    owner.channel.handleMessage({
+      type: 'request',
+      from: 'client-9',
+      id: 'e-1',
+      action: 'profile:queue',
+      args: [{ command: { kind: 'clear_up_next' }, request: '9/follower' }],
+      revision: 9
+    });
+    // Owner forwards to its worker with the follower core id preserved.
+    await vi.waitFor(() => {
+      expect((worker as unknown as { posted: unknown[] }).posted).toContainEqual({
+        type: 'queue',
+        command: { kind: 'clear_up_next' },
+        request: '9/follower'
+      });
+    });
+    // Worker replies; owner posts the election result for the follower.
+    const posted = (worker as unknown as { posted: unknown[] }).posted;
+    const forwarded = posted.at(-1) as { request: string };
+    (worker.worker.onmessage as unknown as (event: MessageEvent) => void)({
+      data: {
+        type: 'result',
+        request: forwarded.request,
+        value: { duplicate: false, appended: [], revision: 9, load: null, stop: false }
+      }
+    } as unknown as MessageEvent);
+    await vi.waitFor(() => {
+      expect(channel.posted).toContainEqual({
+        type: 'result',
+        to: 'client-9',
+        id: 'e-1',
+        value: { duplicate: false, appended: [], revision: 9, load: null, stop: false }
+      });
+    });
+    owner.close();
+  });
 });
