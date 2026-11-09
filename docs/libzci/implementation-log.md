@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-fourth slice — scan run orchestration
+
+Status: **implemented; check/focused-test evidence passed**. No worker
+wiring, directory-picker calls, WASM probing, or SQL writes yet. This slice
+does not close A2.
+
+- New `scan-run.ts` composes the pinned scan seams into one pure runner with
+  injected adapters (mirroring crude `BrowserCatalog.run` order): enumerate
+  (recursion/depth/visited/cancel) → unknown-extension skip → probe →
+  byte-change fail (`size`/`lastModified` re-read) → unknown
+  `unsupported`/`corrupt` ignore vs hard fail → stable `<rootKey>/file/`
+  capability keys via injected digests → `MediaInput` build (kind/revision/
+  injected metadata normalizer) → greedy 256-entry/4 MiB staging. `finish_/
+  cancel_scan` stay caller-side with core. Nothing opens workers,
+  directories, or SQL.
+- New `scan-run.test.ts` pins walk/filter/probe/stage counts, unknown-ignore
+  vs known-fail paths, byte-change failure, 257-file batch splitting, and
+  cancellation.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-run`): 4 passed.
+
 ## 2026-11-09: A2 sixty-third slice — scan extension filter
 
 Status: **implemented; check/focused-test evidence passed**. No enumeration
