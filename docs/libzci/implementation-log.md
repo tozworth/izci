@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-sixth slice — live profile-only owner worker
+
+Status: **implemented; check/focused-test evidence passed**. No transport
+attachment, scan enumeration/probing, lyrics/artwork jobs, or construction
+site yet (no chunk emitted). This slice does not close A2.
+
+- New `profile-owner-handlers.ts` owns the JSON/BigInt routing boundary with
+  a mocked core: queue/catalog serialization + outcome validation, query/
+  groups/bookmarks/image/roots/begin/cancel/finish/restore/snapshot parsing
+  with `BigInt` conversion at the WASM edge. Nothing opens workers, locks,
+  databases, or audio.
+- `profile-owner.worker.ts` grows from the validating stub into the live
+  profile-only owner: `profile-init` opens `WebProfile` via
+  `profile-storage.ts`, creates `SvelteCapabilities`, recovers orphans, and
+  publishes `{profile, access, scan}`; all 17 channels route through the
+  handlers with snapshot publication, capability staging, file-map GC,
+  ingest append/select, and `close` teardown. `attach`/`context`/`ack` are
+  accepted for the next transport slice but own no audio yet.
+- New `profile-owner-handlers.test.ts` pins routing with a mocked core
+  (mutations, queries/groups/bookmarks/images/roots, scan lifecycle,
+  restore, `BigInt` edges, rejection paths).
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-owner-handlers/owner/storage/capabilities`): 12 passed.
+
 ## 2026-11-09: A2 fifty-fifth slice — profile storage and capability seams
 
 Status: **implemented; check/focused-test evidence passed**. No live owner

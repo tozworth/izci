@@ -1,13 +1,14 @@
 import { validateProfileName } from './profile-names';
 
 /**
- * Spawn the stub Svelte profile owner worker.
+ * Spawn the Svelte profile owner worker (live profile-only, no AudioContext).
  *
  * Validates the profile name first (fresh `izci-v1` namespace, never the
  * crude names), then constructs the worker through the single generated
  * import site pattern (`new URL(..., import.meta.url)` inline so Vite emits
- * the chunk). The worker currently only validates envelopes and answers
- * `profile-init`/`close`/`ack`; storage and execution land in later slices.
+ * the chunk). The worker owns OPFS/SQLite `WebProfile`, capabilities,
+ * snapshots, and queue/catalog/scan/ingest/restore channels profile-only;
+ * transport attachment and scan enumeration/probing land next.
  */
 
 export interface ProfileOwnerHandle {

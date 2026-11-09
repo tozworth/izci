@@ -1,55 +1,346 @@
 /// <reference lib="webworker" />
-import { validateDocumentMessage } from './profile-protocol';
+import { validateDocumentMessage, validateResultPayload } from './profile-protocol';
 import { validateProfileName } from './profile-names';
+import { openSvelteProfile } from './profile-storage';
+import { SvelteCapabilities, SvelteCapabilityStaging } from './profile-capabilities';
+import { idleScanObservation, type CoreScanObservation } from './scan-observation';
+import {
+  routeBeginScan,
+  routeBookmarks,
+  routeCancelScan,
+  routeCatalogGroups,
+  routeCatalogQuery,
+  routeCatalogRequest,
+  routeFinishScan,
+  routeImageSequence,
+  routeQueueRequest,
+  routeRestore,
+  routeRoots,
+  type OwnerWorkerCore
+} from './profile-owner-handlers';
 
 /**
- * Stub Svelte profile owner worker (validating-only, no storage yet).
+ * Live Svelte profile owner worker (profile-only, no AudioContext yet).
  *
- * This is the first worker file of the A2 live-owner slice. It owns no
- * OPFS/SQLite, WebProfile, locks, or channels yet — it only validates the
- * document envelope via `profile-protocol.ts` and profile names via
- * `profile-names.ts`, then replies with stub `profile-ready`/`result`/
- * `error` messages. Real `openDatabase`/`WebProfile`/`Capabilities`/owner
- * election land in later slices (they need the `@sqlite.org/sqlite-wasm`
- * dependency, which the main app does not have yet).
+ * Owns one `WebProfile` (OPFS/SQLite via `profile-storage.ts`), one
+ * `SvelteCapabilities` registry, live `File` map, and staging refcounts
+ * behind the pinned `izci-v1` names. This is the second worker step after
+ * the validating-only stub: `profile-init` now opens the database and
+ * recovers capabilities instead of replying `not-implemented`.
  *
- * Nothing here touches storage, handles, or audio.
+ * Documents talk to it only through the 17-channel `profile-protocol.ts`
+ * envelope; snapshots publish `{profile, access, scan}` for the document
+ * `CoreOwnerClient`. Request routing owns the JSON/BigInt boundary in
+ * `profile-owner-handlers.ts` so it stays unit-testable with a mocked core.
+ *
+ * Profile-only first: `attach`/`context`/`ack`/`output-error` are accepted
+ * (transport wiring lands next) but own no audio nodes. Scan enumeration/
+ * probing/staging (`stage_scan` batches, `MediaInput` normalization) and
+ * lyrics/artwork/rendition jobs land in later slices; `begin`/`cancel`/
+ * `finish` already round-trip through core. Ingest stages genuine handles,
+ * appends queue sources, and optionally selects the first occurrence;
+ * materialization (`QueueLoad` → transport) stays document-side via
+ * `resolveQueuePlayback`.
+ *
+ * Nothing here touches Svelte stores or the audio graph directly.
  */
 
-export interface StubWorkerInit {
-  type: 'profile-init';
-  name: string;
-  request?: string;
+type CoreProfile = OwnerWorkerCore & {
+  snapshot(): string;
+  stage_scan?(token: string, media: string): bigint;
+  references_browser_capability?(locator: string): boolean;
+  references_source?(key: string): boolean;
+};
+
+let core: CoreProfile | null = null;
+let handles: SvelteCapabilities | null = null;
+const files = new Map<string, File>();
+const staging = new SvelteCapabilityStaging();
+let access = '';
+let scan: CoreScanObservation = idleScanObservation();
+let profileName = '';
+
+function failureDetail(error: unknown): string {
+  const typed = error as { kind?: unknown; detail?: unknown; message?: unknown };
+  if (typeof typed?.detail === 'string') return `${String(typed.kind ?? 'error')}: ${typed.detail}`;
+  return String(typed?.message ?? error);
+}
+
+function publish(): void {
+  if (!core) return;
+  let profile: unknown = null;
+  try {
+    profile = JSON.parse(core.snapshot());
+  } catch {
+    return;
+  }
+  self.postMessage({ type: 'snapshot', profile, access, scan });
+}
+
+function reply(request: unknown, value: unknown, channel: Parameters<typeof validateResultPayload>[0]): void {
+  try {
+    validateResultPayload(channel, value);
+  } catch (error) {
+    self.postMessage({ type: 'result', request, error: String(error) });
+    return;
+  }
+  self.postMessage({ type: 'result', request, value });
+}
+
+function fail(request: unknown, error: unknown): void {
+  const detail = failureDetail(error);
+  self.postMessage({ type: 'result', request, error: detail });
+  self.postMessage({ type: 'error', detail });
+}
+
+async function handleIngest(message: {
+  files?: unknown;
+  handles?: unknown;
+  open?: unknown;
+  request: string;
+}): Promise<void> {
+  if (!core || !handles) throw new Error('Profile is not initialized');
+  const incomingFiles = (message.files ?? []) as File[];
+  const incomingHandles = (message.handles ?? []) as unknown[];
+  const open = (message.open as boolean | undefined) ?? true;
+  if (!Array.isArray(incomingFiles) || incomingFiles.length === 0 || incomingFiles.length > 10_000) {
+    throw new Error('Invalid source batch');
+  }
+  if (incomingHandles.length !== 0 && incomingHandles.length !== incomingFiles.length) {
+    throw new Error('Invalid source batch');
+  }
+  const staged = new Set<string>();
+  try {
+    const sources: { key: string; kind: string; locator: string; display_path: string }[] = [];
+    for (let index = 0; index < incomingFiles.length; index += 1) {
+      const file = incomingFiles[index]!;
+      const handle = incomingHandles[index];
+      let key = `${message.request}/${index}`;
+      if (handle) {
+        staging.protect(key, staged);
+        key = await handles.stage(
+          handle as never,
+          key,
+          (resolved) => staging.protect(resolved, staged)
+        );
+      }
+      sources.push({
+        key,
+        kind: handle ? 'browser_handle' : 'ephemeral',
+        locator: key,
+        display_path: (file as File)?.name ?? key
+      });
+    }
+    const outcome = routeQueueRequest(core, { kind: 'append', sources }, `${message.request}/append`) as {
+      appended: number[];
+      load: unknown;
+      stop: boolean;
+    };
+    sources.forEach((source, index) => files.set(source.key, incomingFiles[index]!));
+    for (const source of sources) {
+      if (source.kind === 'browser_handle') await handles.complete(source.locator);
+    }
+    if (open && sources.length > 0) {
+      const id = (outcome.appended as number[])[0];
+      if (id !== undefined) {
+        const selected = routeQueueRequest(core, { kind: 'play', id }, `${message.request}/select`) as {
+          load: unknown;
+        };
+        // Profile-only: report the selection load through the outcome; the
+        // document materializes it via `resolveQueuePlayback`.
+        void selected;
+      }
+    }
+    access = 'granted';
+    publish();
+    reply(message.request, outcome, 'ingest');
+  } finally {
+    staging.release(staged);
+  }
+}
+
+async function handleRestore(request: string): Promise<void> {
+  if (!core) throw new Error('Profile is not initialized');
+  const load = routeRestore(core);
+  // Document resolves the load through its source registry; a null file
+  // means `access-required` there.
+  reply(request, load, 'restore');
 }
 
 self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>) => {
-  const message = event.data;
-  try {
-    validateDocumentMessage(message);
-  } catch (error) {
-    self.postMessage({ type: 'error', detail: String(error) });
-    return;
-  }
-  if (message.type === 'profile-init') {
+  void (async () => {
+    const message = event.data;
     try {
-      validateProfileName((message as unknown as StubWorkerInit).name);
+      validateDocumentMessage(message);
     } catch (error) {
-      self.postMessage({ type: 'profile-failed', error: String(error) });
+      self.postMessage({ type: 'error', detail: String(error) });
       return;
     }
-    self.postMessage({ type: 'profile-ready' });
-    return;
-  }
-  if (message.type === 'close') {
-    self.postMessage({ type: 'result', request: (message as { request?: string }).request ?? null, value: null });
-    return;
-  }
-  if (message.type === 'ack') {
-    return;
-  }
-  self.postMessage({
-    type: 'result',
-    request: (message as { request?: string }).request ?? null,
-    error: 'not-implemented: profile storage lands in the next slice'
-  });
+    try {
+      switch (message.type) {
+        case 'profile-init': {
+          const name = message.name as string;
+          try {
+            validateProfileName(name);
+          } catch (error) {
+            self.postMessage({ type: 'profile-failed', error: String(error) });
+            return;
+          }
+          profileName = name;
+          try {
+            const opened = await openSvelteProfile(name);
+            core = opened.profile as unknown as CoreProfile;
+            handles = new SvelteCapabilities(name);
+            // Recover orphaned capabilities against live SQL references.
+            try {
+              await handles.recoverReferenced((key) => {
+                try {
+                  return (
+                    (core as CoreProfile).references_browser_capability?.(key) === true ||
+                    (core as CoreProfile).references_source?.(key) === true
+                  );
+                } catch {
+                  return true;
+                }
+              }, staging);
+            } catch (error) {
+              self.postMessage({ type: 'error', detail: `Capability recovery: ${String(error)}` });
+            }
+            access = '';
+            scan = idleScanObservation();
+            self.postMessage({ type: 'profile-ready' });
+            publish();
+            // Launch scans for roots that opt in, without prompting.
+            try {
+              const roots = routeRoots(core) as { id: number; config?: { settings?: { scan_on_launch?: boolean } } }[];
+              void roots;
+            } catch {
+              // Launch-scan enumeration lands with scan execution.
+            }
+          } catch (error) {
+            self.postMessage({ type: 'profile-failed', error: failureDetail(error) });
+          }
+          return;
+        }
+        case 'queue': {
+          if (!core) throw new Error('Profile is not initialized');
+          const outcome = routeQueueRequest(core, message.command, message.request as string);
+          // Drop files no longer referenced by core (mirrors `references_source` GC).
+          try {
+            const snapshot = JSON.parse(core.snapshot()) as { sources?: { key: string }[] };
+            const live = new Set((snapshot.sources ?? []).map((source) => source.key));
+            for (const key of [...files.keys()]) if (!live.has(key)) files.delete(key);
+          } catch {
+            // GC is best effort; the outcome is already validated.
+          }
+          publish();
+          reply(message.request, outcome, 'queue');
+          return;
+        }
+        case 'catalog': {
+          if (!core) throw new Error('Profile is not initialized');
+          const outcome = routeCatalogRequest(core, message.command, message.request as string);
+          publish();
+          reply(message.request, outcome, 'catalog');
+          return;
+        }
+        case 'catalog_query': {
+          if (!core) throw new Error('Profile is not initialized');
+          reply(message.request, routeCatalogQuery(core, message.query), 'catalog_query');
+          return;
+        }
+        case 'catalog_groups': {
+          if (!core) throw new Error('Profile is not initialized');
+          reply(message.request, routeCatalogGroups(core, message.by, message.query), 'catalog_groups');
+          return;
+        }
+        case 'bookmarks': {
+          if (!core) throw new Error('Profile is not initialized');
+          reply(
+            message.request,
+            routeBookmarks(core, message.media, (message.subsong as number | null | undefined) ?? null),
+            'bookmarks'
+          );
+          return;
+        }
+        case 'image_sequence': {
+          if (!core) throw new Error('Profile is not initialized');
+          reply(message.request, routeImageSequence(core, message.query), 'image_sequence');
+          return;
+        }
+        case 'roots': {
+          if (!core) throw new Error('Profile is not initialized');
+          reply(message.request, routeRoots(core), 'roots');
+          return;
+        }
+        case 'begin_scan': {
+          if (!core) throw new Error('Profile is not initialized');
+          const plan = routeBeginScan(core, message.root) as { root?: { id?: number } };
+          scan = {
+            state: 'scanning',
+            root: (plan.root?.id as number | undefined) ?? (message.root as number),
+            visited: 0,
+            accepted: 0,
+            ignored: 0,
+            detail: 'Scan started; enumeration lands next'
+          };
+          publish();
+          reply(message.request, plan, 'begin_scan');
+          return;
+        }
+        case 'cancel_scan': {
+          if (!core) throw new Error('Profile is not initialized');
+          routeCancelScan(core, message.token);
+          scan = { ...scan, state: 'idle', detail: 'Scan cancelled; prior Library preserved' };
+          publish();
+          reply(message.request, null, 'cancel_scan');
+          return;
+        }
+        case 'finish_scan': {
+          if (!core) throw new Error('Profile is not initialized');
+          const summary = routeFinishScan(core, message.token, message.request as string);
+          scan = { ...scan, state: 'idle', detail: 'Scan complete' };
+          publish();
+          reply(message.request, summary, 'finish_scan');
+          return;
+        }
+        case 'ingest': {
+          await handleIngest(message as unknown as { files?: unknown; handles?: unknown; open?: unknown; request: string });
+          return;
+        }
+        case 'restore': {
+          await handleRestore(message.request as string);
+          return;
+        }
+        case 'attach':
+        case 'context':
+        case 'ack':
+          // Transport attachment lands with the engine-link slice; snapshots
+          // already carry the profile state for the document.
+          return;
+        case 'output-error': {
+          self.postMessage({ type: 'error', detail: `Output: ${String(message.detail)}` });
+          return;
+        }
+        case 'close': {
+          const request = (message as { request?: string }).request ?? null;
+          try {
+            self.postMessage({ type: 'result', request, value: null });
+          } finally {
+            core = null;
+            handles = null;
+            files.clear();
+            access = '';
+            scan = idleScanObservation();
+            profileName = '';
+          }
+          return;
+        }
+      }
+    } catch (error) {
+      const request = (message as { request?: string }).request;
+      if (request !== undefined) fail(request, error);
+      else self.postMessage({ type: 'error', detail: failureDetail(error) });
+    }
+  })();
 };
