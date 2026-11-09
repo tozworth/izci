@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { planUserFactCommand } from './user-facts-map';
+import { planUserFactCommand, postUserFactCommand } from './user-facts-map';
+import type { CoreCatalogCommand } from './catalog-commands';
+import type { CoreOwnerClient } from './owner-client';
+import type { CoreQueueCommand } from './queue-commands';
 
 describe('user-facts intent dispatcher', () => {
   it('maps favorite toggles', () => {
@@ -50,5 +53,51 @@ describe('user-facts intent dispatcher', () => {
 
   it('rejects unknown intents', () => {
     expect(() => planUserFactCommand({ action: 'tag' } as never)).toThrow('user-fact intent');
+  });
+});
+
+/** Stub owner client: records catalog commands, refuses the queue channel. */
+function stubClient() {
+  const posted: CoreCatalogCommand[] = [];
+  const client = {
+    queue: (_command: CoreQueueCommand) => {
+      throw new Error('facts post catalog-channel only');
+    },
+    catalog: (command: CoreCatalogCommand) => {
+      posted.push(command);
+      return Promise.resolve({ revision: posted.length });
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('user-facts posting step', () => {
+  it('posts each fact intent to the catalog channel and returns the outcome', async () => {
+    const { client, posted } = stubClient();
+    await postUserFactCommand(client, { action: 'favorite', media: 3, favorite: true });
+    await postUserFactCommand(client, { action: 'rate', media: 3, rating: 4.5 });
+    await postUserFactCommand(client, {
+      action: 'bookmark',
+      media: 3,
+      subsong: null,
+      positionSeconds: 42.5,
+      label: 'chorus'
+    });
+    await postUserFactCommand(client, { action: 'removeBookmark', id: 9 });
+    expect(posted).toEqual([
+      { kind: 'favorite', media: 3, subsong: null, favorite: true },
+      { kind: 'rate', media: 3, subsong: null, rating: 9 },
+      { kind: 'bookmark', media: 3, subsong: null, position_seconds: 42.5, label: 'chorus' },
+      { kind: 'remove_bookmark', id: 9 }
+    ]);
+  });
+
+  it('validates before posting anything', async () => {
+    const { client, posted } = stubClient();
+    await expect(postUserFactCommand(client, { action: 'favorite', media: 0, favorite: true })).rejects.toThrow(
+      'media id'
+    );
+    await expect(postUserFactCommand(client, { action: 'tag' } as never)).rejects.toThrow('user-fact intent');
+    expect(posted).toEqual([]);
   });
 });

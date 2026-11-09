@@ -5,6 +5,8 @@ import {
   buildRemoveBookmarkCommand,
   type CoreCatalogCommand
 } from './catalog-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreCatalogOutcome, CoreOwnerClient } from './owner-client';
 
 /**
  * User-facts intent dispatcher for the A2 Svelte adoption.
@@ -21,8 +23,15 @@ import {
  * - `bookmark` (position + label) → `bookmark` command;
  * - `removeBookmark` (bookmark id) → `remove_bookmark` command.
  *
- * Pure: no stores, no posting, no audio. Validation reuses the command
+ * Pure planning: no stores, no posting, no audio. Validation reuses the command
  * builders. Not wired into production yet.
+  *
+  * The posting step (`postUserFactCommand`) plans via the dispatcher above
+  * and posts the single command through `executeOwnerCommand` — the full
+  * intent → command → outcome path in one call so future library UI cannot
+  * bypass validation or hand-route the channel (all four facts are
+  * catalog-channel per the router). Validation throws before anything
+  * posts.
  */
 
 export type UserFactIntent =
@@ -36,6 +45,17 @@ export type UserFactIntent =
       readonly label: string;
     }
   | { readonly action: 'removeBookmark'; readonly id: number };
+
+/**
+ * Plan one user-facts intent and post it through the owner client, returning
+ * the owner outcome. Planning validation throws before anything posts.
+ */
+export async function postUserFactCommand(
+  client: CoreOwnerClient,
+  intent: UserFactIntent
+): Promise<CoreCatalogOutcome> {
+  return (await executeOwnerCommand(client, planUserFactCommand(intent))) as CoreCatalogOutcome;
+}
 
 /** Map one user-facts intent to its core catalog command. */
 export function planUserFactCommand(intent: UserFactIntent): CoreCatalogCommand {
