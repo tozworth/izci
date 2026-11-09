@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 sixty-ninth slice)
+# Handoff — 2026-11-09 (A2 seventieth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `9c9e7105` (`Pin election client state machine for A2`).
+- Implementation commit: `6ed039c0` (`Add facts-only probe worker and pool for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -46,8 +46,8 @@ the queue/library adoption contract (all typechecked, unit-tested, built;
 worker chunk emitted but flag-gated with no default behavior change; lock/
 channel wiring, transport, and job execution remain open;
 storage/capability/routing/binding/election/checkpoint/probe-input/scan-walk/
-staging/filter/run/add/jobs/worker-adapters/launch/election-client landed
-since):
+staging/filter/run/add/jobs/worker-adapters/launch/election-client/probe
+landed since):
 
 - Queue: snapshot probe + read-only facade (+ `catalog_revision`), command
   boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
@@ -67,7 +67,8 @@ since):
   scan extension filter (`verify_unknown` gate + failure classification),
   scan run orchestration (walk→filter→probe→change-check→stage with injected
   adapters), worker scan adapters (injected probe/WASM, SHA-256 digests,
-  capability staging, `stage_scan` calls), transient job budgets (4 per kind,
+  capability staging, `stage_scan` calls), facts-only probe worker + pool
+  (same provider stack, no output; image probing deferred), transient job budgets (4 per kind,
   scoped cancellation), scan observation, rendition requests, lyrics documents
   + active-cue lookup, play-count and normalization observations.
 - Owner client + live worker (profile-only, `?libzci-profile=1` gated):  queue + catalog mutate + catalog_query + catalog_groups + bookmarks +
@@ -141,6 +142,7 @@ Recent commits (this session, oldest first):
 | `e8010e18` | Bridge scan runner to worker adapters |
 | `62d88ceb` | Pin launch-scan ordering |
 | `9c9e7105` | Pin election client state machine |
+| `6ed039c0` | Add facts-only probe worker and pool |
 
 ## Remaining work and caveats
 
@@ -172,17 +174,17 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the sixty-ninth slice)
+## Last verification (rerun for the seventieth slice)
 
-Windows x64 (election client pure + binding flag-gated; no default behavior
-change; transport evidence below is retained history, not rerun):
+Windows x64 (probe worker unreferenced — no chunk yet — plus binding
+flag-gated; no default behavior change; transport evidence below is retained
+history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 278 files / 1,623 tests passed (one transient failure in the
-  first full pass, clean on rerun).
-- `npm run build`: passed. PWA precache: 179 entries, unchanged (pure seam;
-  no new production import).
-- Focused vitest (`election-client/owner-election`): 12 passed.
+- `npm test`: 279 files / 1,627 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries, unchanged (probe pool
+  unreferenced in production; chunk lands with owner wiring).
+- Focused vitest (`scan-probe`): 4 passed.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
