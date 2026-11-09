@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-ninth slice — document tick composer
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited the future document loop inputs: one engine snapshot (transport),
+  one profile load (queue), the live `File` registry, and the owner access
+  string. `mapPlaybackObservation`, `planRestoredPlayback` and
+  `planTransportProgress` each pinned one side with no shared call site —
+  drift would let `play` + checkpoint disagree on access/throttle.
+- New `document-tick.ts` pins the agreement: `planDocumentTick` feeds the
+  same snapshot/load/access/timing to all three, returning playback +
+  position + observation + gain key + pending/skipped flags alongside the
+  restore plan and progress checkpoint. `granted` + resolved + open throttle
+  yields `play` + checkpoint; `checking`/missing yields `wait`/`grant-and-retry`
+  + `null` checkpoint; open restore still holds the checkpoint behind the
+  throttle. Malformed observations throw; unconvertible positions stay `null`.
+- New `document-tick.test.ts` pins the three agreements.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-tick`): 3 passed.
+
 ## 2026-11-09: A2 eighty-eighth slice — playback observation composer
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
