@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CoreSourceReference } from './queue-snapshot';
-import { planRootCommand } from './managed-root-map';
+import { planRootCommand, postRootCommand } from './managed-root-map';
+import type { CoreCatalogCommand } from './catalog-commands';
+import type { CoreOwnerClient } from './owner-client';
+import type { CoreQueueCommand } from './queue-commands';
 
 function source(overrides: Partial<CoreSourceReference> = {}): CoreSourceReference {
   return {
@@ -48,5 +51,43 @@ describe('managed-root intent dispatcher', () => {
 
   it('rejects unknown intents', () => {
     expect(() => planRootCommand({ action: 'rescan' } as never)).toThrow('managed-root intent');
+  });
+});
+
+/** Stub owner client: records catalog commands, refuses the queue channel. */
+function stubClient() {
+  const posted: CoreCatalogCommand[] = [];
+  const client = {
+    queue: (_command: CoreQueueCommand) => {
+      throw new Error('roots post catalog-channel only');
+    },
+    catalog: (command: CoreCatalogCommand) => {
+      posted.push(command);
+      return Promise.resolve({ revision: posted.length });
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('managed-root posting step', () => {
+  it('posts addRoot and removeRoot to the catalog channel', async () => {
+    const { client, posted } = stubClient();
+    const addOutcome = await postRootCommand(client, {
+      action: 'addRoot',
+      input: { source: source(), libraryMode: 'launch', verifyAddedFiles: true }
+    });
+    const removeOutcome = await postRootCommand(client, { action: 'removeRoot', rootId: 12 });
+    expect(posted).toHaveLength(2);
+    expect(posted[0]?.kind).toBe('root');
+    expect(posted[1]).toEqual({ kind: 'remove_root', root: 12 });
+    expect(addOutcome).toEqual({ revision: 1 });
+    expect(removeOutcome).toEqual({ revision: 2 });
+  });
+
+  it('validates before posting anything', async () => {
+    const { client, posted } = stubClient();
+    await expect(postRootCommand(client, { action: 'removeRoot', rootId: 0 })).rejects.toThrow('managed root id');
+    await expect(postRootCommand(client, { action: 'rescan' } as never)).rejects.toThrow('managed-root intent');
+    expect(posted).toEqual([]);
   });
 });
