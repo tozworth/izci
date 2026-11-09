@@ -22,6 +22,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`elected-binding`): 3 passed.
+- Full verification rerun 2026-11-09 (slice 101): `npm test` 294 files /
+  1,695 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,574.03 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 hundredth slice — forwarded request interception
 
