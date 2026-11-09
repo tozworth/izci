@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { validateDocumentMessage, validateResultPayload, validateSnapshotPayload } from './profile-protocol';
+import {
+  validateCatalogOutcome,
+  validateDocumentMessage,
+  validateProfileOutcome,
+  validateResultPayload,
+  validateSnapshotPayload
+} from './profile-protocol';
 
 describe('profile worker protocol', () => {
   it('accepts known channels and rejects unknown ones', () => {
@@ -44,5 +50,62 @@ describe('profile worker protocol', () => {
     ).not.toThrow();
     expect(() => validateResultPayload('ingest', null)).toThrow();
     expect(() => validateResultPayload('queue', null)).toThrow();
+  });
+
+  it('validates profile outcomes with core id/revision bounds', () => {
+    const load = { occurrence: 1, source: { key: 'a', kind: 'ephemeral', locator: 'a', display_path: 'one.mp3' }, position_seconds: 0, subsong: null, autoplay: false };
+    expect(() =>
+      validateProfileOutcome({ duplicate: false, appended: [1, 2], revision: 3, load: null, stop: false })
+    ).not.toThrow();
+    expect(() =>
+      validateProfileOutcome({ duplicate: true, appended: [], revision: 0, load, stop: true })
+    ).not.toThrow();
+    expect(() =>
+      validateProfileOutcome({ duplicate: false, appended: [0], revision: 3, load: null, stop: false })
+    ).toThrow('appended');
+    expect(() =>
+      validateProfileOutcome({ duplicate: false, appended: [], revision: -1, load: null, stop: false })
+    ).toThrow('revision');
+    expect(() =>
+      validateProfileOutcome({ duplicate: false, appended: [], revision: 3, load: { ...load, occurrence: 0 }, stop: false })
+    ).toThrow();
+    expect(() =>
+      validateResultPayload('queue', { duplicate: false, appended: [1], revision: 4, load: null, stop: false })
+    ).not.toThrow();
+    expect(() =>
+      validateResultPayload('ingest', { duplicate: false, appended: [], revision: 4, load: null, stop: false })
+    ).not.toThrow();
+    expect(() => validateResultPayload('queue', { duplicate: false, appended: [0], revision: 4, load: null, stop: false })).toThrow();
+  });
+
+  it('validates catalog outcomes with core id/revision bounds', () => {
+    const scan = { root: 3, entries: 1, added: 1, removed: 0 };
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: 5, media: [7], bookmark: null, root: null, scan: null })
+    ).not.toThrow();
+    expect(() =>
+      validateCatalogOutcome({ duplicate: true, revision: 5, media: [], bookmark: 9, root: 3, scan })
+    ).not.toThrow();
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: 5, media: [0], bookmark: null, root: null, scan: null })
+    ).toThrow('media');
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: -1, media: [], bookmark: null, root: null, scan: null })
+    ).toThrow('revision');
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: 5, media: [], bookmark: 0, root: null, scan: null })
+    ).toThrow('bookmark');
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: 5, media: [], bookmark: null, root: 0, scan: null })
+    ).toThrow('root');
+    expect(() =>
+      validateCatalogOutcome({ duplicate: false, revision: 5, media: [], bookmark: null, root: null, scan: { ...scan, root: 0 } })
+    ).toThrow();
+    expect(() =>
+      validateResultPayload('catalog', { duplicate: false, revision: 6, media: [1], bookmark: null, root: null, scan: null })
+    ).not.toThrow();
+    expect(() =>
+      validateResultPayload('catalog', { duplicate: false, revision: 6, media: [0], bookmark: null, root: null, scan: null })
+    ).toThrow();
   });
 });

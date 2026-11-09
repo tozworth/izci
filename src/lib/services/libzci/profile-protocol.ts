@@ -198,6 +198,71 @@ export function validateSnapshotPayload(payload: {
   }
 }
 
+function isValidId(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= SCAN_MAX_ID
+  );
+}
+
+function isValidRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= SCAN_MAX_ID;
+}
+
+/** Validate a `CoreProfileOutcome` (queue/ingest results). */
+export function validateProfileOutcome(value: unknown): void {
+  const outcome = value as {
+    duplicate?: unknown;
+    appended?: unknown;
+    revision?: unknown;
+    load?: unknown;
+    stop?: unknown;
+  } | null;
+  if (typeof outcome !== 'object' || outcome === null) throw new Error('Invalid profile outcome: expected an object');
+  if (typeof outcome.duplicate !== 'boolean') throw new Error('Invalid profile outcome duplicate');
+  if (!Array.isArray(outcome.appended) || outcome.appended.some((id) => !isValidId(id))) {
+    throw new Error('Invalid profile outcome appended');
+  }
+  if (!isValidRevision(outcome.revision)) {
+    throw new Error('Invalid profile outcome revision');
+  }
+  if (outcome.load !== null && outcome.load !== undefined) validateQueueLoad(outcome.load as never);
+  if (typeof outcome.stop !== 'boolean') throw new Error('Invalid profile outcome stop');
+}
+
+/** Validate a `CoreCatalogOutcome` (catalog mutation results). */
+export function validateCatalogOutcome(value: unknown): void {
+  const outcome = value as {
+    duplicate?: unknown;
+    revision?: unknown;
+    media?: unknown;
+    bookmark?: unknown;
+    root?: unknown;
+    scan?: unknown;
+  } | null;
+  if (typeof outcome !== 'object' || outcome === null) throw new Error('Invalid catalog outcome: expected an object');
+  if (typeof outcome.duplicate !== 'boolean') throw new Error('Invalid catalog outcome duplicate');
+  if (!isValidRevision(outcome.revision)) {
+    throw new Error('Invalid catalog outcome revision');
+  }
+  if (!Array.isArray(outcome.media) || outcome.media.some((id) => !isValidId(id))) {
+    throw new Error('Invalid catalog outcome media');
+  }
+  for (const field of ['bookmark', 'root'] as const) {
+    const id = outcome[field];
+    if (id !== null && id !== undefined && !isValidId(id)) {
+      throw new Error(`Invalid catalog outcome ${field}`);
+    }
+  }
+  const scan = outcome.scan as { root?: unknown; entries?: unknown; added?: unknown; removed?: unknown } | null | undefined;
+  if (scan !== null && scan !== undefined) {
+    if (typeof scan !== 'object') throw new Error('Invalid catalog outcome scan');
+    validateScanSummary(scan as never);
+  }
+}
+
 /** Validate a worker→document result payload for a known channel. */
 export function validateResultPayload(channel: ProfileWorkerChannel, value: unknown): void {
   switch (channel) {
@@ -222,10 +287,10 @@ export function validateResultPayload(channel: ProfileWorkerChannel, value: unkn
       break;
     case 'ingest':
     case 'queue':
+      validateProfileOutcome(value);
+      break;
     case 'catalog':
-      // Outcome shape-checked by the caller (`CoreProfileOutcome` /
-      // `CoreCatalogOutcome`); the envelope gate above already pinned kinds.
-      if (typeof value !== 'object' || value === null) throw new Error(`Invalid ${channel} result`);
+      validateCatalogOutcome(value);
       break;
     case 'catalog_groups':
     case 'catalog_query':

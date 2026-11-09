@@ -1,5 +1,30 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-fourth slice — outcome validation for queue/catalog results
+
+Status: **implemented; check/focused-test evidence passed**. No worker file
+execution, locks, channels, OPFS/SQLite, or audio yet. This slice does not
+close A2.
+
+- `profile-protocol.ts` now validates `CoreProfileOutcome` (queue/ingest:
+  boolean duplicate, `1..MAX_ID` appended ids, `0..MAX_ID` revision,
+  validated `QueueLoad` or null, boolean stop) and `CoreCatalogOutcome`
+  (catalog: boolean duplicate, `0..MAX_ID` revision, `1..MAX_ID` media ids,
+  nullable `1..MAX_ID` bookmark/root, validated scan summary or null) against
+  the Rust `ProfileOutcome`/`CatalogOutcome` shapes. `validateResultPayload`
+  routes `queue`/`ingest` and `catalog` through them instead of a bare object
+  check; shared `isValidId`/`isValidRevision` bounds mirror `SCAN_MAX_ID`
+  (`9_007_199_254_740_991`).
+- Extended `profile-protocol.test.ts` with outcome acceptance/rejection
+  coverage for appended/media id bounds, revision bounds, bookmark/root
+  nullability, scan-summary validation, and `queue`/`ingest`/`catalog` result
+  routing.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-protocol/source-registry/owner-client`): 27 passed.
+
 ## 2026-11-09: A2 fifty-third slice — durable ids wired into the owner client
 
 Status: **implemented; check/focused-test evidence passed**. No worker file
