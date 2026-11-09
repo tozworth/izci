@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 eighty-ninth slice)
+# Handoff — 2026-11-09 (A2 ninetieth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `a2a0b353` (`Compose document tick from restore and playback observation for A2`).
+- Implementation commit: `22e0e34b` (`Wire election lock/channel transport for single owner for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -169,6 +169,7 @@ Recent commits (this session, oldest first):
 | `b7a33747` | Split catalog add batches for picker Add flows |
 | `8d922682` | Surface engine observation through playback mapping |
 | `a2a0b353` | Compose document tick from restore and playback observation |
+| `22e0e34b` | Wire election lock/channel transport for single owner |
 
 ## Remaining work and caveats
 
@@ -199,13 +200,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the eighty-ninth slice)
+## Last verification (rerun for the ninetieth slice)
 
-Windows x64 (document tick composer + binding flag-gated; no default behavior
+Windows x64 (owner channel wiring + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- Focused vitest (`document-tick`): 3 passed.
+- Focused vitest (`owner-channel`): 6 passed.
 - `npm test` / `npm run build` / `quality:architecture`: retained history (287 files / 1,666 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
