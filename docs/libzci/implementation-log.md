@@ -1,5 +1,24 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-eighth slice — launch-scan ordering
+
+Status: **implemented; check/focused-test evidence passed**. No worker
+wiring, directory opens, or scan execution yet. This slice does not close A2.
+
+- New `scan-launch.ts` pins pure launch-scan ordering before any scan runs
+  (mirroring crude `BrowserCatalog.launchScans`): `launchRootIds` queues
+  `scan_on_launch` roots in root order with full root validation,
+  `nextLaunchRoot` drains one at a time, `clearLaunchQueue` documents manual
+  preemption. Nothing opens directories, probes bytes, stages media, or
+  writes SQL.
+- New `scan-launch.test.ts` pins ordering/filtering, drain sequencing, clear
+  semantics, and malformed-root rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-launch`): 3 passed.
+
 ## 2026-11-09: A2 sixty-seventh slice — scan worker adapters
 
 Status: **implemented; check/focused-test evidence passed**. No worker file
