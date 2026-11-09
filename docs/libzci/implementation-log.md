@@ -1,5 +1,44 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-sixth slice — owner-call executor
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new executor only; bindings
+untouched). This slice does not close A2.
+
+- Audited the call-dispatch seam: the intent maps pin which owner query
+  serves which UI intent and the owner client pins the method signatures —
+  but nothing pinned that the planned descriptors actually route to their
+  methods with the right arguments, so descriptor/signature drift would
+  only surface at wiring time.
+- New `owner-call-dispatch.ts`: `executeOwnerCall(client, call)` executes
+  the `ScanCall | DetailsQueryCall | CatalogBrowseCall | EntryReadsCall`
+  union against the binding's owner client (worker-backed for owners,
+  channel-forwarded for followers — same method surface), returning the
+  validated result as `unknown` for the caller to narrow. Rejects unknown
+  shapes before touching the client. Pure dispatch; not wired into
+  production yet.
+- New `owner-call-dispatch.test.ts` pins scan/details/browse/entry routing
+  with exact arguments against a stub client, result passthrough, and
+  unknown-shape rejection without touching the client.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-call-dispatch`, `settings-toggle-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 126): `npm test` 317 files /
+  1803 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 owner-handoff evidence — single owner, safe owner loss
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
