@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-seventh slice — forwarded request contract
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited follower-to-owner forwarding: `elected-binding.ts` fail-fasts
+  followers until forwarding lands, but no pure contract pinned how an
+  `OwnerOutgoingMessage` maps to the election `request(action, args)` wire.
+  Election ids forbid `:`/`/` while durable core ids require them, so the
+  forwarded body must carry the follower's core `request` verbatim for
+  `WebProfile.request` idempotency while the election envelope dedups
+  retries.
+- New `forwarded-request.ts`: forwardable types are the 15 request/response
+  profile channels (transport-local `attach`/`context`/`ack`/`output-error`/
+  `close` never forward); `action` is `profile:<type>`; `args` is `[body]`
+  with the core `request` preserved. Bodies revalidate with the existing
+  owner-client serializers plus explicit queue/catalog kind gates
+  (`serialize*` alone stringifies without kind checks). Execution stays
+  caller-side.
+- New `forwarded-request.test.ts` pins round-trips (queue/restore/ingest
+  with real `File`) and transport-local/malformed/kind/request rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`forwarded-request`): 2 passed.
+
 ## 2026-11-09: A2 ninety-sixth slice — elected profile binding
 
 Status: **implemented; check/test evidence passed**. No existing behavior
