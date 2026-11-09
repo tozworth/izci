@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-eighth slice — single-owner election boundary
+
+Status: **implemented; check/focused-test evidence passed**. No lock/channel
+wiring, transport attachment, or persistence cutover yet. This slice does not
+close A2.
+
+- New `owner-election.ts` pins the single-owner wire protocol before any
+  browser API is touched: `hello`/`owner`/`snapshot`/`ack`/`error`/`request`/
+  `result` envelopes with `1..128`-char id bounds, `1..64`-char actions,
+  array args, and non-negative sequence/revision integers; budgets shared
+  with the crude runtime (16 clients, 32 in-flight/pending via
+  `OWNER_MAX_IN_FLIGHT`, 64 cached results with oldest-completed eviction);
+  liveness (1 s tick, 3.5 s owner timeout, 30 s client/request timeouts);
+  and `${revision}:${from}/${id}` dedup keys reusing the durable revision
+  prefix (`:`/`/` rejected in `from`/`id`). Pure helpers cover validation,
+  key build/parse, client pruning, owner/request timeouts, and the bounded
+  result cache. Nothing opens BroadcastChannels, Web Locks, workers, or
+  storage.
+- New `owner-election.test.ts` pins budgets/timeouts against the crude
+  values, message accept/reject paths, key round-trips, prune/timeout
+  boundaries, and oldest-completed eviction.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-election`): 6 passed.
+
 ## 2026-11-09: A2 fifty-seventh slice — first profile binding construction site
 
 Status: **implemented; check/focused-test/build evidence passed**. Worker
