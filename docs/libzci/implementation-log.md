@@ -1,5 +1,42 @@
 # libzci implementation log
 
+## 2026-11-10: A2 transient-jobs probe — lyrics/artwork/rendition end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk in headless Helium
+  (fresh temp profile, muted, production `dist/` on a temp port with
+  `?libzci-profile=1`) under a throwaway `transient16` profile: ingested a
+  real `stereo.opus` fixture (ephemeral source, live File kept in the worker
+  map), then `catalog add`ed one audio media row pointing at the ingested
+  source key, then ran the three transient job channels against the new
+  media id.
+- Results: ingest appended `[1]`; `add` returned media `[1]` at revision 1;
+  `lyrics` → `null` (full lyric-job path executed on the real file: no
+  embedded timestamped lyrics); `artwork` → `null` (full artwork path
+  executed: no embedded cover); `rendition` (artwork, 256) → typed result
+  error `Invalid rendition bytes: expected 1..8388608 bytes` (no image
+  payload to render — graceful typed failure, no worker `error` message).
+  Zero worker, page, and console errors throughout. TRANSIENT PASS on the
+  first run, throwaway profile removed afterwards.
+- Limits: rendition of coverless audio is a typed failure by design (the
+  viewer flow supplies image entries with real facts); managed scans still
+  need genuine FSA handles; owner takeover stays an explicit gap. The probe
+  script lived under the crude-pwa harness and was deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,820 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium transient-jobs probe: TRANSIENT PASS (add → lyrics null
+  + artwork null + typed rendition failure, zero worker/page/console
+  errors).
+
 ## 2026-11-10: A2 persistence probe — catalog + settings survive OPFS reopen
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
