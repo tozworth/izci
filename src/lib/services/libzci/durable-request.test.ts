@@ -18,5 +18,9 @@ describe('durable request ids', () => {
     expect(() => validateRequestAge('0:abc/queue', 129)).toThrow('request-expired');
     expect(() => validateRequestAge('0:abc/queue', 128)).not.toThrow();
     expect(() => validateRequestAge('', 41)).toThrow();
+    // Core parses the prefix as u64: an empty prefix is invalid there, so it
+    // must not read as revision 0 here.
+    expect(() => validateRequestAge(':abc/queue', 41)).toThrow('revision prefix');
+    expect(() => validateRequestAge('-5:abc/queue', 41)).toThrow('revision prefix');
   });
 });

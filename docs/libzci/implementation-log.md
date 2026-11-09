@@ -1,5 +1,24 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-fourth slice — request-age prefix fidelity
+
+Status: **implemented; check/test evidence passed**. No worker, protocol,
+or transport changes. This slice does not close A2.
+
+- Audited the Svelte mirrors against core `validate_request_age`,
+  `QueueSettings::validate`, and `ReplayGainSettings::validate`: settings
+  bounds all match or stay safe-stricter (Svelte preamp `-12..12` vs core
+  `-24..24` follows the UI slider; never lets core-invalid values through),
+  but the age check read an empty revision prefix as revision 0
+  (`Number('') === 0`) while core parses it as u64 and rejects it. The
+  prefix is now rejected before numeric conversion, matching core.
+- Extended `durable-request.test.ts` with empty/negative prefix rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`durable-request/owner-client`): 25 passed.
+
 ## 2026-11-09: A2 eighty-third slice — remove batch alignment and core cross-check
 
 Status: **implemented; check/test/build/Rust evidence passed**. No worker

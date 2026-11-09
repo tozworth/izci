@@ -58,7 +58,13 @@ export function validateRequestAge(request: string, currentRevision: number): vo
   }
   const separator = request.indexOf(':');
   if (separator < 0) return;
-  const base = Number(request.slice(0, separator));
+  // Core parses the prefix as u64, so an empty prefix is invalid there —
+  // `Number('')` would wrongly read it as revision 0 here.
+  const baseText = request.slice(0, separator);
+  if (baseText.length === 0) {
+    throw new Error('Invalid durable request revision prefix');
+  }
+  const base = Number(baseText);
   if (!Number.isSafeInteger(base) || base < 0) {
     throw new Error('Invalid durable request revision prefix');
   }
