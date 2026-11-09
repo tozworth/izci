@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `81d676ae` (`Pin queue order-edit posting step
-  for A2`); prior `cc9aa9b5` pinned the managed-root posting step.
+- Implementation commit: `79419cf8` (`Pin queue navigation posting step
+  for A2`); prior `81d676ae` pinned the queue order-edit posting step.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -49,20 +49,21 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
-  user-facts, managed-root, and queue order-edit intent→command→outcome
-  paths; `test:quality-tools` boundary gate keeps seams tested and legacy
-  stores out). All
+  user-facts, managed-root, queue order-edit, and queue navigation
+  intent→command→outcome paths; `test:quality-tools` boundary gate keeps
+  seams tested and legacy stores out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 136th slice): `npm run check`
-  0/0, `npm test` 319 files / 1,838 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, 137th slice): `npm run check`
+  0/0, `npm test` 319 files / 1,840 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium re-smoke on production `dist/` with `?libzci-profile=1`
   (fresh temp profile, muted): title `izci`, `Add files` renders,
   file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`,
   `profile-owner.worker-*.js` requested with one alive worker target, OPFS
   root holds `izci-v1`; zero page/console errors across three consecutive
-  runs. Earlier: managed-root posting, user-facts posting, catalog-add
+  runs. Earlier: queue order-edit posting, managed-root posting,
+  user-facts posting, catalog-add
   posting, remove-batch posting, append-batch posting, transient-jobs
   probe, catalog/settings persistence, ingest-batch
   posting, document-post step, owner-command router, settings-toggle
