@@ -1,5 +1,39 @@
 # libzci implementation log
 
+## 2026-11-10: A2 owner-handoff evidence — single owner, safe owner loss
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove two `?libzci-profile=1` documents in one headless Helium context
+  (fresh temp profile, muted, production `dist/` on a temp port; Web Locks +
+  BroadcastChannel election is storage-partition scoped, so the shared
+  context is what makes the single-owner invariant testable). Page A loaded
+  first, page B 8 s later; per-page `profile-owner.worker-*.js` request
+  counts plus CDP worker-target listing observed the election outcome.
+- Results: exactly one document spawned the worker (A requested the chunk
+  once as owner, B zero as follower) with exactly one live worker target —
+  no split-brain on the shared `default` OPFS profile. Closed the owner
+  page: the worker target disappeared, and the survivor spawned nothing
+  over 10 s — no silent second worker. Per the election seam this is the
+  designed pause (`owner lost; reopening paused`): loss is safe, automatic
+  takeover stays an explicit cutover gap. Both titles `izci`, zero page and
+  console errors on both documents. HANDOFF PASS on the first run.
+- Limits (still open): managed scans (need genuine FSA directory handles —
+  the only Next §1 item left without headless evidence). The probe script
+  lived under the crude-pwa harness and was deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 316 files / 1,798 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium handoff probe: HANDOFF PASS (single owner, no
+  split-brain, safe owner loss, zero page/console errors on both docs).
+
 ## 2026-11-10: A2 offline-launch evidence — manifest + SW precache boot
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
