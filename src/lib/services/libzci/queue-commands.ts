@@ -1,5 +1,7 @@
 import type { RepeatMode, TrackItem } from '$lib/types';
-import type { CoreSourceReference } from './queue-snapshot';
+import { validateSourceReference, type CoreSourceReference } from './source-reference';
+
+export { CORE_MAX_SOURCE_TEXT, validateSourceReference, type CoreSourceReference } from './source-reference';
 
 /**
  * Svelte-side builder/validation boundary for the shared core queue.
@@ -16,7 +18,6 @@ import type { CoreSourceReference } from './queue-snapshot';
  */
 
 export const CORE_MAX_QUEUE = 10_000;
-export const CORE_MAX_SOURCE_TEXT = 8_192;
 export const CORE_MAX_REQUEST = 256;
 export const CORE_MAX_APPEND_BATCH = 10_000;
 
@@ -61,15 +62,6 @@ export type CoreQueueCommand =
   | { kind: 'settings'; settings: CoreQueueSettings }
   | { kind: 'checkpoint'; position_seconds: number; subsong: number | null };
 
-function isNonEmptyBoundedText(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= CORE_MAX_SOURCE_TEXT &&
-    !value.includes('\0')
-  );
-}
-
 function isValidOccurrenceId(value: unknown): value is number {
   return (
     typeof value === 'number' &&
@@ -77,20 +69,6 @@ function isValidOccurrenceId(value: unknown): value is number {
     value > 0 &&
     value <= 9_007_199_254_740_991
   );
-}
-
-/** Mirror of `libzci::queue::SourceReference::validate`. */
-export function validateSourceReference(source: CoreSourceReference): void {
-  if (
-    !isNonEmptyBoundedText(source.key) ||
-    !isNonEmptyBoundedText(source.locator) ||
-    !isNonEmptyBoundedText(source.display_path)
-  ) {
-    throw new Error('Invalid source reference: key/locator/display_path must be 1..8192 chars');
-  }
-  if (source.kind !== 'native_path' && source.kind !== 'browser_handle' && source.kind !== 'ephemeral') {
-    throw new Error(`Invalid source kind: ${String(source.kind)}`);
-  }
 }
 
 /**

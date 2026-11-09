@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-second slice — source-reference leaf module
+
+Status: **implemented; check/test/build/quality evidence passed**. No
+behavior changes. This slice does not close A2.
+
+- The repo architecture gate (`npm run quality:architecture`) reported a
+  real import cycle I introduced in the seventy-third slice:
+  `queue-commands.ts` ↔ `queue-snapshot.ts` (value import one way, type
+  import the other). New leaf `source-reference.ts` now owns
+  `CoreSourceKind`/`CoreSourceReference`/`CORE_MAX_SOURCE_TEXT`/
+  `validateSourceReference`; both boundaries import from it and re-export
+  for existing importers, so zero call sites change. Cycle count 6 → 5 with
+  no remaining libzci component.
+- New `source-reference.test.ts` pins the bound and rejection paths.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`source-reference/queue-commands/queue-snapshot/registry/roots/probe-input`): 23 passed.
+- `npm run quality:architecture`: exit 0, 5 cycles (all pre-existing outside libzci).
+
 ## 2026-11-09: A2 eighty-first slice — ingest orphan recovery
 
 Status: **implemented; check/test/build evidence passed, no browser

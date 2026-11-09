@@ -6,21 +6,14 @@
  * persistence and owner election stay open A2 work; nothing here writes.
  */
 
-import { validateSourceReference } from './queue-commands';
+import { validateSourceReference, type CoreSourceReference } from './source-reference';
+
+export type { CoreSourceKind, CoreSourceReference } from './source-reference';
 
 export interface CoreQueueItem {
   id: number;
   source_key: string;
   subsong: number | null;
-}
-
-export type CoreSourceKind = 'native_path' | 'browser_handle' | 'ephemeral';
-
-export interface CoreSourceReference {
-  key: string;
-  kind: CoreSourceKind;
-  locator: string;
-  display_path: string;
 }
 
 /** Minimal structural mirror of the core queue/profile state we observe. */
