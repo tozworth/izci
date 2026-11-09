@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 eighty-sixth slice)
+# Handoff — 2026-11-09 (A2 eighty-seventh slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `8e5c6384` (`Compose transport sync decisions from engine observations for A2`).
+- Implementation commit: `b7a33747` (`Split catalog add batches for picker Add flows for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -166,6 +166,7 @@ Recent commits (this session, oldest first):
 | `0928c083` | Reject empty request revision prefixes |
 | `7ca4f17a` | Pin engine normalization/play-count observation |
 | `8e5c6384` | Compose transport sync decisions from engine observations |
+| `b7a33747` | Split catalog add batches for picker Add flows |
 
 ## Remaining work and caveats
 
@@ -196,13 +197,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the eighty-sixth slice)
+## Last verification (rerun for the eighty-seventh slice)
 
-Windows x64 (transport sync composer + binding flag-gated; no default behavior
+Windows x64 (catalog add splitter + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- Focused vitest (`transport-sync/engine-observation`): 8 passed.
+- Focused vitest (`catalog-add`): 3 passed.
 - `npm test` / `npm run build` / `quality:architecture`: retained history (284 files / 1,655 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.

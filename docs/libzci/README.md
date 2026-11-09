@@ -90,13 +90,13 @@ settings, source registry, facades, owner-client channels including ingest/
 restore/attach/context/ack/output-error/close, playback resolution + restore
 flow, play-count/normalization/lyrics/rendition observations, capability/ingest/
 durable/access/namespace/transport-guard boundaries, 17-channel worker
-protocol with unified load validation + queue/catalog outcome checks, storage/capability/routing/binding/election/checkpoint/probe-input/scan-walk/staging/filter/run/add/jobs/worker-adapters/launch/election-client/probe/scan-execution/result-validation/snapshot-validation/rendition-cache/scan-progress/lyrics/artwork/rendition/image-probe/scan-rollback/ingest-recovery/source-leaf/remove-batch/request-age/engine-observation/transport-sync, unified store with built-in unified
+protocol with unified load validation + queue/catalog outcome checks, storage/capability/routing/binding/election/checkpoint/probe-input/scan-walk/staging/filter/run/add/jobs/worker-adapters/launch/election-client/probe/scan-execution/result-validation/snapshot-validation/rendition-cache/scan-progress/lyrics/artwork/rendition/image-probe/scan-rollback/ingest-recovery/source-leaf/remove-batch/request-age/engine-observation/transport-sync/catalog-add, unified store with built-in unified
 observation, durable revision-prefixed ids, live profile-only worker + flag-gated binding construction site) with
 typecheck/unit/build evidence but no live execution yet.
 Queue/library persistence cutover, file-access ownership, and the remaining
 domain/transport/mobile/Oda wiring are the next slices; the browser video path
 stays native. See the latest
-[A2 implementation-log entries](implementation-log.md#2026-11-09-a2-eighty-sixth-slice--transport-sync-composer).
+[A2 implementation-log entries](implementation-log.md#2026-11-09-a2-eighty-seventh-slice--catalog-add-batch-splitter).
 Preserve ordinary izci profiles/grants throughout adoption; sound checks use
 muted/low output.
 
