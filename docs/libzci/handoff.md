@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `b03006bc` (`Pin owner-command router for A2`);
-  prior `8f7fce82` pinned the settings-toggle snapshot applier.
+- Implementation commit: `64834606` (`Pin document-dispatch posting step
+  for A2`); prior `b03006bc` pinned the owner-command router.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -41,25 +41,26 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~127 pure Svelte seams plus the live profile-only worker pin the
+- ~128 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
-  and owner-command executors that route them and the
-  toggle→snapshot→row→command chain; `test:quality-tools` boundary gate
-  keeps seams tested and legacy stores out). All
-  typechecked/unit-tested/built, worker chunk emitted but
+  and owner-command executors that route them, the
+  toggle→snapshot→row→command chain, and the tick→dispatch→post chain;
+  `test:quality-tools` boundary gate keeps seams tested and legacy stores
+  out). All typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, slice 128): `npm run check` 0/0,
-  `npm test` 318 files / 1,812 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, slice 129): `npm run check` 0/0,
+  `npm test` 319 files / 1,816 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium re-smoke on `?libzci-profile=1` with live worker (title,
   `Add files`, file-input accept, worker chunk + alive target, OPFS `izci-v1`,
-  zero page/console errors). Earlier: settings-toggle applier, owner-call
-  executor, two-document owner handoff (single owner, safe owner loss),
-  real-file ingest/restore + OPFS reopen stable, offline launch; headed
-  Helium played real `C:\Users\Toz\Music` tracks across
-  streams/OpenMPT/Hively. Still open: managed scans (genuine FSA handles).
+  zero page/console errors). Earlier: owner-command router,
+  settings-toggle applier, owner-call executor, two-document owner handoff
+  (single owner, safe owner loss), real-file ingest/restore + OPFS reopen
+  stable, offline launch; headed Helium played real `C:\Users\Toz\Music`
+  tracks across streams/OpenMPT/Hively. Still open: managed scans
+  (genuine FSA handles).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, and owner handoff are
