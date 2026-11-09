@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-third slice — scan extension filter
+
+Status: **implemented; check/focused-test evidence passed**. No enumeration
+calls, byte probing, staging, or worker wiring yet. This slice does not close
+A2.
+
+- New `scan-filter.ts` pins the pure unknown-extension gate before any probe
+  runs: lowercase extension extraction, `shouldProbeExtension` (known always
+  probes; unknown probes only under `settings.verify_unknown`, mirroring
+  crude `BrowserCatalog.run`), and `classifyProbeFailure` (unknown +
+  `unsupported`/`corrupt` → ignored; everything else fails the scan). The
+  known-extension predicate stays injected (production passes generated
+  `known_extension`; tests pass a stub). Nothing enumerates, probes bytes,
+  stages media, or writes SQL.
+- New `scan-filter.test.ts` pins extraction, the `verify_unknown` gate, and
+  failure classification.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-filter`): 3 passed.
+
 ## 2026-11-09: A2 sixty-second slice — scan staging splitter
 
 Status: **implemented; check/focused-test evidence passed**. No enumeration
