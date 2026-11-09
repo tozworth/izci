@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-first slice — scan enumeration boundary
+
+Status: **implemented; check/focused-test evidence passed**. No byte probing,
+media staging, reconciliation, or worker wiring yet. This slice does not close
+A2.
+
+- New `scan-enumeration.ts` pins the managed-root walk before any scan
+  executes: root-relative `{handle, path}` file yields over a minimal
+  `values()` handle interface (mirroring crude `BrowserCatalog.enumerate`),
+  `settings.recursive` gating, depth cap 64, visited-entry budget 1,000,000,
+  plain-file-name validation, and `check()` cancellation. Nothing probes
+  bytes, stages media, touches capabilities beyond iteration, or writes SQL.
+- New `scan-enumeration.test.ts` pins budgets, relative paths,
+  recursion on/off, cancellation after the first yield, depth/visited
+  enforcement, and malformed-handle rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-enumeration`): 5 passed.
+
 ## 2026-11-09: A2 sixtieth slice — probe input boundary
 
 Status: **implemented; check/focused-test evidence passed**. No enumeration,
