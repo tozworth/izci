@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-tenth slice)
+# Handoff — 2026-11-09 (A2 hundred-eleventh slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `255bbb09` (`Pin manual navigation intent map for A2`).
+- Implementation commit: `227d6350` (`Pin up-next queueing intent map for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -190,6 +190,7 @@ Recent commits (this session, oldest first):
 | `05250c72` | Pin queue selection identity map |
 | `03b2f07a` | Pin ingest batch splitter |
 | `255bbb09` | Pin manual navigation intent map |
+| `227d6350` | Pin up-next queueing intent map |
 
 ## Remaining work and caveats
 
@@ -220,13 +221,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-tenth slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-eleventh slice, full suite 2026-11-09)
 
-Windows x64 (manual navigation intent map; no default behavior
+Windows x64 (up-next queueing intent map; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 302 files / 1,732 tests passed.
+- `npm test`: 303 files / 1,737 tests passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
