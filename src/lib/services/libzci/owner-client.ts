@@ -39,7 +39,7 @@ import type { CoreQueueFacade } from './queue-facade';
 import type { CoreCatalogFacade } from './catalog-facade';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import { validateCatalogOutcome, validateProfileOutcome } from './profile-protocol';
-import type { CoreProfileQueueState } from './queue-snapshot';
+import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snapshot';
 
 /**
  * Minimal owner-client for the future Svelte profile owner worker.
@@ -611,6 +611,7 @@ export class CoreOwnerClient {
   /** Route one owner-worker message. Unknown result ids stay harmless. */
   handleMessage(message: OwnerIncomingMessage): void {
     if (message.type === 'snapshot') {
+      validateQueueSnapshot(message.profile);
       this.#queueFacade?.pushObservation(message.profile);
       if (typeof message.access === 'string') {
         this.#access = message.access;

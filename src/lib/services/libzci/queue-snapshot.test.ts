@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isQueueSnapshotStale,
   toQueueSnapshotView,
+  validateQueueSnapshot,
   type CoreProfileQueueState
 } from './queue-snapshot';
 
@@ -44,5 +45,17 @@ describe('core queue snapshot probe', () => {
     expect(isQueueSnapshotStale(null, state)).toBe(true);
     expect(isQueueSnapshotStale(7, state)).toBe(false);
     expect(isQueueSnapshotStale(6, { ...state, revision: 8 })).toBe(true);
+  });
+
+  it('validates snapshots before facade feeding', () => {
+    expect(() => validateQueueSnapshot(state)).not.toThrow();
+    expect(() => validateQueueSnapshot({ ...state, revision: -1 })).toThrow('revision');
+    expect(() => validateQueueSnapshot({ ...state, catalog_revision: 1.5 })).toThrow('catalog revision');
+    expect(() => validateQueueSnapshot({ ...state, sources: 'x' as never })).toThrow('sources');
+    expect(() =>
+      validateQueueSnapshot({ ...state, queue: { ...state.queue, items: [{ id: 0, source_key: 'a', subsong: null }] } })
+    ).toThrow('item id');
+    expect(() => validateQueueSnapshot({ ...state, queue: { ...state.queue, current: 0 } })).toThrow('current');
+    expect(() => validateQueueSnapshot({ ...state, position_seconds: Number.NaN })).toThrow('position');
   });
 });

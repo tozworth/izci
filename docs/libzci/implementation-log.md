@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-third slice — snapshot profile validation
+
+Status: **implemented; check/focused-test evidence passed**. No protocol,
+worker, or transport changes. This slice does not close A2.
+
+- `queue-snapshot.ts` gains `validateQueueSnapshot` (revision/catalog
+  bounds, source refs, item/current/up-next identities, 10K entry caps,
+  position bounds mirroring core `ProfileState` budgets).
+- `owner-client.ts` `handleMessage` validates snapshot profiles before
+  facade feeding (consistent with the existing scan-observation gate), so a
+  malformed worker snapshot fails fast instead of crashing the view join or
+  poisoning stores.
+- Extended `queue-snapshot.test.ts` (accept/reject coverage) and
+  `owner-client.test.ts` (malformed snapshots throw, facade revision
+  untouched).
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-client/queue-snapshot/facade/store/observation`): 28 passed.
+
 ## 2026-11-09: A2 seventy-second slice — owner result validation
 
 Status: **implemented; check/focused-test evidence passed**. No protocol,

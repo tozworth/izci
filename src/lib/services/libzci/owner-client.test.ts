@@ -193,6 +193,17 @@ describe('core owner client', () => {
     expect(get(facade.view)).toBeNull();
   });
 
+  it('rejects malformed snapshot profiles before facades update', () => {
+    const facade = createCoreQueueFacade();
+    const client = new CoreOwnerClient({ post: () => undefined, queueFacade: facade });
+    client.handleMessage({ type: 'snapshot', profile: profile(4) });
+    expect(get(facade.revision)).toBe(4);
+    expect(() =>
+      client.handleMessage({ type: 'snapshot', profile: { ...profile(5), revision: -1 } })
+    ).toThrow('revision');
+    expect(get(facade.revision)).toBe(4);
+  });
+
   it('multiplexes catalog mutations through the shared budget', async () => {
     const posted: OwnerOutgoingMessage[] = [];
     const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
