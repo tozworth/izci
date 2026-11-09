@@ -14,6 +14,7 @@ import './mobile/mobile-options.css';
 import './oda/oda.css';
 import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
+import { createProfileBinding, isProfileBindingEnabled } from '$lib/services/libzci/profile-binding';
 
 if (import.meta.env.PROD) {
   void registerAppServiceWorker().catch(error => console.error('Could not register service worker.', error));
@@ -24,6 +25,14 @@ initializeMobileDocument();
 initializeScrollbarVisibility({ overlayVertical: true });
 initializeLocalization();
 initLogging();
+
+// Live libzci profile owner (A2, profile-only): disabled by default behind
+// `?libzci-profile=1` so the worker chunk is emitted without cutting over
+// persistence yet. Old queue/library stores remain the truth until cutover.
+const profileBinding = isProfileBindingEnabled() ? createProfileBinding('default') : null;
+if (profileBinding) {
+  addEventListener('pagehide', () => profileBinding.close(), { once: true });
+}
 
 mount(App, {
   target: document.getElementById('app')!

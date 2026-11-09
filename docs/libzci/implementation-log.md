@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-seventh slice — first profile binding construction site
+
+Status: **implemented; check/focused-test/build evidence passed**. Worker
+chunk emitted; persistence cutover, transport, scan execution, and jobs
+remain open. This slice does not close A2.
+
+- New `profile-binding.ts` composes `spawnProfileOwnerWorker` +
+  `CoreProfileStore` behind `createProfileBinding(name)`: worker post/routing
+  (`profile-ready`/`profile-failed`/`snapshot`/`result`/`error` into the
+  owner client), `close` teardown, and `isProfileBindingEnabled()` gating on
+  `?libzci-profile=1`. Old stores remain the truth by default.
+- `src/main.ts` imports the binding (3 lines, no `App.svelte` bloat) and
+  spawns `default` only when the flag is set, closing on `pagehide`. The
+  static import chain emits the worker chunk without changing default
+  behavior.
+- New `profile-binding.test.ts` pins flag gating, worker init post, ready/
+  snapshot/result routing into the store, and teardown.
+
+Evidence on Windows x64 (no browser, no device for the binding; transport
+history retained):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-binding/owner-handlers`): 5 passed.
+- `npm run build`: passed. PWA precache: 179 entries (was 172),
+  `profile-owner.worker` + `sqlite3` WASM/workers + shared `libzci_web`
+  emitted; default runtime behavior unchanged (flag-gated).
+
 ## 2026-11-09: A2 fifty-sixth slice — live profile-only owner worker
 
 Status: **implemented; check/focused-test evidence passed**. No transport
