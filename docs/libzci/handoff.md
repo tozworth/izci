@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventy-first slice)
+# Handoff — 2026-11-09 (A2 seventy-second slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `16556f38` (`Execute scans in the profile owner worker for A2`).
+- Implementation commit: `21b7bc5a` (`Validate worker results in the owner client for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -56,7 +56,7 @@ landed since):
   Svelte→core settings mapping, checkpoint schedule (2 s throttle, granted +
   no-pending gate, frame→second conversion), transport guards.
 - Catalog/library: snapshot probe + read-only facade (rating `0..10` →
-  half-star), user-facts commands (favorite/rate/bookmark/remove) + rating
+  half-star), validated catalog pages/rows before facade feeding, user-facts commands (favorite/rate/bookmark/remove) + rating
   mapping, `add` builder from probe inputs (`1..256` per command), query boundary, groups boundary + view mapping (years/folders
   shell-side), bookmarks boundary + sorting, image-sequence boundary +
   stepping, managed scan-roots boundary + folder mapping, root command
@@ -75,6 +75,8 @@ landed since):
   image_sequence + roots + begin_scan + cancel_scan + finish_scan + ingest +
   restore + attach/context/ack/output-error/close through one shared 32-request
   table (attach/context/ack/output-error/close are fire-and-forget), with
+  validated outcomes/pages/rows throughout (queue/ingest/catalog outcomes,
+  catalog pages, bookmarks, roots, plans, summaries, loads, sequences) and
   snapshot → queue-facade (+ `access`/`scan` tracking) and catalog-page →
   catalog-facade routing; unified profile store composes facades + registry +
   client + `access`/`scan` readables + unified observation; worker protocol
@@ -144,6 +146,7 @@ Recent commits (this session, oldest first):
 | `9c9e7105` | Pin election client state machine |
 | `6ed039c0` | Add facts-only probe worker and pool |
 | `16556f38` | Execute scans in the profile owner worker |
+| `21b7bc5a` | Validate worker results in the owner client |
 
 ## Remaining work and caveats
 
@@ -174,16 +177,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventy-first slice)
+## Last verification (rerun for the seventy-second slice)
 
-Windows x64 (worker execution wired but file-unevidenced, binding
-flag-gated; no default behavior change; transport evidence below is retained
-history, not rerun):
+Windows x64 (result validation document-side + binding flag-gated; no
+default behavior change; transport evidence below is retained history, not
+rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 279 files / 1,627 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries (19,511 KiB) with the
-  nested `scan-probe.worker` chunk alongside the grown profile worker.
+- `npm test`: 279 files / 1,629 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries (19,514.91 KiB).
+- Focused vitest (`owner-client/catalog-snapshot/protocol`): 27 passed.
 - Real local-file scan/ingest/restore runs remain the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
