@@ -26,10 +26,12 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `f1c6c666` (`Fold gapless and loadouts into
-  monster-phase A2`); prior `74f8eb56` slimmed the paratext.
+- Implementation commit: `af39cf4d` (`Pin scan execution intent
+  dispatcher for A2`); prior `15927664` rewrote this handoff for the
+  monster-phase continuation.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
-  should remain running.
+  should remain running (the pre-existing `:5199` preview + throwaway Helium
+  window from the earlier manual run are not task-owned).
 - R1–M3 are done; details are history in the
   [implementation log](implementation-log.md). Do not restart recovery work.
 
@@ -40,15 +42,18 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~119 pure Svelte seams plus the live profile-only worker pin the
+- ~120 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
-  election, bridges; `test:quality-tools` boundary gate keeps seams tested and
-  legacy stores out). All typechecked/unit-tested/built, worker chunk emitted
-  but flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round): `npm run check` 0/0, `npm test` 310 files /
-  1,768 pass, quality-tools 11 pass, `quality:architecture` exit 0, `build`
-  passes (182 precache entries). Headless Helium smoke on `?libzci-profile=1`
-  with live worker, zero page/console errors; headed Helium played real
+  election, bridges, scan-execution intents; `test:quality-tools` boundary
+  gate keeps seams tested and legacy stores out). All
+  typechecked/unit-tested/built, worker chunk emitted but flag-gated behind
+  `?libzci-profile=1` — no default behavior change.
+- Last evidence (2026-11-10 round, slice 120): `npm run check` 0/0,
+  `npm test` 311 files / 1,773 pass, quality-tools 11 pass,
+  `quality:architecture` exit 0, `build` passes (182 precache entries).
+  Headless Helium re-smoke on `?libzci-profile=1` with live worker (title,
+  `Add files`, file-input accept, worker chunk + alive target, OPFS `izci-v1`,
+  zero page/console errors); headed Helium earlier played real
   `C:\Users\Toz\Music` tracks across streams/OpenMPT/Hively.
 - Open: real-file ingest/restore/scans with OPFS reopen and owner handoff,
   persistence cutover, music-processing ownership, gapless/loadouts, and the
