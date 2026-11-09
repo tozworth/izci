@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-eighth slice — playback observation composer
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited stream/module players against the new observation seams: both map
+  engine snapshots via `mapCoreSnapshot` (transport only) and ignore the
+  validated `normalization`/`play_counts`/`normalization_revision` now carried
+  by `CoreSnapshot`. The shell had no single pure call yielding transport +
+  position + observation for one snapshot.
+- New `playback-observation.ts` composes them: `mapPlaybackObservation`
+  returns `playback` (existing mapping), `position` (module order/pattern/row),
+  `observation` (validated, nulls when absent), `gainKey`
+  (`${generation}/${revision}`), and pending/skipped flags. Players keep
+  their callbacks; a future wiring slice can adopt the composer without
+  changing the `PlaybackSnapshot` contract.
+- New `playback-observation.test.ts` pins combined mapping, absent-field
+  backward compatibility, and malformed-observation rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`playback-observation`): 3 passed.
+
 ## 2026-11-09: A2 eighty-seventh slice — catalog add batch splitter
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
