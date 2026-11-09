@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-fourth slice)
+# Handoff — 2026-11-09 (A2 hundred-fifth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `c575db43` (`Pin owner+follower forwarding round-trip for A2`).
+- Implementation commit: `1cc7fd43` (`Pin document tick loop driver for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -184,6 +184,7 @@ Recent commits (this session, oldest first):
 | `b9464aa8` | Pin follower sending path over election channel |
 | `b5dd1fb5` | Wire follower sending into elected binding |
 | `c575db43` | Pin owner+follower forwarding round-trip |
+| `1cc7fd43` | Pin document tick loop driver |
 
 ## Remaining work and caveats
 
@@ -214,13 +215,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-fourth slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-fifth slice, full suite 2026-11-09)
 
-Windows x64 (forwarding round-trip + binding flag-gated; no default behavior
+Windows x64 (document tick loop driver; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 296 files / 1,699 tests passed.
+- `npm test`: 297 files / 1,703 tests passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
