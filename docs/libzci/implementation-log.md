@@ -1,5 +1,35 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-sixth slice — queue-load playback adapter
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new adapter only; bindings untouched). This slice
+does not close A2.
+
+- Audited the restore-to-transport seam: `resolveQueuePlayback` resolves the
+  live `File` and classifies `access-required` vs `unsupported`, and
+  `planRestoredPlayback` decides play/wait/grant, but nothing pins the last
+  pure step — building the `TrackItem` DTO plus load options that
+  `playerController.load(track, { autoPlay, initialPosition })` requires.
+  Each future call site could drift on ids, subsong mapping, or metadata.
+- New `queue-track-adapter.ts`: `buildTrackItemForPlayback` maps a resolved
+  load to `{ track, initialPosition, autoPlay }`. Stream/module/video pass
+  through; unknown kinds throw `Unsupported`, images throw to the viewer;
+  ids default to stable `libzci-occurrence-<id>` (injectable factory);
+  `objectUrl` creation stays caller-side during materialization; catalog
+  title/artist/album/duration are optional. Pure, no posting or audio.
+- New `queue-track-adapter.test.ts` pins stream + metadata, module subsong +
+  id factory, video passthrough, empty-name fallback, omitted metadata, and
+  image/unknown/occurrence rejections.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-track-adapter`, `queue-playback`, `restore-flow`): 15 passed.
+- Full verification rerun 2026-11-09 (slice 106): `npm test` 298 files /
+  1710 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-fifth slice — document tick loop driver
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
