@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 fifty-ninth slice)
+# Handoff — 2026-11-09 (A2 sixtieth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `bf7fe267` (`Pin checkpoint scheduling boundary for A2`).
+- Implementation commit: `abbc1804` (`Pin probe input boundary for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -45,7 +45,8 @@ Since then, pure Svelte seams plus the live profile-only worker pin
 the queue/library adoption contract (all typechecked, unit-tested, built;
 worker chunk emitted but flag-gated with no default behavior change; lock/
 channel wiring, scan enumeration/probing, transport, and jobs remain open;
-storage/capability/routing/binding/election/checkpoint landed since):
+storage/capability/routing/binding/election/checkpoint/probe-input landed
+since):
 
 - Queue: snapshot probe + read-only facade (+ `catalog_revision`), command
   boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
@@ -58,9 +59,10 @@ storage/capability/routing/binding/election/checkpoint landed since):
   mapping, query boundary, groups boundary + view mapping (years/folders
   shell-side), bookmarks boundary + sorting, image-sequence boundary +
   stepping, managed scan-roots boundary + folder mapping, root command
-  builders, capability stage keys, ingest request boundary, scan observation,
-  rendition requests, lyrics documents + active-cue lookup, play-count and
-  normalization observations.
+  builders, capability stage keys, ingest request boundary, probe input
+  boundary (provider→kind, revision, duration, `MediaInput` + 4 MiB batch),
+  scan observation, rendition requests, lyrics documents + active-cue lookup,
+  play-count and normalization observations.
 - Owner client + live worker (profile-only, `?libzci-profile=1` gated):
   queue + catalog mutate + catalog_query + catalog_groups + bookmarks +
   image_sequence + roots + begin_scan + cancel_scan + finish_scan + ingest +
@@ -121,6 +123,7 @@ Recent commits (this session, oldest first):
 | `fd4c122c` | Wire first profile binding construction site |
 | `bd8cf07c` | Pin single-owner election boundary |
 | `bf7fe267` | Pin checkpoint scheduling boundary |
+| `abbc1804` | Pin probe input boundary |
 
 ## Remaining work and caveats
 
@@ -152,16 +155,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the fifty-ninth slice)
+## Last verification (rerun for the sixtieth slice)
 
-Windows x64 (checkpoint pure + binding flag-gated; no default behavior
+Windows x64 (probe-input pure + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 269 files / 1,587 tests passed.
+- `npm test`: 270 files / 1,591 tests passed.
 - `npm run build`: passed. PWA precache: 179 entries, unchanged (pure seam;
   no new production import).
-- Focused vitest (`checkpoint-schedule`): 4 passed.
+- Focused vitest (`probe-input`): 4 passed.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
