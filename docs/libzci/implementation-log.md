@@ -29,6 +29,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`elected-binding/owner-client`): 25 passed.
+- Full verification rerun 2026-11-09 (slice 96): `npm test` 292 files /
+  1,686 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,561.97 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 ninety-fifth slice — shared liveness payload
 
