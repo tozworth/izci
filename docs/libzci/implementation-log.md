@@ -24,6 +24,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`forwarded-sending`): 2 passed.
+- Full verification rerun 2026-11-09 (slice 102): `npm test` 295 files /
+  1,697 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,574.03 KiB); `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 hundred-first slice — owner executes forwarded requests
 
