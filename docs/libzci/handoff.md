@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 eighty-second slice)
+# Handoff — 2026-11-09 (A2 eighty-third slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `2bac7d85` (`Extract source-reference leaf to break import cycle for A2`).
+- Implementation commit: `54fdbbe4` (`Align catalog remove batch with core MAX_BATCH for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -162,6 +162,7 @@ Recent commits (this session, oldest first):
 | `417523b7` | Roll back superseded scan staging |
 | `6ebd0a29` | Recover orphaned capabilities on ingest failure |
 | `2bac7d85` | Extract source-reference leaf to break import cycle |
+| `54fdbbe4` | Align catalog remove batch with core MAX_BATCH |
 
 ## Remaining work and caveats
 
@@ -192,16 +193,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the eighty-second slice)
+## Last verification (rerun for the eighty-third slice)
 
-Windows x64 (cycle fix, no behavior change; binding flag-gated; transport
-evidence below is retained history, not rerun):
+Windows x64 (batch alignment + binding flag-gated; no default behavior
+change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 284 files / 1,655 tests passed.
+- `cargo test -p libzci --lib` (project-local toolchain): 57 passed, 0 failed.
 - `npm run build`: passed. PWA precache: 182 entries (19,561.92 KiB).
-- `npm run quality:architecture`: exit 0, cycle count 6 → 5 with no
-  remaining libzci component.
+- Focused vitest (`catalog-commands`): 6 passed.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
