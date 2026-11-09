@@ -1,5 +1,46 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-third slice — entry-reads intent dispatcher
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new dispatcher only; bindings
+untouched). This slice does not close A2.
+
+- Audited the remaining owner read queries: `queryBookmarks` /
+  `queryImageSequence` were pinned on the owner client, but details and
+  viewer UI had no single agreement on which owner query serves bookmark
+  reads vs captured-sequence reads — future wiring could drift on subsong
+  defaults or sequence-query bounds.
+- New `entry-reads-map.ts`: `planEntryReads` maps `bookmarks` →
+  `queryBookmarks(media, subsong ?? null)` (validation reused from
+  `validateBookmarkTarget`) and `imageSequence` →
+  `queryImageSequence(validated query)` (builder reused from
+  `buildCatalogQuery`). Pure, no posting or facades.
+- New `entry-reads-map.test.ts` pins explicit-subsong mapping, null-subsong
+  default, sequence-query mapping, invalid-target rejections,
+  invalid-query rejection, and unknown-intent rejection.
+- With `details-query-map.ts` (lyrics/artwork/rendition) and
+  `catalog-browse-map.ts` (page/groups), every parameterized owner read
+  query now has a pinned intent dispatcher (`queryRoots`/`restore` take no
+  arguments; attach/context/ack/output-error/close are transport lifecycle).
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`entry-reads-map`, `catalog-browse-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 123): `npm test` 314 files /
+  1788 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-second slice — catalog-browsing intent dispatcher
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
