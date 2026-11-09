@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventy-fourth slice)
+# Handoff — 2026-11-09 (A2 seventy-fifth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `e41d7b1f` (`Pin rendition cache boundary for A2`).
+- Implementation commit: `5234bd65` (`Publish live scan progress observation for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -66,7 +66,7 @@ landed since):
   cancellation), scan staging splitter (greedy 256-entry + 4 MiB payloads),
   scan extension filter (`verify_unknown` gate + failure classification),
   scan run orchestration (walk→filter→probe→change-check→stage with injected
-  adapters), worker scan adapters (injected probe/WASM, SHA-256 digests,
+  adapters, live progress reporting), worker scan adapters (injected probe/WASM, SHA-256 digests,
   capability staging, `stage_scan` calls), facts-only probe worker + pool
   (same provider stack, no output; image probing deferred), separate
   rendition cache (64 MiB/256 entries, injected Rust eviction policy),
@@ -151,6 +151,7 @@ Recent commits (this session, oldest first):
 | `21b7bc5a` | Validate worker results in the owner client |
 | `b37ea971` | Validate snapshot profiles in the owner client |
 | `e41d7b1f` | Pin rendition cache boundary |
+| `5234bd65` | Publish live scan progress observation |
 
 ## Remaining work and caveats
 
@@ -181,17 +182,15 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventy-fourth slice)
+## Last verification (rerun for the seventy-fifth slice)
 
-Windows x64 (rendition cache worker-side mechanics + binding flag-gated; no
-default behavior change; transport evidence below is retained history, not
-rerun):
+Windows x64 (scan progress worker-side + binding flag-gated; no default
+behavior change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 280 files / 1,635 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries, unchanged (pure seam;
-  no new production import).
-- Focused vitest (`rendition-cache`): 4 passed.
+- `npm test`: 280 files / 1,636 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries (19,517.07 KiB).
+- Focused vitest (`scan-run/worker-adapters`): 8 passed.
 - Real local-file scan/ingest/restore runs remain the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
