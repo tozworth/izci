@@ -3,6 +3,7 @@ import {
   INGEST_MAX_FILES,
   type CoreIngestRequest
 } from './ingest-request';
+import type { CoreProfileOutcome } from './owner-client';
 
 /**
  * Ingest batch splitter for oversized picker drops.
@@ -20,6 +21,35 @@ import {
  *
  * Nothing here reads bytes, opens pickers/workers, or writes SQL.
  */
+
+/**
+ * Post one validated ingest request through the owner channel. The future
+ * binding passes a post that routes to the worker (owner) or the election
+ * forwarder (follower); units pass a stub. Returns the owner outcome.
+ */
+export type IngestBatchPost = (request: CoreIngestRequest) => Promise<CoreProfileOutcome>;
+
+/**
+ * Split a drop and post every batch in order, collecting the owner
+ * outcomes. Posting stays sequential (drop order preserved, worker load
+ * bounded — mirroring `postDocumentDispatch`); a failing batch rejects
+ * after earlier batches landed. Validation is inherited from the splitter,
+ * so empty drops and handle mismatches throw before anything posts.
+ */
+export async function postIngestBatches(
+  post: IngestBatchPost,
+  files: File[],
+  handles: unknown[] = [],
+  open = true,
+  requestFor?: (batch: number) => string
+): Promise<CoreProfileOutcome[]> {
+  const batches = splitIngestBatches(files, handles, open, requestFor);
+  const outcomes: CoreProfileOutcome[] = [];
+  for (const batch of batches) {
+    outcomes.push(await post(batch));
+  }
+  return outcomes;
+}
 
 /** Split files (+ parallel handles) into validated ingest requests. */
 export function splitIngestBatches(

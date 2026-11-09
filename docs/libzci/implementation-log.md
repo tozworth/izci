@@ -1,5 +1,44 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-thirtieth slice — ingest-batch posting path
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing splitter extended with its
+missing consumer; bindings untouched). This slice does not close A2.
+
+- Audited the ingest chain: `splitIngestBatches` returns postable
+  `CoreIngestRequest`s but had no consumer — unlike the sibling splitters
+  (append/remove/add return commands consumed via `executeOwnerCommand`),
+  ingest requests cannot flow through `owner-client.ingest` (it mints its
+  own ids), so the drop → split → post → outcome path existed only as an
+  unwritten convention.
+- Extended `ingest-batch.ts` with `postIngestBatches(post, files, handles?,
+  open?, requestFor?)`: splits via the existing splitter (inheriting its
+  budgets and validation) and posts sequentially through the injected
+  channel post — drop order preserved, worker load bounded, mirroring
+  `postDocumentDispatch` — collecting the owner outcomes. Extended the test
+  with posting cases (single batch with pairing/open/request id, oversized
+  drop order + outcomes, validate-before-posting, failure propagation).
+- Seams stay at ~128 files: this slice extends the ingest-batch seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`ingest-batch`, `document-post`): 12 passed.
+- Full verification rerun 2026-11-10 (slice 130): `npm test` 319 files /
+  1820 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk requested with one alive worker target, OPFS root holds `izci-v1`,
+  zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-ninth slice — document-dispatch posting step
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,

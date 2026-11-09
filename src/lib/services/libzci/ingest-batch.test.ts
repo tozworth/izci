@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { INGEST_MAX_FILES } from './ingest-request';
-import { splitIngestBatches } from './ingest-batch';
+import { INGEST_MAX_FILES, type CoreIngestRequest } from './ingest-request';
+import { postIngestBatches, splitIngestBatches, type IngestBatchPost } from './ingest-batch';
+import type { CoreProfileOutcome } from './owner-client';
 
 function file(name: string): File {
   return new File(['audio'], name);
+}
+
+function outcome(revision: number): CoreProfileOutcome {
+  return { duplicate: false, appended: [], revision, load: null, stop: false };
+}
+
+/** Stub channel post: records requests, returns canned outcomes. */
+function stubPost(failOn = -1): { post: IngestBatchPost; posted: CoreIngestRequest[] } {
+  const posted: CoreIngestRequest[] = [];
+  const post: IngestBatchPost = (request) => {
+    posted.push(request);
+    if (posted.length === failOn) return Promise.reject(new Error('owner ingest failed'));
+    return Promise.resolve(outcome(posted.length));
+  };
+  return { post, posted };
 }
 
 describe('ingest batch splitter', () => {
@@ -42,5 +58,45 @@ describe('ingest batch splitter', () => {
     expect(() => splitIngestBatches([], [])).toThrow('non-empty');
     expect(() => splitIngestBatches([file('a.mp3'), file('b.mp3')], [{}])).toThrow('one per file');
     expect(() => splitIngestBatches([file('a.mp3')], [], 'yes' as never)).toThrow('open');
+  });
+});
+
+describe('ingest batch posting', () => {
+  it('posts one batch in order and collects the outcome', async () => {
+    const { post, posted } = stubPost();
+    const outcomes = await postIngestBatches(post, [file('a.mp3')], [{ h: 'a' }], false, () => 'drop-0/ingest');
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.files.map((entry) => entry.name)).toEqual(['a.mp3']);
+    expect(posted[0]?.handles).toEqual([{ h: 'a' }]);
+    expect(posted[0]?.open).toBe(false);
+    expect(posted[0]?.request).toBe('drop-0/ingest');
+    expect(outcomes).toEqual([outcome(1)]);
+  });
+
+  it('posts oversized drops batch by batch in drop order', async () => {
+    const { post, posted } = stubPost();
+    const files: File[] = [];
+    for (let index = 0; index < INGEST_MAX_FILES + 1; index += 1) files.push(file(`t-${index}.mp3`));
+    const outcomes = await postIngestBatches(post, files, [], true, (batch) => `drop-${batch}/ingest`);
+    expect(posted).toHaveLength(2);
+    expect(posted.map((request) => request.request)).toEqual(['drop-0/ingest', 'drop-1/ingest']);
+    expect(posted[0]?.files).toHaveLength(INGEST_MAX_FILES);
+    expect(posted[1]?.files).toHaveLength(1);
+    expect(outcomes).toEqual([outcome(1), outcome(2)]);
+  });
+
+  it('validates before posting anything', async () => {
+    const { post, posted } = stubPost();
+    await expect(postIngestBatches(post, [], [])).rejects.toThrow('non-empty');
+    await expect(postIngestBatches(post, [file('a.mp3'), file('b.mp3')], [{}])).rejects.toThrow('one per file');
+    expect(posted).toEqual([]);
+  });
+
+  it('propagates batch failures after earlier batches landed', async () => {
+    const { post, posted } = stubPost(2);
+    const files: File[] = [];
+    for (let index = 0; index < INGEST_MAX_FILES + 1; index += 1) files.push(file(`t-${index}.mp3`));
+    await expect(postIngestBatches(post, files)).rejects.toThrow('owner ingest failed');
+    expect(posted).toHaveLength(2);
   });
 });
