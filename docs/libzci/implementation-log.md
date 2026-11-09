@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-fifth slice — profile storage and capability seams
+
+Status: **implemented; check/focused-test evidence passed**. No live owner
+worker execution, locks, channels, or audio yet. This slice does not close A2.
+
+- Added `@sqlite.org/sqlite-wasm@3.54.1-build1` (pinned, same as the crude)
+  for the future owner worker; nothing imports it in production yet, so the
+  PWA precache is unchanged by design.
+- New `profile-storage.ts` pins the Svelte OPFS/SQLite boundary: `/izci-v1/`
+  VFS directory, `/profile.sqlite3` file, pool capacity 6, stable
+  `busy`/`quota`/`corrupt`/`io` code mapping, JSON statement bridge, and the
+  single `openSvelteDatabase`/`openSvelteProfile` import site over generated
+  `WebProfile`. No OPFS/SQLite opens in tests.
+- New `profile-capabilities.ts` ports the crude capability registry behind
+  `izci-capabilities-v1-<name>`: duck-typed genuine handles, `isSameEntry`
+  identity, 128-row paging, staging refcounts, completion, permission-checked
+  resolve/directory/grant, and orphan recovery protecting in-flight keys.
+  Nothing touches OPFS/SQLite or audio.
+- New `profile-storage.test.ts` (layout, code mapping, bridge) and
+  `profile-capabilities.test.ts` (staging refcounts, stage/complete/resolve/
+  recovery/grant with an in-memory IDB stub, no `fake-indexeddb` clone).
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-storage/profile-capabilities`): 7 passed.
+
 ## 2026-11-09: A2 fifty-fourth slice — outcome validation for queue/catalog results
 
 Status: **implemented; check/focused-test evidence passed**. No worker file
