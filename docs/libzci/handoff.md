@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 fifty-fourth slice)
+# Handoff — 2026-11-09 (A2 fifty-seventh slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `8f24c225` (`Validate queue/catalog outcomes for A2`).
+- Implementation commit: `fd4c122c` (`Wire first profile binding construction site for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -41,12 +41,11 @@ A2's transport slices are implemented in the production Svelte main window
   pattern songs still use the legacy inspection worker; Hively pattern songs
   use output-free replay-core inspection).
 
-Since then, forty-four pure Svelte seams plus the stub worker file pin
-the queue/library adoption contract (all typechecked, unit-tested, built; no
-browser run claims for the worker yet; unified load validation, complete
-result checks, restore-flow planning, unified profile observation, durable
-revision-prefixed ids, and queue/catalog outcome validation landed
-since):
+Since then, pure Svelte seams plus the live profile-only worker pin
+the queue/library adoption contract (all typechecked, unit-tested, built;
+worker chunk emitted but flag-gated with no default behavior change; scan
+enumeration/probing, transport, and jobs remain open; storage/capability/
+routing/binding landed since):
 
 - Queue: snapshot probe + read-only facade (+ `catalog_revision`), command
   boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
@@ -61,18 +60,23 @@ since):
   builders, capability stage keys, ingest request boundary, scan observation,
   rendition requests, lyrics documents + active-cue lookup, play-count and
   normalization observations.
-- Owner client (document side; stub worker file exists but owns no storage
-  yet): queue + catalog mutate + catalog_query + catalog_groups + bookmarks +
+- Owner client + live worker (profile-only, `?libzci-profile=1` gated):
+  queue + catalog mutate + catalog_query + catalog_groups + bookmarks +
   image_sequence + roots + begin_scan + cancel_scan + finish_scan + ingest +
   restore + attach/context/ack/output-error/close through one shared 32-request
   table (attach/context/ack/output-error/close are fire-and-forget), with
   snapshot → queue-facade (+ `access`/`scan` tracking) and catalog-page →
   catalog-facade routing; unified profile store composes facades + registry +
-  client + `access`/`scan` readables; worker protocol pins all channels
-  including lifecycle; stub worker validates envelopes and answers
-  `profile-init`/`close`/`ack`, stubbing the rest as `not-implemented`.
+  client + `access`/`scan` readables + unified observation; worker protocol
+  pins all channels including lifecycle; worker owns OPFS/SQLite `WebProfile`,
+  capabilities, file map, staging, ingest append/select, and snapshot
+  publication (transport/scan-execution/jobs open); `src/main.ts` spawns
+  `default` only when flagged, emitting the worker chunk without changing
+  default behavior.
 - Profile ownership: fresh `izci-v1` namespaces (OPFS/channel/lock/IDB) with
-  name validation, access contract + UI-action mapping, transport guards.
+  name validation, OPFS/SQLite pool layout + error mapping, capability
+  registry + staging/GC, JSON/BigInt routing boundary, access contract +
+  UI-action mapping, transport guards.
 - Explicit bridges: native-video + shell-Raf + playback-gap registry +
   mobile/Oda/window consumer contract.
 
@@ -109,25 +113,25 @@ Recent commits (this session, oldest first):
 | `5f25e20e` | Fold unified observation into profile store |
 | `fdf1f0b5` | Wire durable revision-prefixed ids into owner client |
 | `8f24c225` | Validate queue/catalog outcomes |
+| `7022130c` | Add Svelte profile storage and capability seams |
+| `94ed50fd` | Grow stub worker into live profile-only owner |
+| `fd4c122c` | Wire first profile binding construction site |
 
 ## Remaining work and caveats
 
-1. **Grow the stub worker into the live owner.** The validating-only
-   `profile-owner.worker.ts` + `spawnProfileOwnerWorker` exist but own no
-   storage yet (no chunk emitted; nothing references the spawn helper in
-   production). Next: `openDatabase`/`WebProfile`/`Capabilities` behind the
-   pinned `izci-v1` names (needs the `@sqlite.org/sqlite-wasm` dependency
-   decision), Web-Lock + BroadcastChannel election, `profile-init`/`attach`,
-   ingest (`ingest-request` + staging/completion/GC), restore/
+1. **Attach transport and elect one owner.** The live profile-only worker +
+   flag-gated binding exist and the chunk is emitted, but Web-Lock +
+   BroadcastChannel election, `attach`/`context` output wiring, restore/
    materialization (`QueueLoad` → `resolveQueuePlayback` → transport),
-   checkpoints (2 s throttle + play-count `syncPlayback`), and scan
-   execution (probe `MediaInput`/`Metadata` normalization, `stage_scan`,
-   enumeration, reconciliation). Start profile-only (no AudioContext), then
-   attach transport; wire the first construction site so the chunk appears.
+   checkpoints (2 s throttle + play-count `syncPlayback`), and scan execution
+   (probe `MediaInput`/`Metadata` normalization, `stage_scan`, enumeration,
+   reconciliation) remain open. Start with the existing profile-only binding,
+   then attach the engine-link transport.
 2. **Cut over persistence and file access.** OPFS profile as truth (Svelte
    IDBs become migration sources/read caches); real `File`/FSA/native access
    with one profile owner; staged scans reconciling only their root; orphan
-   recovery. Fresh libzci state, no old-state conversion.
+   recovery. Fresh libzci state, no old-state conversion. Flip the
+   `?libzci-profile=1` default only with real-file reopen evidence.
 3. **Wire the remaining domain.** Metadata normalization at probe time,
    lyrics/artwork/image jobs + rendition cache + viewer navigation
    (`lyrics-document`, `image-sequence`), play-count/normalization sync from
@@ -143,17 +147,17 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the fifty-fourth slice)
+## Last verification (rerun for the fifty-seventh slice)
 
-Windows x64 (no browser, no device for the pure seams + stub worker; transport
+Windows x64 (binding flag-gated; no default behavior change; transport
 evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 263 files / 1,565 tests passed (one full-run flake in
-  `multiplayer-server-integration` passed on isolated + full rerun).
-- `npm run build`: passed. PWA precache: 172 entries, unchanged (stub worker
-  unreferenced; chunk lands with the first construction site).
-- Focused vitest (`profile-protocol/source-registry/owner-client`): 27 passed.
+- `npm test`: 267 files / 1,577 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries (was 172),
+  `profile-owner.worker` + `sqlite3` WASM/workers + shared `libzci_web`
+  emitted; default runtime unchanged (flag-gated).
+- Focused vitest (`profile-binding/owner-handlers`): 5 passed.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
