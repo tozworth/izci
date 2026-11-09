@@ -750,6 +750,33 @@ export class CoreOwnerClient {
   }
 
   /**
+   * Forward a follower's owner message through the local worker, preserving
+   * the follower's core `request` id for `WebProfile.request` idempotency
+   * across handoff. Rejects when the budget is exhausted; throwing transports
+   * leave no orphaned entry (post runs before registering). Returns the raw
+   * worker result (per-channel validation stays caller-side, since followers
+   * revalidate in their method continuations).
+   */
+  forward(message: OwnerOutgoingMessage): Promise<unknown> {
+    const request = (message as { request?: unknown }).request;
+    if (typeof request !== 'string') {
+      throw new Error('Invalid forwarded message: missing request id');
+    }
+    validateQueueRequestId(request);
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    this.#post(message);
+    const pending = new Promise<unknown>((resolve, reject) => {
+      this.#table.add(request, {
+        resolve: (value) => resolve(value as unknown),
+        reject
+      });
+    });
+    return pending;
+  }
+
+  /**
    * Close the owner binding: notify the worker so it can release ports and
    * locks, then reject every outstanding request locally. Fire-and-forget
    * worker notification; local rejection carries the reason.

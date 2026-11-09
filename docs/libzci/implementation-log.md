@@ -1,5 +1,35 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninety-eighth slice — forwarded request execution
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new composer + `forward` method; existing call sites
+reordered to post-before-register with no behavior change on success). This
+slice does not close A2.
+
+- Audited owner-side forwarding: `forwarded-request.ts` pinned the wire but
+  neither side could execute it — `CoreOwnerClient` had no way to reuse a
+  follower's core `request` id, and no helper mapped election
+  `(action, args)` to a worker round-trip. Worse, every channel registered
+  the table entry *before* posting, so the throwing fail-fast post in
+  `elected-binding.ts` orphaned entries.
+- `owner-client.ts`: new `forward(message)` preserves the follower's `request`
+  id for `WebProfile.request` idempotency, posts before registering (all 14
+  channels reordered the same way), and returns the raw worker result for
+  per-channel revalidation follower-side. Extended `owner-client.test.ts`
+  with id preservation and post-throw cleanup coverage.
+- New `forwarded-execution.ts`: `executeForwardedRequest(client, action,
+  args)` validates via `ownerMessageForForwardedRequest`, forwards through
+  the owner's worker, and wraps outcomes as `{value}`/`{error}` for the
+  election `result` envelope. Channel interception stays future work.
+- New `forwarded-execution.test.ts` pins value passthrough and
+  validation/worker error wrapping.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`forwarded-execution/owner-client/elected-binding`): 29 passed.
+
 ## 2026-11-09: A2 ninety-seventh slice — forwarded request contract
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or

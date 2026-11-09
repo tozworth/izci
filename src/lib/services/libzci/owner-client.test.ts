@@ -584,4 +584,40 @@ describe('core owner client', () => {
     await expect(pending).rejects.toThrow('owner lost');
     expect(client.pending).toBe(0);
   });
+
+  it('forwards follower messages with the follower request id', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const pending = client.forward({
+      type: 'queue',
+      command: { kind: 'clear_up_next' },
+      request: '9/follower'
+    });
+    expect(posted).toEqual([
+      { type: 'queue', command: { kind: 'clear_up_next' }, request: '9/follower' }
+    ]);
+    expect(client.pending).toBe(1);
+    client.handleMessage({
+      type: 'result',
+      request: '9/follower',
+      value: { duplicate: false, appended: [], revision: 9, load: null, stop: false }
+    });
+    await expect(pending).resolves.toEqual({ duplicate: false, appended: [], revision: 9, load: null, stop: false });
+    expect(client.pending).toBe(0);
+    expect(() => client.forward({ type: 'queue', command: { kind: 'clear_up_next' } } as never)).toThrow(
+      'missing request id'
+    );
+  });
+
+  it('leaves no orphan when the transport throws on forward', () => {
+    const client = new CoreOwnerClient({
+      post: () => {
+        throw new Error('channel closed');
+      }
+    });
+    expect(() =>
+      client.forward({ type: 'queue', command: { kind: 'clear_up_next' }, request: '9/orphan' })
+    ).toThrow('channel closed');
+    expect(client.pending).toBe(0);
+  });
 });
