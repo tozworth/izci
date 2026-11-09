@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-fourth slice — rendition cache boundary
+
+Status: **implemented; check/focused-test evidence passed**. No image
+decoding, key computation, worker wiring, or job execution yet. This slice
+does not close A2.
+
+- New `rendition-cache.ts` pins worker-side cache mechanics before any image
+  decodes: separate `izci-artwork-cache-v1-<profile>` IDB (never domain
+  SQL), 64 MiB / 256-entry budgets and 8 MiB per-blob integrity caps
+  mirroring the crude cache, key/metadata/bytes validation, injected
+  eviction policy (production passes shared-Rust `image_cache_plan`; TS
+  never forks it), hit/miss/failure stats, and corrupt-hit drops. Nothing
+  decodes images, computes keys, opens workers, or writes SQL.
+- New `rendition-cache.test.ts` pins budgets/namespace, round-trips, plan
+  eviction/rejection, and corrupt-hit drops with an in-memory IDB stub.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`rendition-cache`): 4 passed.
+
 ## 2026-11-09: A2 seventy-third slice — snapshot profile validation
 
 Status: **implemented; check/focused-test evidence passed**. No protocol,
