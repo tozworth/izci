@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-sixth slice — transport sync composer
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited the crude `engine-worker.ts` progress/event checkpoint flow against
+  the Svelte seams: throttled progress (`granted` + no pending op + `> 2 s`),
+  event edges (`pause`/`stop`/`seek`/`subsong`/`Ended` with `seek` using target
+  seconds and `subsong` using target subsong), and the
+  `${generation}/${normalization_revision}` gain-schedule gate. The Svelte
+  `checkpoint-schedule`, `transport-guard`, `restore-flow` and new
+  `engine-observation` boundaries each pinned one side with no composer.
+- New `transport-sync.ts` composes them document-side: `planTransportProgress`
+  extracts the validated observation, builds the throttled progress checkpoint
+  (unconvertible positions yield `null` rather than throwing the loop),
+  and returns the gain key plus pending/skipped flags;
+  `buildTransportEventCheckpoint` mirrors the crude event-edge mapping with
+  `transportSubsong` (`module.selected_subsong` wins, then top-level) and
+  `transportPositionSeconds` (`position_frames / rate`). Profile
+  `syncPlayback`, attachment, and materialization remain open.
+- New `transport-sync.test.ts` pins progress gating, subsong fallback,
+  position conversion, and event-edge mapping/rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`transport-sync/engine-observation`): 8 passed.
+
 ## 2026-11-09: A2 eighty-fifth slice — engine normalization/play-count observation
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
