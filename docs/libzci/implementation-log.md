@@ -1,5 +1,32 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-thirteenth slice — settings change detector
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new dedupe only; bindings untouched). This slice
+does not close A2.
+
+- Audited the settings seam: Svelte settings stores re-emit on unrelated
+  changes and fan into one core `settings` row, but nothing dedupes —
+  reposting an identical row on every store tick would flood the owner
+  32-request table for no state change (the same bounded-traffic class as
+  the 2 s checkpoint throttle and the facade revision guards).
+- New `settings-sync.ts`: `SettingsSync` validates through
+  `buildSettingsCommand`, sends the first plan, then sends only when the
+  serialized command differs (volume drags still post per value as
+  user-paced edges); invalid rows throw before touching last-sent state.
+  Pure, no posting or audio.
+- New `settings-sync.test.ts` pins first-send, identical suppression,
+  per-change sends, invalid-row rejection without poisoning, and reset.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`settings-sync`, `queue-commands`): 12 passed.
+- Full verification rerun 2026-11-09 (slice 113): `npm test` 305 files /
+  1746 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-twelfth slice — queue order-edit intent map
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
