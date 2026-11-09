@@ -37,7 +37,8 @@ import {
 import type { CoreQueueCommand } from './queue-commands';
 import type { CoreQueueFacade } from './queue-facade';
 import type { CoreCatalogFacade } from './catalog-facade';
-import type { CoreCatalogPage } from './catalog-snapshot';
+import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
+import { validateCatalogOutcome, validateProfileOutcome } from './profile-protocol';
 import type { CoreProfileQueueState } from './queue-snapshot';
 
 /**
@@ -282,20 +283,29 @@ export class CoreOwnerClient {
   }
 
   /**
-   * Issue a core queue command. Rejects when more than 32 requests are
-   * already in flight so a stalled owner cannot grow an unbounded queue.
+   * Issue a core queue command. Throws synchronously when more than 32
+   * requests are already in flight so a stalled owner cannot grow an
+   * unbounded queue. The returned outcome is validated before it reaches
+   * callers (validation failures reject the promise).
    */
   queue(command: CoreQueueCommand, scope = 'queue'): Promise<CoreProfileOutcome> {
-    return this.#issue<CoreProfileOutcome>('queue', command, scope);
+    return this.#issue<CoreProfileOutcome>('queue', command, scope).then((outcome) => {
+      validateProfileOutcome(outcome);
+      return outcome;
+    });
   }
 
   /**
-   * Issue a core catalog mutation (favorite/rate/bookmark/remove).
-   * Shares the 32-request budget with the queue channel. Scan/probe-owned
-   * commands have no helper yet.
+   * Issue a core catalog mutation (favorite/rate/bookmark/remove, `add`,
+   * root commands). Shares the 32-request budget with the queue channel
+   * (synchronous overflow throw). The returned outcome is validated before
+   * it reaches callers.
    */
   catalog(command: CoreCatalogCommand, scope = 'catalog'): Promise<CoreCatalogOutcome> {
-    return this.#issue<CoreCatalogOutcome>('catalog', command, scope);
+    return this.#issue<CoreCatalogOutcome>('catalog', command, scope).then((outcome) => {
+      validateCatalogOutcome(outcome);
+      return outcome;
+    });
   }
 
   /**
@@ -442,7 +452,9 @@ export class CoreOwnerClient {
       });
     });
     this.#post({ type: 'ingest', files: built.files, handles: built.handles, open: built.open, request: built.request });
-    return pending;
+    const outcome = await pending;
+    validateProfileOutcome(outcome);
+    return outcome;
   }
 
   /**
@@ -574,8 +586,8 @@ export class CoreOwnerClient {
   }
 
   /**
-   * Query a core catalog page and feed it to the catalog facade.
-   * Shares the 32-request budget with all other channels.
+   * Query a core catalog page, validate it, and feed it to the catalog
+   * facade. Shares the 32-request budget with all other channels.
    */
   async queryCatalog(query: CoreCatalogQuery, scope = 'catalog_query'): Promise<CoreCatalogPage> {
     if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
@@ -591,6 +603,7 @@ export class CoreOwnerClient {
     });
     this.#post({ type: 'catalog_query', query, request });
     const page = await pending;
+    validateCatalogPage(page);
     this.#catalogFacade?.pushObservation(page);
     return page;
   }

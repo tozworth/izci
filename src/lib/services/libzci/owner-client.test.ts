@@ -137,8 +137,7 @@ describe('core owner client', () => {
     expect(client.pending).toBe(0);
   });
 
-  it('rejects all outstanding requests on close', async () => {
-    const posted: OwnerOutgoingMessage[] = [];
+  it('rejects all outstanding requests on close', async () => {    const posted: OwnerOutgoingMessage[] = [];
     const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
     const first = client.queue({ kind: 'clear_up_next' }, 'a');
     const second = client.queue({ kind: 'clear_up_next' }, 'b');
@@ -148,6 +147,50 @@ describe('core owner client', () => {
     await expect(second).rejects.toThrow('owner lost');
     expect(client.pending).toBe(0);
     expect(vi.fn()).toBeDefined();
+  });
+
+  it('rejects malformed worker outcomes before they reach callers', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const facade = createCoreCatalogFacade();
+    const client = new CoreOwnerClient({
+      post: (message) => posted.push(message),
+      catalogFacade: facade
+    });
+    const badQueue = client.queue({ kind: 'clear_up_next' }, 'bad-queue');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: { duplicate: false, appended: [0], revision: 5, load: null, stop: false }
+    });
+    await expect(badQueue).rejects.toThrow('appended');
+
+    const badCatalog = client.catalog({ kind: 'favorite', media: 7, subsong: null, favorite: true }, 'bad-catalog');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[1] as { request: string }).request,
+      value: { duplicate: false, revision: 9, media: [0], bookmark: null, root: null, scan: null }
+    });
+    await expect(badCatalog).rejects.toThrow('media');
+
+    const badIngest = client.ingest([new File(['audio'], 'one.mp3')], [], false, 'bad-ingest');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[2] as { request: string }).request,
+      value: { duplicate: false, appended: [], revision: -1, load: null, stop: false }
+    });
+    await expect(badIngest).rejects.toThrow('revision');
+
+    const badPage = client.queryCatalog(
+      { collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 10 },
+      'bad-page'
+    );
+    client.handleMessage({
+      type: 'result',
+      request: (posted[3] as { request: string }).request,
+      value: { revision: 2, total: 1, rows: [{ id: 0 }] }
+    });
+    await expect(badPage).rejects.toThrow('row id');
+    expect(get(facade.view)).toBeNull();
   });
 
   it('multiplexes catalog mutations through the shared budget', async () => {

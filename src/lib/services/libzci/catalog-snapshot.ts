@@ -62,6 +62,65 @@ export interface CatalogSnapshotView {
   rows: CatalogSnapshotRow[];
 }
 
+/** Validate a core catalog page before feeding it to the facade. */
+export function validateCatalogPage(page: CoreCatalogPage): void {
+  if (typeof page !== 'object' || page === null) throw new Error('Invalid catalog page: expected an object');
+  if (!Number.isSafeInteger(page.revision) || page.revision < 0) {
+    throw new Error(`Invalid catalog page revision: ${String(page.revision)}`);
+  }
+  if (!Number.isSafeInteger(page.total) || page.total < 0) {
+    throw new Error(`Invalid catalog page total: ${String(page.total)}`);
+  }
+  if (!Array.isArray(page.rows)) throw new Error('Invalid catalog page rows: expected an array');
+  for (const row of page.rows) validateCatalogRow(row);
+}
+
+function validateCatalogRow(row: CoreCatalogRow): void {
+  if (typeof row !== 'object' || row === null) throw new Error('Invalid catalog row: expected an object');
+  if (!Number.isSafeInteger(row.id) || row.id <= 0) {
+    throw new Error(`Invalid catalog row id: ${String(row.id)}`);
+  }
+  if (row.kind !== 'audio' && row.kind !== 'module' && row.kind !== 'video' && row.kind !== 'image') {
+    throw new Error(`Invalid catalog row kind: ${String(row.kind)}`);
+  }
+  if (typeof row.in_library !== 'boolean') throw new Error('Invalid catalog row in_library: expected boolean');
+  const source = row.source;
+  if (typeof source !== 'object' || source === null) throw new Error('Invalid catalog row source: expected an object');
+  for (const field of ['key', 'locator', 'display_path'] as const) {
+    if (typeof source[field] !== 'string' || source[field].length === 0 || source[field].includes('\0')) {
+      throw new Error(`Invalid catalog row source ${field}: expected non-empty text without NUL`);
+    }
+  }
+  if (source.kind !== 'native_path' && source.kind !== 'browser_handle' && source.kind !== 'ephemeral') {
+    throw new Error(`Invalid catalog row source kind: ${String(source.kind)}`);
+  }
+  const metadata = row.metadata;
+  if (typeof metadata !== 'object' || metadata === null) throw new Error('Invalid catalog row metadata: expected an object');
+  for (const field of ['title', 'artist', 'album'] as const) {
+    if (typeof metadata[field] !== 'string' || metadata[field].includes('\0')) {
+      throw new Error(`Invalid catalog row metadata ${field}: expected text without NUL`);
+    }
+  }
+  if (
+    metadata.duration_seconds !== null &&
+    (typeof metadata.duration_seconds !== 'number' || !Number.isFinite(metadata.duration_seconds) || metadata.duration_seconds < 0)
+  ) {
+    throw new Error(`Invalid catalog row duration: ${String(metadata.duration_seconds)}`);
+  }
+  const facts = row.facts;
+  if (typeof facts !== 'object' || facts === null) throw new Error('Invalid catalog row facts: expected an object');
+  if (typeof facts.favorite !== 'boolean') throw new Error('Invalid catalog row favorite: expected boolean');
+  if (!Number.isSafeInteger(facts.rating) || facts.rating < 0 || facts.rating > 10) {
+    throw new Error(`Invalid catalog row rating: ${String(facts.rating)}`);
+  }
+  if (!Number.isSafeInteger(facts.play_count) || facts.play_count < 0) {
+    throw new Error(`Invalid catalog row play_count: ${String(facts.play_count)}`);
+  }
+  if (facts.last_played_ms !== null && (!Number.isSafeInteger(facts.last_played_ms) || facts.last_played_ms < 0)) {
+    throw new Error(`Invalid catalog row last_played_ms: ${String(facts.last_played_ms)}`);
+  }
+}
+
 /**
  * True when the view must re-render: first observation or a newer core
  * revision. Mirrors the queue revision guard so both shells skip stale work.

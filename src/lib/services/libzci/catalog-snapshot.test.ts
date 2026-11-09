@@ -4,6 +4,7 @@ import {
   isCatalogSnapshotStale,
   toCatalogSnapshotView,
   toSvelteRating,
+  validateCatalogPage,
   type CoreCatalogPage
 } from './catalog-snapshot';
 import { createCoreCatalogFacade } from './catalog-facade';
@@ -74,8 +75,7 @@ describe('core catalog snapshot probe', () => {
     expect(isCatalogSnapshotStale(10, { ...page, revision: 12 })).toBe(true);
   });
 
-  it('ignores duplicate and out-of-order revisions', () => {
-    const facade = createCoreCatalogFacade();
+  it('ignores duplicate and out-of-order revisions', () => {    const facade = createCoreCatalogFacade();
     expect(get(facade.view)).toBeNull();
     facade.pushObservation(page);
     const applied = get(facade.view);
@@ -90,5 +90,18 @@ describe('core catalog snapshot probe', () => {
     facade.pushObservation({ ...page, revision: 12, total: 3 });
     expect(get(facade.revision)).toBe(12);
     expect(get(facade.view)?.total).toBe(3);
+  });
+
+  it('validates catalog pages before facade feeding', () => {
+    expect(() => validateCatalogPage(page)).not.toThrow();
+    expect(() => validateCatalogPage({ ...page, revision: -1 })).toThrow('revision');
+    expect(() => validateCatalogPage({ ...page, rows: 'x' as never })).toThrow('rows');
+    expect(() => validateCatalogPage({ ...page, rows: [{ ...page.rows[0], id: 0 }] })).toThrow('row id');
+    expect(() =>
+      validateCatalogPage({ ...page, rows: [{ ...page.rows[0], kind: 'tape' as never }] })
+    ).toThrow('row kind');
+    expect(() =>
+      validateCatalogPage({ ...page, rows: [{ ...page.rows[0], facts: { ...page.rows[0]!.facts, rating: 11 } }] })
+    ).toThrow('rating');
   });
 });

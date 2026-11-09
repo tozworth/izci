@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-second slice — owner result validation
+
+Status: **implemented; check/focused-test evidence passed**. No protocol,
+worker, or transport changes. This slice does not close A2.
+
+- `owner-client.ts` now validates worker results before they reach callers:
+  `queue()`/`ingest()` through `validateProfileOutcome` and `catalog()`
+  through `validateCatalogOutcome` (wiring the fifty-fourth-slice validators
+  that previously had no call site), and `queryCatalog()` through the new
+  `validateCatalogPage` before feeding the facade. Budget-overflow throws
+  stay synchronous. Stale `catalog()` docs updated.
+- `catalog-snapshot.ts` gains `validateCatalogPage` (revision/total bounds,
+  per-row id/kind/source/metadata/facts checks mirroring core row shapes).
+- Extended `owner-client.test.ts` (malformed queue/catalog/ingest/page
+  rejection, facade untouched on bad pages) and `catalog-snapshot.test.ts`
+  (page/row accept/reject coverage).
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-client/catalog-snapshot/protocol`): 27 passed.
+
 ## 2026-11-09: A2 seventy-first slice — worker scan execution wiring
 
 Status: **implemented; check/test/build evidence passed, no browser
