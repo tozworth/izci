@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-third slice)
+# Handoff — 2026-11-09 (A2 hundred-fourth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `b5dd1fb5` (`Wire follower sending into elected binding for A2`).
+- Implementation commit: `c575db43` (`Pin owner+follower forwarding round-trip for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -183,6 +183,7 @@ Recent commits (this session, oldest first):
 | `d4cd8230` | Execute forwarded requests in elected owner |
 | `b9464aa8` | Pin follower sending path over election channel |
 | `b5dd1fb5` | Wire follower sending into elected binding |
+| `c575db43` | Pin owner+follower forwarding round-trip |
 
 ## Remaining work and caveats
 
@@ -213,16 +214,14 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-third slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-fourth slice)
 
-Windows x64 (follower sending wiring + binding flag-gated; no default behavior
-change; worker execution has no unit run; transport evidence below is retained
-history, not rerun):
+Windows x64 (forwarding round-trip + binding flag-gated; no default behavior
+change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 295 files / 1,698 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
-- `npm run quality:architecture`: exit 0.
+- Focused vitest (`forwarded-roundtrip`): 1 passed.
+- `npm test` / `npm run build` / `quality:architecture`: retained history (295 files / 1,698 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this test-only slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
