@@ -1,5 +1,46 @@
 # libzci implementation log
 
+## 2026-11-10: A2 live-worker evidence — real-file ingest/restore/OPFS reopen
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in headless
+  Helium (fresh temp profile, muted, production `dist/` on a temp port with
+  `?libzci-profile=1` loaded so the chunk URL resolves): spawned the worker
+  in-page under a throwaway `evictprobe7` profile (the app's own `default`
+  profile worker ran untouched alongside), then issued owner-protocol
+  messages with two genuine `File` objects built from repo fixtures
+  (`r3/stereo.opus` 20,932 B, `m1/44100-1.mp3` 20,524 B, base64-embedded to
+  avoid the prod service worker racing fixture fetches).
+- Results: `profile-init` ready; `ingest` appended `[1, 2]` at revision 1;
+  published snapshot carries revision 2, `catalog_revision` 0, two
+  `ephemeral` sources, queue items `[1, 2]` with current 1 and default
+  settings; `restore` returns the occurrence-1 load (`stereo.opus`,
+  `position_seconds` 0); `catalog_query` (`all`) returns 0 rows at revision
+  0 — queue ingest appends occurrences without creating catalog media (scan
+  staging owns `add`), confirming the queue/catalog separation live.
+- OPFS reopen: terminated the worker, spawned a fresh one on the same
+  profile name, `restore` returned the identical load (`reopen stable:
+  true`). Throwaway profile dir removed afterwards; zero worker, page, and
+  console errors throughout.
+- Limits (unchanged, still open): managed scans (need genuine FSA directory
+  handles, not synthesizable headless), owner loss/handoff across documents
+  (election, not raw workers), installed/offline launch. The probe script
+  lived under the crude-pwa harness and was deleted after the run; later
+  slices should re-probe before cutover.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 316 files / 1,798 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium live-worker probe: PROBE PASS (ingest 2 files, restore,
+  catalog read, OPFS reopen stable, zero worker/page/console errors).
+
 ## 2026-11-10: A2 hundred-twenty-fifth slice — settings-toggle intent dispatcher
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
