@@ -224,6 +224,37 @@ describe('core owner client', () => {
     await expect(client.queryLyrics(0, 'lyrics-zero')).rejects.toThrow('Invalid lyric media');
   });
 
+  it('reads encoded artwork through the artwork channel', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const cover = { info: { mime: 'image/png', picture_type: 3, bytes: 3 }, bytes: new Uint8Array([1, 2, 3]) };
+    const pending = client.queryArtwork(7, 'artwork');
+    expect(posted[0]).toMatchObject({ type: 'artwork', media: 7 });
+    client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: cover
+    });
+    await expect(pending).resolves.toMatchObject({ info: { mime: 'image/png' } });
+
+    const missing = client.queryArtwork(9, 'artwork-missing');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[1] as { request: string }).request,
+      value: null
+    });
+    await expect(missing).resolves.toBeNull();
+
+    const bad = client.queryArtwork(11, 'artwork-bad');
+    client.handleMessage({
+      type: 'result',
+      request: (posted[2] as { request: string }).request,
+      value: { info: { mime: '', picture_type: 3, bytes: 3 }, bytes: new Uint8Array([1, 2, 3]) }
+    });
+    await expect(bad).rejects.toThrow('mime');
+    await expect(client.queryArtwork(0, 'artwork-zero')).rejects.toThrow('Invalid artwork media');
+  });
+
   it('rejects malformed snapshot profiles before facades update', () => {
     const facade = createCoreQueueFacade();
     const client = new CoreOwnerClient({ post: () => undefined, queueFacade: facade });

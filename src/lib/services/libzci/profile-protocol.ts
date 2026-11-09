@@ -5,6 +5,7 @@ import { serializeCatalogGroupBy } from './catalog-groups';
 import { validateBookmarkTarget } from './bookmarks';
 import { validateScanPlan, validateManagedRoot, SCAN_MAX_ID, SCAN_MAX_TOKEN } from './scan-roots';
 import { validateImageSequence } from './image-sequence';
+import { validateEncodedArtwork } from './artwork-job';
 import { validateLyricsDocument } from './lyrics-document';
 import { validatePlayCountSnapshot } from './play-counts';
 import { validateCoreNormalization } from './normalization';
@@ -34,6 +35,7 @@ export const PROFILE_PROTOCOL_CHANNELS = [
   'bookmarks',
   'image_sequence',
   'lyrics',
+  'artwork',
   'roots',
   'begin_scan',
   'cancel_scan',
@@ -137,6 +139,10 @@ export function validateDocumentMessage(message: { type: string; [key: string]: 
       break;
     case 'lyrics':
       if (!isValidId(message.media)) throw new Error(`Invalid lyric media: ${String(message.media)}`);
+      checkRequest(message.request);
+      break;
+    case 'artwork':
+      if (!isValidId(message.media)) throw new Error(`Invalid artwork media: ${String(message.media)}`);
       checkRequest(message.request);
       break;
     case 'roots':
@@ -289,6 +295,9 @@ export function validateResultPayload(channel: ProfileWorkerChannel, value: unkn
       break;
     case 'lyrics':
       if (value !== null) validateLyricsDocument(value as never);
+      break;
+    case 'artwork':
+      if (value !== null) validateEncodedArtwork(value as never);
       break;
     case 'restore':
       if (value !== null) validateQueueLoad(value as never);

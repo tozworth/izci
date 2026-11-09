@@ -22,6 +22,7 @@ import {
   type CoreBookmark
 } from './bookmarks';
 import { validateImageSequence, type CoreImageSequence } from './image-sequence';
+import { validateEncodedArtwork, type CoreEncodedArtwork } from './artwork-job';
 import { validateLyricsDocument, type CoreLyricsDocument } from './lyrics-document';
 import { validateScanObservation, type CoreScanObservation } from './scan-observation';
 import { buildIngestRequest } from './ingest-request';
@@ -73,6 +74,9 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  * - `queryLyrics(media)` posts `{type:'lyrics', media, request}` and
  *   validates the returned transient document (`null` when the entry
  *   carries none).
+ * - `queryArtwork(media)` posts `{type:'artwork', media, request}` and
+ *   validates the returned encoded payload (`null` when the entry carries
+ *   no cover).
  * - `queryRoots()` posts `{type:'roots', request}` and validates the
  *   returned managed roots. `beginScan(root)` posts `{type:'begin_scan',
  *   root, request}` and validates the returned scan plan.
@@ -157,6 +161,11 @@ export type OwnerOutgoingMessage =
     }
   | {
       type: 'lyrics';
+      media: number;
+      request: string;
+    }
+  | {
+      type: 'artwork';
       media: number;
       request: string;
     }
@@ -590,6 +599,31 @@ export class CoreOwnerClient {
     const document = await pending;
     if (document !== null) validateLyricsDocument(document);
     return document;
+  }
+
+  /**
+   * Read one media entry's encoded artwork (`null` when it carries no
+   * cover). Payloads stay transient and never enter queue/catalog records.
+   * Shares the 32-request budget with all other channels.
+   */
+  async queryArtwork(media: number, scope = 'artwork'): Promise<CoreEncodedArtwork | null> {
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    if (!Number.isSafeInteger(media) || media <= 0) {
+      throw new Error(`Invalid artwork media: ${String(media)}`);
+    }
+    const request = this.#newRequest(scope);
+    const pending = new Promise<CoreEncodedArtwork | null>((resolve, reject) => {
+      this.#table.add(request, {
+        resolve: (value) => resolve(value as CoreEncodedArtwork | null),
+        reject
+      });
+    });
+    this.#post({ type: 'artwork', media, request });
+    const artwork = await pending;
+    if (artwork !== null) validateEncodedArtwork(artwork);
+    return artwork;
   }
 
   /**

@@ -32,6 +32,8 @@ describe('profile worker protocol', () => {
     expect(() => validateDocumentMessage({ type: 'output-error', detail: '' })).toThrow();
     expect(() => validateDocumentMessage({ type: 'lyrics', media: 7, request: 'a/b' })).not.toThrow();
     expect(() => validateDocumentMessage({ type: 'lyrics', media: 0, request: 'a/b' })).toThrow();
+    expect(() => validateDocumentMessage({ type: 'artwork', media: 7, request: 'a/b' })).not.toThrow();
+    expect(() => validateDocumentMessage({ type: 'artwork', media: 0, request: 'a/b' })).toThrow();
   });
 
   it('validates snapshot and result payloads', () => {
@@ -56,6 +58,10 @@ describe('profile worker protocol', () => {
     expect(() => validateResultPayload('lyrics', null)).not.toThrow();
     expect(() => validateResultPayload('lyrics', document)).not.toThrow();
     expect(() => validateResultPayload('lyrics', { ...document, lines: 'x' })).toThrow();
+    const cover = { info: { mime: 'image/png', picture_type: 3, bytes: 3 }, bytes: new Uint8Array([1, 2, 3]) };
+    expect(() => validateResultPayload('artwork', null)).not.toThrow();
+    expect(() => validateResultPayload('artwork', cover)).not.toThrow();
+    expect(() => validateResultPayload('artwork', { ...cover, bytes: 'x' })).toThrow();
   });
 
   it('validates profile outcomes with core id/revision bounds', () => {

@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-seventh slice — on-demand artwork jobs
+
+Status: **implemented; check/focused-test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- New `artwork-probe.worker.ts`: embedded-cover reader through shared-Rust
+  `WebArtwork` over a bounded `File`-slice bridge (32 KiB per read, mirroring
+  crude), transferring payload bytes to the owner; encoded originals stay
+  transient. Sequential one-job design.
+- New `artwork-job.ts`: `CoreEncodedArtwork` shape + `validateEncodedArtwork`
+  (mime/picture-type/byte bounds, 16 MiB payload cap) and `ArtworkJobPool`
+  (4-concurrent, request routing, kind-propagating failures, cancelled
+  close).
+- Protocol grows the nineteenth channel (`artwork` with media-id envelope
+  and nullable payload results); `owner-client.ts` gains validated
+  `queryArtwork()`; the owner reuses media→file resolution and serves covers
+  through the pool, closing it on teardown.
+- Tests cover pool budgets/round-trips/failures/close, validation, protocol
+  envelopes, and client round-trips/rejections. Rendition execution stays
+  open.
+
+Evidence on Windows x64 (no browser, no device; artwork workers have no
+unit run — FileReaderSync/WASM need a worker):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`artwork-job/protocol/owner-client`): 35 passed.
+
 ## 2026-11-09: A2 seventy-sixth slice — on-demand lyric jobs
 
 Status: **implemented; check/focused-test/build evidence passed, no browser

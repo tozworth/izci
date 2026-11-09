@@ -12,6 +12,7 @@ import { idleScanObservation, type CoreScanObservation } from './scan-observatio
 import { runWorkerScan } from './scan-worker-adapters';
 import { ScanProbePool } from './scan-probe';
 import { LyricsJobPool } from './lyrics-job';
+import { ArtworkJobPool } from './artwork-job';
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
@@ -43,13 +44,13 @@ import {
  * names. `begin_scan` enumerates the staged directory, probes files through
  * pooled `scan-probe.worker.ts` children, normalizes metadata with generated
  * WASM, stages `MediaInput` batches, and finishes through core; launch roots
- * drain automatically. On-demand lyric documents resolve media ids to live
- * files and read through pooled lyric workers (transient, never persisted).
- * Documents talk to it only through the 18-channel
- * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
- * scan}` for the document `CoreOwnerClient`.
+ * drain automatically. On-demand lyric documents and encoded artwork
+ * resolve media ids to live files and read through pooled job workers
+ * (transient, never persisted). Documents talk to it only through the
+ * 19-channel `profile-protocol.ts` envelope; snapshots publish `{profile,
+ * access, scan}` for the document `CoreOwnerClient`.
  *
- * Transport attachment (`attach`/`context`) and artwork/rendition jobs land
+ * Transport attachment (`attach`/`context`) and rendition jobs land
  * next; materialization (`QueueLoad` → transport) stays
  * document-side via `resolveQueuePlayback`. Nothing here touches Svelte
  * stores or the audio graph directly.
@@ -81,6 +82,7 @@ interface ActiveScan {
 let activeScan: ActiveScan | null = null;
 let launchQueue: number[] = [];
 let lyricPool: LyricsJobPool | null = null;
+let artworkPool: ArtworkJobPool | null = null;
 let wasmReady = false;
 
 async function ensureWasm(): Promise<void> {
@@ -152,10 +154,10 @@ async function resolveJobFile(media: number): Promise<File> {
   const page = routeCatalogQuery(core, { collection: 'all', media, limit: 1 }) as CoreCatalogPage;
   validateCatalogPage(page);
   const row = page.rows[0];
-  if (!row) throw new Error('Unknown lyric media');
+  if (!row) throw new Error('Unknown media');
   if (row.source.kind === 'browser_handle') return handles.resolve(row.source.locator);
   const file = files.get(row.source.key);
-  if (!file) throw Object.assign(new Error('Lyric source is not currently accessible'), { kind: 'access-required' });
+  if (!file) throw Object.assign(new Error('Media source is not currently accessible'), { kind: 'access-required' });
   return file;
 }
 
@@ -495,6 +497,14 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           reply(message.request, document, 'lyrics');
           return;
         }
+        case 'artwork': {
+          if (!core || !handles) throw new Error('Profile is not initialized');
+          const file = await resolveJobFile(message.media as number);
+          artworkPool ??= new ArtworkJobPool();
+          const artwork = await artworkPool.inspect(file);
+          reply(message.request, artwork, 'artwork');
+          return;
+        }
         case 'roots': {
           if (!core) throw new Error('Profile is not initialized');
           reply(message.request, routeRoots(core), 'roots');
@@ -560,6 +570,12 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
               // Best effort.
             }
             lyricPool = null;
+            try {
+              artworkPool?.close();
+            } catch {
+              // Best effort.
+            }
+            artworkPool = null;
             launchQueue = [];
             core = null;
             handles = null;
