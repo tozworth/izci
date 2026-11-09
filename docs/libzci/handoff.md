@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 ninety-seventh slice)
+# Handoff — 2026-11-09 (A2 ninety-eighth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0c524c99` (`Pin follower-to-owner forwarded request contract for A2`).
+- Implementation commit: `fdc725b8` (`Execute forwarded follower requests on owner for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -177,6 +177,7 @@ Recent commits (this session, oldest first):
 | `21c48da8` | Pin shared liveness payload for election snapshots |
 | `38ab4a67` | Compose elected profile binding with single worker owner |
 | `0c524c99` | Pin follower-to-owner forwarded request contract |
+| `fdc725b8` | Execute forwarded follower requests on owner |
 
 ## Remaining work and caveats
 
@@ -207,16 +208,14 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the ninety-seventh slice, full suite 2026-11-09)
+## Last verification (rerun for the ninety-eighth slice)
 
-Windows x64 (forwarded request + binding flag-gated; no default behavior
-change; worker execution has no unit run; transport evidence below is retained
-history, not rerun):
+Windows x64 (forwarded execution + binding flag-gated; no default behavior
+change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 293 files / 1,688 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,561.97 KiB).
-- `npm run quality:architecture`: exit 0.
+- Focused vitest (`forwarded-execution/owner-client/elected-binding`): 29 passed.
+- `npm test` / `npm run build` / `quality:architecture`: retained history (293 files / 1,688 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
