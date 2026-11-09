@@ -26,8 +26,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0aeac68b` (`Pin output-level intent dispatcher
-  for A2`); prior `ab0207dd` pinned the entry-reads intent dispatcher.
+- Implementation commit: `baeff115` (`Pin settings-toggle intent
+  dispatcher for A2`); prior `0aeac68b` pinned the output-level intent
+  dispatcher.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -41,15 +42,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~124 pure Svelte seams plus the live profile-only worker pin the
+- ~125 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
-  entry-reads + output-level intents; `test:quality-tools` boundary gate
-  keeps seams tested and legacy stores out). All typechecked/unit-tested/
-  built, worker chunk emitted but flag-gated behind `?libzci-profile=1` — no
-  default behavior change.
-- Last evidence (2026-11-10 round, slice 124): `npm run check` 0/0,
-  `npm test` 315 files / 1,793 pass, quality-tools 11 pass,
+  entry-reads + output-level + settings-toggle intents;
+  `test:quality-tools` boundary gate keeps seams tested and legacy stores
+  out). All typechecked/unit-tested/built, worker chunk emitted but
+  flag-gated behind `?libzci-profile=1` — no default behavior change.
+- Last evidence (2026-11-10 round, slice 125): `npm run check` 0/0,
+  `npm test` 316 files / 1,798 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium re-smoke on `?libzci-profile=1` with live worker (title,
   `Add files`, file-input accept, worker chunk + alive target, OPFS `izci-v1`,
