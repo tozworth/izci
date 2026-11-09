@@ -1,5 +1,30 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-fifteenth slice — remove batch splitter
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new splitter only; bindings untouched). This slice
+does not close A2.
+
+- Audited the catalog delete entry point: `buildRemoveMediaCommand`
+  validates one `1..256` batch, but bulk multi-select deletes would fail
+  worker-side after passing document validation — the same drift class
+  fixed for `add` (eighty-seventh slice), ingest (hundred-ninth) and queue
+  `append` (hundred-fourteenth).
+- New `remove-batch.ts`: `splitRemoveMediaBatches` greedily chunks media
+  ids into 256-capped `remove` commands in selection order; every batch
+  revalidates through `buildRemoveMediaCommand`. Pure, no queries or SQL.
+- New `remove-batch.test.ts` pins small-delete passthrough, a 257-id split
+  (256 + 1 with order), and empty/invalid-id rejections.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`remove-batch`, `catalog-commands`): 8 passed.
+- Full verification rerun 2026-11-09 (slice 115): `npm test` 307 files /
+  1754 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-fourteenth slice — append batch splitter
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
