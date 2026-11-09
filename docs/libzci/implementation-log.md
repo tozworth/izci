@@ -1,5 +1,27 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-seventh slice — scan worker adapters
+
+Status: **implemented; check/focused-test evidence passed**. No worker file
+changes, directory-picker calls, real probing, or SQL writes yet. This slice
+does not close A2.
+
+- New `scan-worker-adapters.ts` bridges the pure `runScan` runner to future
+  owner execution with injected dependencies (mirroring crude
+  `BrowserCatalog` + `ProfileController` wiring): shared walk, injected
+  probe/`known_extension`/metadata normalizers, real SHA-256 path digests
+  (`crypto.subtle`, stable file keys), capability-registry staging, and core
+  `stage_scan(token, json)` batch calls, plus a thin `runWorkerScan`
+  wrapper for the worker file. Nothing opens directories, probes bytes, or
+  writes SQL beyond the injected calls.
+- New `scan-worker-adapters.test.ts` pins the SHA-256 reference vector,
+  end-to-end counts through worker dependencies, and adapter delegation.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-worker-adapters`): 3 passed.
+
 ## 2026-11-09: A2 sixty-sixth slice — transient job budget
 
 Status: **implemented; check/focused-test evidence passed**. No file reads,
