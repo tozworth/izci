@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-fourth slice — forwarded round-trip
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new test-only composition). This slice does not
+close A2.
+
+- Audited the forwarding path piecemeal coverage: sender, execution,
+  interception, and binding each had focused tests, but no test pinned the
+  composed follower→owner→worker→follower round-trip over one bus — wiring
+  regressions between the seams would slip through.
+- New `forwarded-roundtrip.test.ts`: owner + follower `createElectedProfileBinding`
+  share a mock BroadcastChannel bus (serialized acquire, no worker for the
+  follower); follower queue command forwards as `profile:queue`, owner worker
+  receives the follower core id, simulated worker result returns as the
+  election result, and the follower waiter resolves with no orphan. Fixed the
+  mock worker `posted` alias and bus `onmessage` setter shape found while
+  writing it.
+- No production code changed; the round-trip passes on the existing seams.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`forwarded-roundtrip`): 1 passed.
+
 ## 2026-11-09: A2 hundred-third slice — follower sending wiring
 
 Status: **implemented; check/test evidence passed**. Flag-gated only
