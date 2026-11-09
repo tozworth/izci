@@ -1,5 +1,29 @@
 # libzci implementation log
 
+## 2026-11-09: A2 fifty-ninth slice — checkpoint scheduling boundary
+
+Status: **implemented; check/focused-test evidence passed**. No worker timer
+wiring, transport attachment, or persistence cutover yet. This slice does not
+close A2.
+
+- New `checkpoint-schedule.ts` pins the play-count checkpoint schedule before
+  any timer or transport is wired: at most one progress checkpoint per 2 s
+  (`CHECKPOINT_THROTTLE_MS`, strictly-greater-than like the crude
+  `performance.now() - checkpointAt > 2000` gate), only with granted access
+  and no pending core operation; output-frame → second conversion (never
+  wall-clock); event-edge checkpoints (pause/stop/seek/subSong/Ended) stay on
+  direct `buildCheckpointCommand` instead. Core keeps continuity resets and
+  the 64-pending retry budget. Nothing acknowledges plays, writes SQL, or
+  starts timers.
+- New `checkpoint-schedule.test.ts` pins the 2 s constant, frame conversion,
+  access/pending/throttle gating (including the exact-2 s closed edge), and
+  command building vs silence.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`checkpoint-schedule`): 4 passed.
+
 ## 2026-11-09: A2 fifty-eighth slice — single-owner election boundary
 
 Status: **implemented; check/focused-test evidence passed**. No lock/channel
