@@ -1,5 +1,24 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-fifth slice — catalog add command builder
+
+Status: **implemented; check/focused-test evidence passed**. No picker calls,
+byte probing, worker wiring, or SQL writes yet. This slice does not close A2.
+
+- `catalog-commands.ts` gains `buildAddMediaCommand` over the probe-input
+  boundary: `1..256` `ProbeMediaInput` entries per command (mirroring core
+  `MAX_BATCH`), per-entry validation, defensive copy; the `add` variant is
+  now typed `ProbeMediaInput[]` instead of `unknown[]`. Larger corpora split
+  caller-side (`scan-staging.ts` covers the `stage_scan` path).
+  `owner-client.ts` docs updated (`catalog()` already carries `add`).
+- Extended `catalog-commands.test.ts` with builder shape, round-trip
+  serialization, empty/oversized/entry rejection coverage.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-commands/owner-client`): 23 passed.
+
 ## 2026-11-09: A2 sixty-fourth slice — scan run orchestration
 
 Status: **implemented; check/focused-test evidence passed**. No worker

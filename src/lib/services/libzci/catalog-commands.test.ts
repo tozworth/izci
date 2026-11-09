@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAddMediaCommand,
   buildAddRootCommand,
   buildBookmarkCommand,
   buildFavoriteCommand,
@@ -11,6 +12,7 @@ import {
   serializeCatalogCommand,
   toCoreRating
 } from './catalog-commands';
+import type { ProbeMediaInput } from './probe-input';
 
 describe('core catalog user-facts boundary', () => {
   it('maps Svelte ratings to core half-star steps', () => {
@@ -76,8 +78,7 @@ describe('core catalog user-facts boundary', () => {
     expect(() => buildRemoveMediaCommand([])).toThrow();
   });
 
-  it('pins managed-root wire shapes with reusable references', () => {
-    const source = { key: 'cap/root', kind: 'browser_handle' as const, locator: 'cap/root', display_path: 'Music' };
+  it('pins managed-root wire shapes with reusable references', () => {    const source = { key: 'cap/root', kind: 'browser_handle' as const, locator: 'cap/root', display_path: 'Music' };
     expect(
       buildAddRootCommand({ source, libraryMode: 'launch', verifyAddedFiles: true })
     ).toEqual({
@@ -92,5 +93,20 @@ describe('core catalog user-facts boundary', () => {
       buildAddRootCommand({ source: { ...source, kind: 'ephemeral' }, libraryMode: null, verifyAddedFiles: false })
     ).toThrow('reusable platform reference');
     expect(() => buildRemoveRootCommand(0)).toThrow();
+  });
+
+  it('builds catalog add commands from probed inputs', () => {
+    const source = { key: 'cap/file', kind: 'browser_handle' as const, locator: 'cap/file', display_path: 'Music/one.mp3' };
+    const entry: ProbeMediaInput = { source, source_revision: '10:3', kind: 'audio', metadata: { title: 'One' } };
+    expect(buildAddMediaCommand([entry])).toEqual({ kind: 'add', media: [entry] });
+    expect(JSON.parse(serializeCatalogCommand(buildAddMediaCommand([entry])))).toEqual({
+      kind: 'add',
+      media: [entry]
+    });
+    expect(() => buildAddMediaCommand([])).toThrow('1..256');
+    expect(() => buildAddMediaCommand(new Array(257).fill(entry))).toThrow('1..256');
+    expect(() =>
+      buildAddMediaCommand([{ ...entry, source_revision: '' }])
+    ).toThrow();
   });
 });

@@ -53,9 +53,9 @@ import type { CoreProfileQueueState } from './queue-snapshot';
  *   `${revision}:${uuid}/${scope}` after, enabling core receipt-age checks)
  *   and multiplexes the `result` through the shared `EngineRequestTable`.
  * - `catalog(command)` posts `{type:'catalog', command, request}` for core
- *   catalog mutations (favorite/rate/bookmark/remove) through the same table.
- *   Scan/probe-owned commands (`add`/`root`/`finish_scan`) have no client
- *   helper yet.
+ *   catalog mutations (favorite/rate/bookmark/remove, plus `add` built by
+ *   `buildAddMediaCommand` and root commands) through the same table.
+ *   Worker-owned `finish_scan` stays on the `finishScan` helper.
  * - `queryCatalog(query)` posts `{type:'catalog_query', query, request}` and
  *   feeds the returned page into the read-only catalog facade (newer
  *   revisions win). Full Rust rows are projected to the facade's

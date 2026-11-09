@@ -1,5 +1,6 @@
 import { toSvelteRating } from './catalog-snapshot';
 import { buildScanSettings, validateRootInput, type CoreRootInput } from './scan-roots';
+import { validateProbeMediaInput, type ProbeMediaInput } from './probe-input';
 import type { CoreSourceReference } from './queue-snapshot';
 
 /**
@@ -9,8 +10,8 @@ import type { CoreSourceReference } from './queue-snapshot';
  * remains the only catalog authority. This module pins the JSON contract for
  * user facts (favorite, rate, bookmark, remove-bookmark, remove media) plus
  * managed-root lifecycle (`root`, `remove_root`) built from the scan-roots
- * boundary. Media `add` and scan `finish_scan` stay probe/worker-owned with
- * wire types only.
+ * boundary and media `add` built from the probe-input boundary. Scan
+ * `finish_scan` stays worker-owned with a wire type only.
  *
  * JSON shapes mirror `libzci/consumers/crude-pwa/src/catalog-types.ts` and
  * the Rust `#[serde(tag = "kind", rename_all = "snake_case")]` envelope.
@@ -19,6 +20,7 @@ import type { CoreSourceReference } from './queue-snapshot';
 export const CATALOG_MAX_ID = 9_007_199_254_740_991;
 export const CATALOG_MAX_BOOKMARK_LABEL = 4_096;
 export const CATALOG_MAX_REMOVE_BATCH = 10_000;
+export const CATALOG_MAX_ADD_BATCH = 256;
 
 export type CoreCatalogCommand =
   | { kind: 'favorite'; media: number; subsong: number | null; favorite: boolean }
@@ -34,8 +36,8 @@ export type CoreCatalogCommand =
   | { kind: 'remove'; media: number[] }
   | { kind: 'root'; root: CoreRootInput }
   | { kind: 'remove_root'; root: number }
-  // Probe/worker-owned commands: wire types only, no Svelte builders yet.
-  | { kind: 'add'; media: unknown[] }
+  // Worker-owned scan command: wire type only, no Svelte builder yet.
+  | { kind: 'add'; media: ProbeMediaInput[] }
   | { kind: 'finish_scan'; token: string };
 
 function isValidCatalogId(value: unknown): value is number {
@@ -173,6 +175,20 @@ export function buildAddRootCommand(input: SvelteRootInput): CoreCatalogCommand 
 export function buildRemoveRootCommand(rootId: number): CoreCatalogCommand {
   if (!isValidCatalogId(rootId)) throw new Error(`Invalid managed root id: ${String(rootId)}`);
   return { kind: 'remove_root', root: rootId };
+}
+
+/**
+ * Build a catalog `add` command from probed media inputs (picker `Add`
+ * flows and scan fallbacks share it). Core upserts `1..256` entries per
+ * command; larger corpora must be split caller-side (see `scan-staging.ts`
+ * for the `stage_scan` path).
+ */
+export function buildAddMediaCommand(media: ProbeMediaInput[]): CoreCatalogCommand {
+  if (!Array.isArray(media) || media.length === 0 || media.length > CATALOG_MAX_ADD_BATCH) {
+    throw new Error(`Invalid add batch: expected 1..${CATALOG_MAX_ADD_BATCH} media inputs`);
+  }
+  for (const entry of media) validateProbeMediaInput(entry);
+  return { kind: 'add', media: [...media] };
 }
 
 /** Serialize a catalog command for the owner-worker `catalog` channel. */
