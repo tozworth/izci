@@ -229,22 +229,31 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-nineteenth slice, full suite 2026-11-09)
+## Last verification (2026-11-10 evidence round, full suite + Helium)
 
-Windows x64 (boundary quality gate; no default behavior
-change; transport evidence below is retained history, not rerun):
+Windows x64 (docs-only evidence; no code, worker, transport, or default
+behavior change):
 
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 310 files / 1,768 tests passed.
-- `npm run test:quality-tools`: 11 passed (was 9, +2 boundary assertions).
+- `npm run test:quality-tools`: 11 passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
+- Fresh headless Helium smoke (production `dist/` preview, temporary port,
+  `?libzci-profile=1`, fresh temp profile, muted): title `izci`, `Add files`
+  renders, file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`,
+  `profile-owner.worker-*.js` requested with a live worker target, zero
+  page/console errors.
+- Manual headed-Helium run (throwaway profile, same URL): real local tracks
+  from `C:\Users\Toz\Music` spanning ordinary streams, OpenMPT modules and
+  Hively modules all played fine (load/play/pause/seek/resume through the
+  Svelte `WebEngine` transport).
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
-- Retained transport history (muted headless Chromium, production `dist/`
-  preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
-  resume with no page/console errors; `snapshot.test.ts` + Hively inspection
-  coverage.
+- Older retained transport history (muted headless Chromium, production
+  `dist/` preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3`
+  play/pause/seek/resume with no page/console errors; `snapshot.test.ts` +
+  Hively inspection coverage.
 
 Pure-seam results do not establish physical Android/background, GNU/Linux,
 installed-PWA lifecycle, or long-duration ownership-loss behavior for the

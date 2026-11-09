@@ -1,5 +1,34 @@
 # libzci implementation log
 
+## 2026-11-10: A2 verification — Svelte end-to-end playback + live worker smoke
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice).
+This slice does not close A2.
+
+- Full suite rerun on Windows x64 (this round, no browser): `npm run check`
+  0 errors, 0 warnings; `npm test` 310 files / 1,768 tests passed;
+  `npm run test:quality-tools` 11 passed; `npm run quality:architecture`
+  exit 0; `npm run build` passed (PWA precache 182 entries, 19,575.98 KiB).
+- Fresh headless Helium smoke against production `dist/` preview on a
+  temporary port with `?libzci-profile=1` (fresh temp profile, muted,
+  scratch Playwright script via the crude-pwa harness, deleted after the
+  run): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk is requested and a matching worker
+  target is alive, zero page/console errors.
+- Manual headed-Helium run in the throwaway profile (same URL, user-driven,
+  profile worker running alongside): real local tracks from
+  `C:\Users\Toz\Music` spanning ordinary streams, OpenMPT modules and Hively
+  modules all played fine (load/play/pause/seek/resume through the Svelte
+  `WebEngine` transport). Preview `:5199` and the throwaway Helium window
+  stay up for continued manual verification.
+- Still open (unchanged): real-file ingest/restore/scans with OPFS reopen
+  and owner loss/handoff, installed/offline launch, persistence cutover to
+  OPFS-as-truth, remaining domain wiring, and the explicit gaps (ordinary
+  stream playback-rate, Hively tempo/pitch/repeat, full core
+  normalization/ReplayGain ownership).
+
 ## 2026-11-09: A2 hundred-nineteenth slice — libzci boundary quality gate
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
