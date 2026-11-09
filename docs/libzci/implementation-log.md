@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-eleventh slice — up-next queueing intent map
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new mapper only; bindings untouched). This slice
+does not close A2.
+
+- Audited the queueing seam: the legacy `up-next` store is a client-side
+  ordered string-id list (front/end adds, remove, clear) while core owns the
+  queued list (one `up_next` per occurrence plus `clear_up_next`, snapshot
+  `up_next` as the rendered order). There is no batch queue command, so a
+  future call site could invent batch semantics or reorder multi-adds.
+- New `queue-upnext-map.ts`: `planUpNextCommand` maps `queueNext` →
+  `up_next(id)` and `clearQueued` → `clear_up_next`; `planUpNextBatch`
+  maps a non-empty occurrence list to one `up_next` command per entry, in
+  order. Validation reuses the command builders. Pure, no stores or audio.
+- New `queue-upnext-map.test.ts` pins both intents, batch order, invalid
+  occurrence/empty-batch rejections, and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-upnext-map`, `queue-navigation-map`): 10 passed.
+- Full verification rerun 2026-11-09 (slice 111): `npm test` 303 files /
+  1737 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-tenth slice — manual navigation intent map
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
