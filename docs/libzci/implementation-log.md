@@ -29,6 +29,11 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`forwarded-execution/owner-client/elected-binding`): 29 passed.
+- Full verification rerun 2026-11-09 (slice 98): `npm test` 294 files /
+  1,692 tests passed (clean rerun after one transient 1 ms wall-clock flake
+  in unrelated `multiplayer-render-playback-math`); `npm run build` passed
+  (PWA precache 182 entries, 19,562.27 KiB);
+  `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 ninety-seventh slice — forwarded request contract
 
