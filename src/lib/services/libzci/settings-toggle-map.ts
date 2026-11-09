@@ -1,4 +1,5 @@
 import type { RepeatMode } from '$lib/types';
+import type { SvelteSettingsSnapshot } from './settings-mapping';
 
 /**
  * Settings-toggle intent dispatcher for the A2 Svelte adoption.
@@ -16,9 +17,10 @@ import type { RepeatMode } from '$lib/types';
  * - `toggleRestartOnPrevious` (current flag) → flipped flag (the row mapper
  *   turns enabled into 3 s and disabled into 600 s).
  *
- * Pure: no stores, no posting, no rows. The caller still maps the result
- * through `svelteSettingsToCore` and posts it via the settings sync. Not
- * wired into production yet.
+ * Pure: no stores, no posting, no rows. `applySettingsToggle` folds the
+ * result into a snapshot so the existing chain (`svelteSettingsToCore` →
+ * `buildSettingsCommand` → `SettingsSync`) carries it; not wired into
+ * production yet.
  */
 
 export type SettingsToggleIntent =
@@ -34,6 +36,33 @@ export type SettingsToggleResult =
 function checkFlag(value: boolean, field: string): void {
   if (typeof value !== 'boolean') {
     throw new Error(`Invalid settings toggle ${field}: expected boolean, got ${String(value)}`);
+  }
+}
+
+/**
+ * Fold one toggle result into a settings snapshot. Only the toggled field
+ * changes; every other field (volume, mute, ReplayGain, play counts)
+ * carries through untouched into the existing row mapping.
+ */
+export function applySettingsToggle(
+  snapshot: SvelteSettingsSnapshot,
+  toggle: SettingsToggleResult
+): SvelteSettingsSnapshot {
+  switch (toggle.setting) {
+    case 'shuffle':
+      return {
+        ...snapshot,
+        queuePlaybackOptions: { ...snapshot.queuePlaybackOptions, shuffle: toggle.value }
+      };
+    case 'repeatMode':
+      return {
+        ...snapshot,
+        queuePlaybackOptions: { ...snapshot.queuePlaybackOptions, repeatMode: toggle.value }
+      };
+    case 'restartOnPrevious':
+      return { ...snapshot, restartCurrentTrackOnPrevious: toggle.value };
+    default:
+      throw new Error(`Invalid settings toggle result: ${String((toggle as { setting?: unknown }).setting)}`);
   }
 }
 

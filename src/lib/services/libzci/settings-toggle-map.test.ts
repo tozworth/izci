@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { planSettingsToggle } from './settings-toggle-map';
+import { buildSettingsCommand } from './queue-commands';
+import { applySettingsToggle, planSettingsToggle } from './settings-toggle-map';
+import { svelteSettingsToCore, type SvelteSettingsSnapshot } from './settings-mapping';
+
+function snapshot(): SvelteSettingsSnapshot {
+  return {
+    queuePlaybackOptions: { shuffle: false, repeatMode: 'off' },
+    restartCurrentTrackOnPrevious: true,
+    volume: 0.8,
+    mute: false,
+    replayGainMode: 'track',
+    replayGainPreampDb: 0,
+    playCountThresholdSeconds: 30
+  };
+}
 
 describe('settings-toggle intent dispatcher', () => {
   it('flips shuffle both ways', () => {
@@ -49,5 +63,35 @@ describe('settings-toggle intent dispatcher', () => {
 
   it('rejects unknown intents', () => {
     expect(() => planSettingsToggle({ action: 'resetAll' } as never)).toThrow('settings-toggle intent');
+  });
+});
+
+describe('settings-toggle snapshot applier', () => {
+  it('folds each toggle into a copy, leaving other fields untouched', () => {
+    const before = snapshot();
+    const shuffled = applySettingsToggle(before, { setting: 'shuffle', value: true });
+    expect(shuffled.queuePlaybackOptions.shuffle).toBe(true);
+    expect(shuffled.queuePlaybackOptions.repeatMode).toBe('off');
+    expect(shuffled.restartCurrentTrackOnPrevious).toBe(true);
+    expect(shuffled.volume).toBe(0.8);
+    expect(before.queuePlaybackOptions.shuffle).toBe(false);
+    const repeated = applySettingsToggle(before, { setting: 'repeatMode', value: 'all' });
+    expect(repeated.queuePlaybackOptions.repeatMode).toBe('all');
+    expect(repeated.queuePlaybackOptions.shuffle).toBe(false);
+    const restarted = applySettingsToggle(before, { setting: 'restartOnPrevious', value: false });
+    expect(restarted.restartCurrentTrackOnPrevious).toBe(false);
+    expect(restarted.queuePlaybackOptions).toEqual(before.queuePlaybackOptions);
+  });
+
+  it('chains toggle, row mapping, and command builders end to end', () => {
+    const toggled = applySettingsToggle(snapshot(), planSettingsToggle({ action: 'cycleRepeat', repeatMode: 'off' }));
+    const row = svelteSettingsToCore(toggled);
+    expect(row.repeat).toBe('all');
+    const command = buildSettingsCommand(row);
+    expect(command).toEqual({ kind: 'settings', settings: row });
+  });
+
+  it('rejects unknown toggle results', () => {
+    expect(() => applySettingsToggle(snapshot(), { setting: 'volume' } as never)).toThrow('toggle result');
   });
 });
