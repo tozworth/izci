@@ -19,7 +19,7 @@ import type { CoreSourceReference } from './queue-snapshot';
 
 export const CATALOG_MAX_ID = 9_007_199_254_740_991;
 export const CATALOG_MAX_BOOKMARK_LABEL = 4_096;
-export const CATALOG_MAX_REMOVE_BATCH = 10_000;
+export const CATALOG_MAX_REMOVE_BATCH = 256;
 export const CATALOG_MAX_ADD_BATCH = 256;
 
 export type CoreCatalogCommand =

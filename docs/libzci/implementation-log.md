@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-third slice — remove batch alignment and core cross-check
+
+Status: **implemented; check/test/build/Rust evidence passed**. No worker
+or transport changes. This slice does not close A2.
+
+- Cross-reading `catalog/mutation.rs` against the Svelte boundary found a
+  real mismatch: core `Remove` enforces `1..256` (`MAX_BATCH`), but
+  `CATALOG_MAX_REMOVE_BATCH` allowed `1..10000` — oversized Svelte removes
+  would fail core-side after passing document validation. The constant is
+  now 256 (add already matched); neighboring bounds re-audited against core
+  and crude (append/queue totals, request ids, scan/probe/staging/job
+  budgets, lyric/artwork/rendition caps) with no further drift.
+- Extended `catalog-commands.test.ts` with 256-accept/257-reject coverage.
+- Cross-evidence: `cargo test -p libzci --lib` with the project-local
+  toolchain — 57 passed, 0 failed.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`catalog-commands`): 6 passed.
+
 ## 2026-11-09: A2 eighty-second slice — source-reference leaf module
 
 Status: **implemented; check/test/build/quality evidence passed**. No

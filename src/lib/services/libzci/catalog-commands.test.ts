@@ -75,7 +75,11 @@ describe('core catalog user-facts boundary', () => {
     expect(() => buildBookmarkCommand(7, null, Number.NaN, 'x')).toThrow();
     expect(() => buildBookmarkCommand(7, null, 1, 'x'.repeat(4097))).toThrow();
     expect(() => buildRemoveBookmarkCommand(0)).toThrow();
-    expect(() => buildRemoveMediaCommand([])).toThrow();
+    expect(() => buildRemoveMediaCommand([])).toThrow('1..256');
+    const full = buildRemoveMediaCommand(Array.from({ length: 256 }, (_, index) => index + 1));
+    expect(full).toMatchObject({ kind: 'remove' });
+    expect((full as { media: number[] }).media).toHaveLength(256);
+    expect(() => buildRemoveMediaCommand(Array.from({ length: 257 }, (_, index) => index + 1))).toThrow('1..256');
   });
 
   it('pins managed-root wire shapes with reusable references', () => {    const source = { key: 'cap/root', kind: 'browser_handle' as const, locator: 'cap/root', display_path: 'Music' };
