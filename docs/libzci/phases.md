@@ -10,7 +10,7 @@ pass. See the build/runtime rule in [README](README.md).
 ## Done: R1–M3 cliffnotes
 
 All started open at `168874dd`. Details are history in the
-[implementation log](implementation-log.md).
+[pre-monster-phase archive](../../archive/libzci/implementation-log-pre-monster-phase.md).
 
 | Milestone | Status | One-liner |
 | --- | --- | --- |

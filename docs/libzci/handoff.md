@@ -33,7 +33,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
 - R1–M3 are done; details are history in the
-  [implementation log](implementation-log.md). Do not restart recovery work.
+  [pre-monster-phase archive](../../archive/libzci/implementation-log-pre-monster-phase.md). Do not restart recovery work.
 
 ## Where we are
 
