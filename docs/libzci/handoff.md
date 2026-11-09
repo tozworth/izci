@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 sixty-fourth slice)
+# Handoff — 2026-11-09 (A2 sixty-fifth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `34744f51` (`Compose scan run orchestration for A2`).
+- Implementation commit: `803b6b31` (`Add catalog add command builder for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -56,7 +56,7 @@ staging/filter/run landed since):
   no-pending gate, frame→second conversion), transport guards.
 - Catalog/library: snapshot probe + read-only facade (rating `0..10` →
   half-star), user-facts commands (favorite/rate/bookmark/remove) + rating
-  mapping, query boundary, groups boundary + view mapping (years/folders
+  mapping, `add` builder from probe inputs (`1..256` per command), query boundary, groups boundary + view mapping (years/folders
   shell-side), bookmarks boundary + sorting, image-sequence boundary +
   stepping, managed scan-roots boundary + folder mapping, root command
   builders, capability stage keys, ingest request boundary, probe input
@@ -131,6 +131,7 @@ Recent commits (this session, oldest first):
 | `d9acba16` | Pin scan staging splitter |
 | `48f2d046` | Pin scan extension filter |
 | `34744f51` | Compose scan run orchestration |
+| `803b6b31` | Add catalog add command builder |
 
 ## Remaining work and caveats
 
@@ -162,16 +163,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the sixty-fourth slice)
+## Last verification (rerun for the sixty-fifth slice)
 
-Windows x64 (scan run pure + binding flag-gated; no default behavior
+Windows x64 (add builder pure + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 274 files / 1,607 tests passed.
+- `npm test`: 274 files / 1,608 tests passed.
 - `npm run build`: passed. PWA precache: 179 entries, unchanged (pure seam;
   no new production import).
-- Focused vitest (`scan-run`): 4 passed.
+- Focused vitest (`catalog-commands/owner-client`): 23 passed.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
