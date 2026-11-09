@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 eighty-fourth slice)
+# Handoff — 2026-11-09 (A2 eighty-fifth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0928c083` (`Reject empty request revision prefixes for A2`).
+- Implementation commit: `7ca4f17a` (`Pin engine normalization/play-count observation for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -164,6 +164,7 @@ Recent commits (this session, oldest first):
 | `2bac7d85` | Extract source-reference leaf to break import cycle |
 | `54fdbbe4` | Align catalog remove batch with core MAX_BATCH |
 | `0928c083` | Reject empty request revision prefixes |
+| `7ca4f17a` | Pin engine normalization/play-count observation |
 
 ## Remaining work and caveats
 
@@ -194,15 +195,15 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the eighty-fourth slice)
+## Last verification (rerun for the eighty-fifth slice)
 
-Windows x64 (request-age fidelity + binding flag-gated; no default behavior
+Windows x64 (engine observation + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 284 files / 1,655 tests passed.
-- `npm run build`: passed. PWA precache: 182 entries (19,561.92 KiB).
-- Focused vitest (`durable-request/owner-client`): 25 passed.
+- Focused vitest (`engine-observation/snapshot/normalization/play-counts`): 11 passed.
+- `npm run quality:architecture`: exit 0.
+- `npm test` / `npm run build`: retained history (284 files / 1,655 tests passed; PWA precache 182 entries), not rerun for this pure-boundary slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
