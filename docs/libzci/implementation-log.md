@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-seventh slice — document dispatch composer
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new composer only; bindings untouched). This slice
+does not close A2.
+
+- Audited the tick-to-post seam: `DocumentTickLoop` yields the checkpoint +
+  Ended advance from one snapshot, `resolveQueuePlayback` resolves the live
+  `File` from the same load, and `buildTrackItemForPlayback` builds the
+  transport DTO — but no module pins their dispatch order, so future loop
+  wiring could post checkpoints after the advance or load a stale file.
+- New `document-dispatch.ts`: `planDocumentDispatch` carries the tick
+  checkpoint first, then the Ended `next` advance (crude `finished` order);
+  `load` is present only when restore says `play` with a resolved playable
+  load (`play` without one throws); adapter validation still guards slipped
+  kinds; all other restore actions yield no load. Pure, no posting or audio.
+- New `document-dispatch.test.ts` pins play + checkpoint with metadata,
+  throttled-hold load without commands, Ended checkpoint-before-advance with
+  no load, access-wait silence, and play-without-resolution rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-dispatch`, `document-tick-loop`, `queue-track-adapter`): 16 passed.
+- Full verification rerun 2026-11-09 (slice 107): `npm test` 299 files /
+  1715 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-sixth slice — queue-load playback adapter
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
