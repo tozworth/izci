@@ -23,6 +23,9 @@ Evidence on Windows x64 (no browser, no device):
 
 - `npm run check`: 0 errors, 0 warnings.
 - Focused vitest (`transport-sync`): 5 passed.
+- Full verification rerun 2026-11-09: `npm test` 290 files / 1,680 tests passed;
+  `npm run build` passed (PWA precache 182 entries, 19,561.92 KiB);
+  `npm run quality:architecture` exit 0.
 
 ## 2026-11-09: A2 ninety-first slice — catalog add input builder
 

@@ -202,14 +202,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the ninety-second slice)
+## Last verification (rerun for the ninety-second slice, full suite 2026-11-09)
 
 Windows x64 (Ended advancement + binding flag-gated; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- Focused vitest (`transport-sync`): 5 passed.
-- `npm test` / `npm run build` / `quality:architecture`: retained history (287 files / 1,666 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
+- `npm test`: 290 files / 1,680 tests passed.
+- `npm run build`: passed. PWA precache: 182 entries (19,561.92 KiB).
+- `npm run quality:architecture`: exit 0.
+- Focused vitest (`transport-sync`): 5 passed (included in full suite).
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
