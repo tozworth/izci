@@ -1,5 +1,33 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-eighth slice — queue selection identity map
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new mapper only; bindings untouched). This slice
+does not close A2.
+
+- Audited the selection migration seam: legacy list UI selects `TrackItem`
+  string ids (`TrackSelection` ids/anchor/focus) while core queue rows are
+  numeric occurrence ids, with no pinned agreement — each future call site
+  could drift on unknown-id handling, ordering, dedupe, or anchor/focus
+  fallback during the cutover.
+- New `queue-selection-map.ts`: `mapSelectionToOccurrences` (injected id
+  map; unknown ids drop, order preserved, duplicates collapse, anchor/focus
+  fall to `null`) and `mapOccurrencesToSelection` (reverse map; unknown
+  occurrences drop; `focusId` is the last id, `anchorId` falls back to it
+  like stored-selection normalization). Pure, no stores or audio.
+- New `queue-selection-map.test.ts` pins order/anchor/focus mapping,
+  unknown-id drops, dedupe, empty and malformed inputs, reverse mapping,
+  and a forward/back round-trip.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-selection-map`, `document-dispatch`): 13 passed.
+- Full verification rerun 2026-11-09 (slice 108): `npm test` 300 files /
+  1723 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-seventh slice — document dispatch composer
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
