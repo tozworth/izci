@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-second slice — scan staging splitter
+
+Status: **implemented; check/focused-test evidence passed**. No enumeration
+calls, byte probing, worker `stage_scan` invocations, or reconciliation yet.
+This slice does not close A2.
+
+- New `scan-staging.ts` pins the pure `stage_scan` splitter before any scan
+  runs: greedy in-order fill into payloads capped at 256 entries and 4 MiB
+  of JSON (mirroring the core batch/byte budgets whose violations roll back
+  the batch without publishing membership); single entries over 4 MiB throw;
+  every emitted batch revalidates through the envelope + entry + cap gates.
+  Nothing enumerates, probes bytes, opens workers, or writes SQL.
+- New `scan-staging.test.ts` pins single-batch passthrough, the 256-entry
+  split, JSON-cap splitting across five ~1 MiB entries, and empty/token/
+  oversized rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-staging`): 4 passed.
+
 ## 2026-11-09: A2 sixty-first slice — scan enumeration boundary
 
 Status: **implemented; check/focused-test evidence passed**. No byte probing,
