@@ -1,5 +1,25 @@
 # libzci implementation log
 
+## 2026-11-09: A2 sixty-sixth slice — transient job budget
+
+Status: **implemented; check/focused-test evidence passed**. No file reads,
+decoding, worker wiring, or cache writes yet. This slice does not close A2.
+
+- New `transient-jobs.ts` pins the pure on-demand job budget before any job
+  runs: at most 4 active jobs per registry (one instance each for lyrics,
+  artwork, and renditions worker-side, mirroring the crude owner), optional
+  `≤128`-char rendition scopes, token claim/finish, per-token and
+  scoped/all cancellation (slots release on finish so in-flight workers
+  observe the flag), fail-closed `isCancelled` for unknown tokens. Nothing
+  reads files, decodes bytes, opens workers, or writes caches.
+- New `transient-jobs.test.ts` pins the 4-job budget, claim/release/unknown
+  paths, and token/scope/all cancellation.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`transient-jobs`): 3 passed.
+
 ## 2026-11-09: A2 sixty-fifth slice — catalog add command builder
 
 Status: **implemented; check/focused-test evidence passed**. No picker calls,
