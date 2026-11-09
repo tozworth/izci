@@ -1,5 +1,34 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-fifth slice — document tick loop driver
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new composer only; bindings untouched). This slice
+does not close A2.
+
+- Audited the document tick path: `planDocumentTick` pins the single-tick
+  agreement (playback observation + restore plan + progress checkpoint +
+  once-per-generation Ended advance), but `lastSentAt`/`lastEndedGeneration`
+  stay caller-side with no production owner — throttle and `next(ended:true)`
+  timing could drift between future call sites.
+- New `document-tick-loop.ts`: `DocumentTickLoop` owns the timing across
+  ticks (progress `lastSentAt`, handled Ended generation); the Ended final
+  checkpoint suppresses the throttled progress duplicate in the same tick
+  (both derive from the same timeline position); any issued checkpoint
+  refreshes `lastSentAt`; `markGeneration` advances the handled generation.
+  `reset` clears both. No posting, storage, timers, or audio.
+- New `document-tick-loop.test.ts` pins throttle across ticks, Ended
+  once-per-generation with progress suppression, `checking`-access hold, and
+  reset.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-tick-loop`, `document-tick`, `transport-sync`): 13 passed.
+- Full verification rerun 2026-11-09 (slice 105): `npm test` 297 files /
+  1703 tests passed; `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+
 ## 2026-11-09: A2 hundred-fourth slice — forwarded round-trip
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
