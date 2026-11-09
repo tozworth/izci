@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventieth slice)
+# Handoff — 2026-11-09 (A2 seventy-first slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `6ed039c0` (`Add facts-only probe worker and pool for A2`).
+- Implementation commit: `16556f38` (`Execute scans in the profile owner worker for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -80,9 +80,9 @@ landed since):
   client + `access`/`scan` readables + unified observation; worker protocol
   pins all channels including lifecycle; worker owns OPFS/SQLite `WebProfile`,
   capabilities, file map, staging, ingest append/select, and snapshot
-  publication (transport/scan-execution/jobs open); `src/main.ts` spawns
-  `default` only when flagged, emitting the worker chunk without changing
-  default behavior.
+  publication (transport/jobs open, scan execution live but file-evidence
+  pending); `src/main.ts` spawns `default` only when flagged, emitting the
+  worker chunks without changing default behavior.
 - Profile ownership: fresh `izci-v1` namespaces (OPFS/channel/lock/IDB) with
   name validation, OPFS/SQLite pool layout + error mapping, capability
   registry + staging/GC, JSON/BigInt routing boundary, single-owner election
@@ -143,17 +143,17 @@ Recent commits (this session, oldest first):
 | `62d88ceb` | Pin launch-scan ordering |
 | `9c9e7105` | Pin election client state machine |
 | `6ed039c0` | Add facts-only probe worker and pool |
+| `16556f38` | Execute scans in the profile owner worker |
 
 ## Remaining work and caveats
 
-1. **Wire locks/channels onto the election boundary and attach transport.**
-   The protocol, budgets, timeouts, and dedup keys are pinned pure, but no
-   code opens BroadcastChannels, Web Locks, or output ports yet. Next: lock
-   acquisition + channel announce/hello/snapshot/ack, `attach`/`context`
-   output wiring, restore/materialization (`QueueLoad` →
-   `resolveQueuePlayback` → transport), checkpoints (2 s throttle +
-   play-count `syncPlayback`), and scan execution (probe `MediaInput`/
-   `Metadata` normalization, `stage_scan`, enumeration, reconciliation).
+1. **Evidence the live worker, then cut over and attach transport.** Scan
+   execution is wired but has no real-file run yet: muted-Chromium
+   `?libzci-profile=1` runs for ingest/restore/scans with real local files,
+   OPFS reopen, owner loss/handoff, and installed/offline launch. Then cut
+   persistence over (OPFS as truth), wire locks/channels onto the election
+   boundary, and attach transport (`attach`/`context`, restore/
+   materialization, checkpoints with play-count `syncPlayback`).
 2. **Cut over persistence and file access.** OPFS profile as truth (Svelte
    IDBs become migration sources/read caches); real `File`/FSA/native access
    with one profile owner; staged scans reconciling only their root; orphan
@@ -174,17 +174,17 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventieth slice)
+## Last verification (rerun for the seventy-first slice)
 
-Windows x64 (probe worker unreferenced — no chunk yet — plus binding
+Windows x64 (worker execution wired but file-unevidenced, binding
 flag-gated; no default behavior change; transport evidence below is retained
 history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: 279 files / 1,627 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries, unchanged (probe pool
-  unreferenced in production; chunk lands with owner wiring).
-- Focused vitest (`scan-probe`): 4 passed.
+- `npm run build`: passed. PWA precache: 179 entries (19,511 KiB) with the
+  nested `scan-probe.worker` chunk alongside the grown profile worker.
+- Real local-file scan/ingest/restore runs remain the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
   resume with no page/console errors; `snapshot.test.ts` + Hively inspection
