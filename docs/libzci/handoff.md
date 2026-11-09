@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-sixth slice)
+# Handoff — 2026-11-09 (A2 hundred-seventh slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0bf9508b` (`Pin queue-load playback adapter for A2`).
+- Implementation commit: `2bf144b7` (`Pin document dispatch composer for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -186,6 +186,7 @@ Recent commits (this session, oldest first):
 | `c575db43` | Pin owner+follower forwarding round-trip |
 | `1cc7fd43` | Pin document tick loop driver |
 | `0bf9508b` | Pin queue-load playback adapter |
+| `2bf144b7` | Pin document dispatch composer |
 
 ## Remaining work and caveats
 
@@ -216,13 +217,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-sixth slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-seventh slice, full suite 2026-11-09)
 
-Windows x64 (queue-load playback adapter; no default behavior
+Windows x64 (document dispatch composer; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 298 files / 1,710 tests passed.
+- `npm test`: 299 files / 1,715 tests passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
