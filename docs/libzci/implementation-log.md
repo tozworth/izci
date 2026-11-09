@@ -1,5 +1,31 @@
 # libzci implementation log
 
+## 2026-11-09: A2 ninetieth slice — owner channel wiring
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes. This slice does not close A2.
+
+- Audited the crude `BrowserRuntime` lock/channel flow against the Svelte
+  `election-client` state machine: one Web Lock (`lockNameForProfile`) holds
+  the owner, one BroadcastChannel (`channelNameForProfile`) carries
+  `hello`/`owner`/`snapshot`/`ack`/`error`/`request`/`result`, and the 1 s tick
+  drives liveness. Svelte pinned names/protocol/state but had no glue.
+- New `owner-channel.ts` owns only the glue with injected browser effects:
+  `acquire()` resolves on the ownership decision (owner announce vs client
+  hello) while the granted lock stays held until `close()` (crude `release`
+  gate); `handleMessage`/`tick`/`publish`/`request` route through
+  `handleElectionMessage`/`tickElection`/`publishElectionObservation`/
+  `enqueueElectionRequest` with shared effect application. Timers stay on the
+  caller; workers, OPFS/SQLite and audio remain untouched.
+- New `owner-channel.test.ts` pins namespace validation, owner/client
+  acquisition, hello→snapshot→ack routing, owner request execution, malformed
+  tolerance, tick liveness, and post-close silence.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`owner-channel`): 6 passed.
+
 ## 2026-11-09: A2 eighty-ninth slice — document tick composer
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
