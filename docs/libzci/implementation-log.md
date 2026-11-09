@@ -1,5 +1,43 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-fourth slice — output-level intent dispatcher
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new dispatcher only; bindings
+untouched). This slice does not close A2.
+
+- Audited the output-level seam: the owner client pins `volume` / `mute`
+  queue commands (linear `0..1` volume, strict-boolean mute) while the shell
+  keeps the gain curve (`sliderVolumeToGain` plus the logarithmic-volume
+  tweak) and transient mute state — but level UI had no single agreement on
+  which builder serves the slider vs the mute button vs a toggle, so future
+  wiring could drift on percent-vs-linear domains or toggle polarity.
+- New `output-level-map.ts`: `planOutputLevelCommand` maps `setVolume` →
+  `volume` command (stored linear domain; the log curve stays at the gain
+  stage), `setMute` → `mute` command (explicit boolean), and `toggleMute` →
+  `mute` with flipped polarity from the current transient state. Validation
+  reuses the command builders. Pure, no stores or audio.
+- New `output-level-map.test.ts` pins full-domain volume mapping, explicit
+  mute mapping, toggle polarity both ways, out-of-domain rejections
+  (negative/over-range/NaN, non-boolean mute), and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`output-level-map`, `entry-reads-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 124): `npm test` 315 files /
+  1793 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-third slice — entry-reads intent dispatcher
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
