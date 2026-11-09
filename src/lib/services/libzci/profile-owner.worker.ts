@@ -393,6 +393,18 @@ async function handleIngest(message: {
     access = 'granted';
     publish();
     reply(message.request, outcome, 'ingest');
+  } catch (error) {
+    // Staged handles without a SQL commit would orphan as pending entries:
+    // release this batch first so recovery can see them, then drop whatever
+    // core does not reference (in-flight keys of concurrent ops stay
+    // protected by the shared staging counts).
+    staging.release(staged);
+    try {
+      await handles.recoverReferenced(isLiveKey, staging);
+    } catch (recoveryError) {
+      self.postMessage({ type: 'error', detail: `Ingest capability cleanup failed: ${failureDetail(recoveryError)}` });
+    }
+    throw error;
   } finally {
     staging.release(staged);
   }

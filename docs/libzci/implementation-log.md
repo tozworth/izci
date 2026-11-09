@@ -1,5 +1,26 @@
 # libzci implementation log
 
+## 2026-11-09: A2 eighty-first slice — ingest orphan recovery
+
+Status: **implemented; check/test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- Audit found failed ingests orphaned staged handles as pending IDB entries:
+  `handleIngest` released only the in-memory refcounts while uncommitted
+  capability rows survived until the next reload/scan recovery. The failure
+  path now releases the batch first (concurrent ops stay protected by the
+  shared staging counts) and best-effort recovers unreferenced capabilities
+  against live SQL — committed appends keep their handles, uncommitted
+  staging is dropped. Worker-only change; no protocol or client impact.
+
+Evidence on Windows x64 (no browser, no device; worker execution has no
+unit run):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 283 files / 1,653 tests passed.
+- `npm run build`: passed (see handoff precache).
+
 ## 2026-11-09: A2 eightieth slice — superseded scan rollback
 
 Status: **implemented; check/test/build evidence passed, no browser
