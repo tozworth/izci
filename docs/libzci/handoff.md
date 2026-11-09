@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 seventy-second slice)
+# Handoff — 2026-11-09 (A2 seventy-third slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `21b7bc5a` (`Validate worker results in the owner client for A2`).
+- Implementation commit: `b37ea971` (`Validate snapshot profiles in the owner client for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -49,8 +49,8 @@ storage/capability/routing/binding/election/checkpoint/probe-input/scan-walk/
 staging/filter/run/add/jobs/worker-adapters/launch/election-client/probe
 landed since):
 
-- Queue: snapshot probe + read-only facade (+ `catalog_revision`), command
-  boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
+- Queue: snapshot probe + validated snapshots + read-only facade (+
+  `catalog_revision`), command boundary (all 12 `QueueCommand`s, settings mapping), durable request ids
   (revision-prefixed + 128-revision window), live-`File` source registry,
   `QueueLoad` → playback resolution (`access-required` vs `unsupported`),
   Svelte→core settings mapping, checkpoint schedule (2 s throttle, granted +
@@ -147,6 +147,7 @@ Recent commits (this session, oldest first):
 | `6ed039c0` | Add facts-only probe worker and pool |
 | `16556f38` | Execute scans in the profile owner worker |
 | `21b7bc5a` | Validate worker results in the owner client |
+| `b37ea971` | Validate snapshot profiles in the owner client |
 
 ## Remaining work and caveats
 
@@ -177,16 +178,16 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the seventy-second slice)
+## Last verification (rerun for the seventy-third slice)
 
-Windows x64 (result validation document-side + binding flag-gated; no
+Windows x64 (snapshot validation document-side + binding flag-gated; no
 default behavior change; transport evidence below is retained history, not
 rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 279 files / 1,629 tests passed.
-- `npm run build`: passed. PWA precache: 179 entries (19,514.91 KiB).
-- Focused vitest (`owner-client/catalog-snapshot/protocol`): 27 passed.
+- `npm test`: 279 files / 1,631 tests passed.
+- `npm run build`: passed. PWA precache: 179 entries (19,516.86 KiB).
+- Focused vitest (`owner-client/queue-snapshot/facade/store/observation`): 28 passed.
 - Real local-file scan/ingest/restore runs remain the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
   preview): `tone.ahx`/`tone.hvl`/`tone.mod`/`44100-1.mp3` play/pause/seek/
