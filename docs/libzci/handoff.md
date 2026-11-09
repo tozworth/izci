@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 hundred-thirteenth slice)
+# Handoff — 2026-11-09 (A2 hundred-fourteenth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `942a2fe3` (`Pin settings change detector for A2`).
+- Implementation commit: `644f9032` (`Pin append batch splitter for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -193,6 +193,7 @@ Recent commits (this session, oldest first):
 | `227d6350` | Pin up-next queueing intent map |
 | `3f74c1bf` | Pin queue order-edit intent map |
 | `942a2fe3` | Pin settings change detector |
+| `644f9032` | Pin append batch splitter |
 
 ## Remaining work and caveats
 
@@ -223,13 +224,13 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the hundred-thirteenth slice, full suite 2026-11-09)
+## Last verification (rerun for the hundred-fourteenth slice, full suite 2026-11-09)
 
-Windows x64 (settings change detector; no default behavior
+Windows x64 (append batch splitter; no default behavior
 change; transport evidence below is retained history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: 305 files / 1,746 tests passed.
+- `npm test`: 306 files / 1,751 tests passed.
 - `npm run build`: passed. PWA precache: 182 entries (19,575.98 KiB).
 - `npm run quality:architecture`: exit 0.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
