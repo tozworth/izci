@@ -127,4 +127,26 @@ describe('scan run orchestration', () => {
       runScan({ ...input(mockDir('Music', files)), check: () => { throw new Error('Scan cancelled'); } }, cancelling.adapters)
     ).rejects.toThrow('Scan cancelled');
   });
+
+  it('reports monotonic progress per entry and batch', async () => {
+    const root = mockDir('Music', [mockFile('one.mp3'), mockFile('notes.xyz'), mockFile('two.mp3')]);
+    const { adapters } = adaptersFor(async () => opusFacts());
+    const seen: { visited: number; accepted: number; ignored: number }[] = [];
+    const counts = await runScan(
+      {
+        ...input(root),
+        onProgress: ({ visited, accepted, ignored }) => seen.push({ visited, accepted, ignored })
+      },
+      adapters
+    );
+    expect(counts).toMatchObject({ visited: 3, accepted: 2, ignored: 1 });
+    expect(seen.length).toBeGreaterThan(0);
+    const last = seen[seen.length - 1]!;
+    expect(last).toEqual({ visited: 3, accepted: 2, ignored: 1 });
+    for (let index = 1; index < seen.length; index += 1) {
+      expect(seen[index]!.visited).toBeGreaterThanOrEqual(seen[index - 1]!.visited);
+      expect(seen[index]!.accepted).toBeGreaterThanOrEqual(seen[index - 1]!.accepted);
+      expect(seen[index]!.ignored).toBeGreaterThanOrEqual(seen[index - 1]!.ignored);
+    }
+  });
 });

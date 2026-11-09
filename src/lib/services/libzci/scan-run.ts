@@ -81,6 +81,12 @@ export interface ScanRunInput {
   settings: ScanRunSettings;
   token: string;
   check?: () => void;
+  /**
+   * Live progress reports (visited/accepted/ignored/staged snapshot after
+   * each entry and batch). Callers throttle snapshot publishing; the runner
+   * only reports.
+   */
+  onProgress?: (counts: ScanRunCounts) => void;
 }
 
 function defaultEnumerate(
@@ -106,6 +112,7 @@ export async function runScan(
   adapters: ScanRunAdapters
 ): Promise<ScanRunCounts> {
   const check = input.check ?? (() => undefined);
+  const report = (): void => input.onProgress?.({ ...counts });
   const counts: ScanRunCounts = { visited: 0, accepted: 0, ignored: 0, staged: 0, batches: 0 };
   const staged: ProbeMediaInput[] = [];
   for await (const entry of adapters.enumerate(input.root, { recursive: input.settings.recursive, check })) {
@@ -114,6 +121,7 @@ export async function runScan(
     const extension = scanExtensionForName(entry.handle.name);
     if (!shouldProbeExtension(extension, input.settings.verify_unknown, adapters.isKnownExtension)) {
       counts.ignored += 1;
+      report();
       continue;
     }
     let facts: ProbeFacts;
@@ -135,6 +143,7 @@ export async function runScan(
       const disposition = classifyProbeFailure(extension, input.settings.verify_unknown, kind || 'decoder-failure', adapters.isKnownExtension);
       if (disposition === 'ignore') {
         counts.ignored += 1;
+        report();
         continue;
       }
       throw error;
@@ -159,6 +168,7 @@ export async function runScan(
       );
     }
     counts.accepted += 1;
+    report();
   }
   if (staged.length > 0) {
     const batches = splitStageBatches(staged, input.token);
@@ -167,6 +177,7 @@ export async function runScan(
       await adapters.stageBatch(input.token, batch);
       counts.staged += batch.length;
       counts.batches += 1;
+      report();
     }
   }
   return counts;

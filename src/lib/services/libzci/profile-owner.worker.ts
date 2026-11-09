@@ -186,7 +186,21 @@ async function executeScanPlan(plan: CoreScanPlan): Promise<void> {
           verify_unknown: plan.root.config.settings.verify_unknown
         },
         token: plan.token,
-        check
+        check,
+        onProgress: (progress) => {
+          if (activeScan !== active) return;
+          scan = {
+            state: 'scanning',
+            root: plan.root.id,
+            visited: progress.visited,
+            accepted: progress.accepted,
+            ignored: progress.ignored,
+            detail: scan.detail
+          };
+          // One snapshot per 32 accepted files: a stalled document never
+          // grows a message queue behind a large scan.
+          if (progress.accepted % 32 === 0) publish();
+        }
       },
       {
         handles: { stage: (handle, key) => registry.stage(handle as never, key, protect) },

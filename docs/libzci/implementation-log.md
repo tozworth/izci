@@ -1,5 +1,25 @@
 # libzci implementation log
 
+## 2026-11-09: A2 seventy-fifth slice — live scan progress observation
+
+Status: **implemented; check/focused-test/build evidence passed, no browser
+execution yet**. Flag-gated; default behavior unchanged. This slice does not
+close A2.
+
+- `scan-run.ts` accepts an optional `onProgress` reporter (visited/accepted/
+  ignored/staged snapshot after each entry and batch); callers own throttling.
+- `profile-owner.worker.ts` reports run progress into the published scan
+  observation with per-32-accepted snapshot publishing (mirroring crude so a
+  stalled document never queues behind a large scan); final counts still land
+  on completion.
+- Extended `scan-run.test.ts` with monotonic per-entry/batch progress
+  coverage ending at the final counts.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`scan-run/worker-adapters`): 8 passed.
+
 ## 2026-11-09: A2 seventy-fourth slice — rendition cache boundary
 
 Status: **implemented; check/focused-test evidence passed**. No image
