@@ -1,5 +1,30 @@
 # libzci implementation log
 
+## 2026-11-09: A2 hundred-second slice — forwarded sending path
+
+Status: **implemented; check/test evidence passed**. No worker, transport, or
+default-behavior changes (new composer only; bindings untouched). This slice
+does not close A2.
+
+- Audited follower sending: `elected-binding.ts` fail-fasts client posts and
+  the owner can execute (`forwarded-execution.ts` + channel interception),
+  but no pure path maps a follower core message to an election send and back.
+  Election ids forbid `:`/`/` while core ids require them, so the mapping
+  must track both without leaking orphans.
+- New `forwarded-sending.ts`: `ForwardedSender.forward(message, revision)`
+  validates via `buildForwardedRequest`, registers a fresh election id, and
+  posts through the injected transport (throwing transports clean up
+  synchronously); `handleResult(electionId, outcome)` resolves the matching
+  send and ignores duplicates; `close` rejects teardown cleanly. Result
+  validation stays follower-side.
+- New `forwarded-sending.test.ts` pins send/resolve/duplicate, fail-fast
+  cleanup, teardown rejection, and invalid revision/type rejection.
+
+Evidence on Windows x64 (no browser, no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`forwarded-sending`): 2 passed.
+
 ## 2026-11-09: A2 hundred-first slice — owner executes forwarded requests
 
 Status: **implemented; check/test evidence passed**. Flag-gated only
