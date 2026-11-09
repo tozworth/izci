@@ -1,5 +1,43 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-ninth slice — document-dispatch posting step
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new posting step only; bindings
+untouched). This slice does not close A2.
+
+- Audited the tick pipeline: `planDocumentTick` yields the tick,
+  `planDocumentDispatch` composes the ordered commands plus the transport
+  load — but nothing pinned who posts the commands or what happens to the
+  load, so future loop wiring could post out of order, double-post the
+  advance, or leak the load onto the owner channel.
+- New `document-post.ts`: `postDocumentDispatch(client, dispatch)` posts
+  `dispatch.commands` in order (checkpoint first, then the Ended advance)
+  through `executeOwnerCommand` and returns the per-command outcomes; the
+  load stays caller-side for the transport and empty dispatches resolve
+  without touching the client. Pure posting policy; not wired into
+  production yet. The tick → dispatch → post chain is now fully pinned.
+- New `document-post.test.ts` pins in-order posting with outcomes, empty
+  dispatches resolving untouched, the load never reaching the owner
+  channel, and failure propagation after earlier posts landed.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-post`, `owner-command-dispatch`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 129): `npm test` 319 files /
+  1816 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twenty-eighth slice — owner-command router
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
