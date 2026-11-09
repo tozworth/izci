@@ -3,6 +3,8 @@ import {
   buildAddMediaCommand,
   serializeCatalogCommand
 } from './catalog-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreCatalogOutcome, CoreOwnerClient } from './owner-client';
 import {
   buildProbeMediaInput,
   probeKindForFacts,
@@ -37,6 +39,15 @@ import type { CoreSourceReference } from './queue-snapshot';
  * - every emitted batch revalidates through `buildAddMediaCommand`.
  *
  * Nothing here enumerates, probes bytes, opens workers, or writes SQL.
+  *
+  * The posting step (`postAddMediaBatches`) splits via the existing splitter
+  * (inheriting its count + 4 MiB envelope budgets and validation), builds one
+  * `add` command per batch, and posts sequentially through
+  * `executeOwnerCommand` — input order preserved, worker load bounded,
+  * mirroring `postRemoveMediaBatches` / `postAppendBatches` /
+  * `postIngestBatches` — collecting the owner outcomes (`add` is
+  * catalog-channel per the router). Validation throws before anything posts;
+  * a failing batch rejects after earlier batches landed.
  */
 
 export const CATALOG_ADD_MAX_JSON = 4 * 1024 * 1024;
@@ -104,6 +115,25 @@ export function splitAddMediaBatches(media: readonly ProbeMediaInput[]): ProbeMe
 /** Encoded length of one `add` command (validates the batch first). */
 function encodeAddCommandLength(batch: readonly ProbeMediaInput[]): number {
   return serializeCatalogCommand(buildAddMediaCommand([...batch])).length;
+}
+
+/**
+ * Split probed inputs and post every batch's `add` command in order through
+ * the owner client, collecting the owner outcomes. Posting stays sequential
+ * (input order preserved, worker load bounded — mirroring
+ * `postRemoveMediaBatches`); a failing batch rejects after earlier batches
+ * landed.
+ */
+export async function postAddMediaBatches(
+  client: CoreOwnerClient,
+  media: readonly ProbeMediaInput[]
+): Promise<CoreCatalogOutcome[]> {
+  const batches = splitAddMediaBatches(media);
+  const outcomes: CoreCatalogOutcome[] = [];
+  for (const batch of batches) {
+    outcomes.push((await executeOwnerCommand(client, buildAddMediaCommand([...batch]))) as CoreCatalogOutcome);
+  }
+  return outcomes;
 }
 
 /** Encode one batch to its `catalog` `add` command JSON (revalidates caps). */

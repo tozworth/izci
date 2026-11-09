@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildAddMediaCommand } from './catalog-commands';
+import { buildAddMediaCommand, type CoreCatalogCommand } from './catalog-commands';
 import type { ProbeMediaInput } from './probe-input';
-import { buildAddInputs, CATALOG_ADD_MAX_JSON, encodeAddMediaCommand, splitAddMediaBatches } from './catalog-add';
+import { buildAddInputs, CATALOG_ADD_MAX_JSON, encodeAddMediaCommand, postAddMediaBatches, splitAddMediaBatches } from './catalog-add';
+import type { CoreOwnerClient } from './owner-client';
+import type { CoreQueueCommand } from './queue-commands';
 
 function entry(index: number, title = `Track ${index}`): ProbeMediaInput {
   return {
@@ -71,8 +73,61 @@ describe('catalog add batch splitter', () => {
     expect(image[0]!.kind).toBe('image');
 
     expect(() => buildAddInputs([])).toThrow('non-empty probe array');
+
     expect(() =>
       buildAddInputs([{ file, source, facts: { kind: 'audio', facts: { provider: { id: 'org.xiph.opus' }, rate: 48_000, total: 96_000, comments: [] } }, metadata: [] as never }])
     ).toThrow('expected an object document');
+  });
+});
+
+/** Stub owner client: records catalog commands, refuses the queue channel. */
+function stubClient(failOn = -1) {
+  const posted: CoreCatalogCommand[] = [];
+  const client = {
+    queue: (_command: CoreQueueCommand) => {
+      throw new Error('add posts catalog-channel only');
+    },
+    catalog: (command: CoreCatalogCommand) => {
+      posted.push(command);
+      if (posted.length === failOn) return Promise.reject(new Error('owner add failed'));
+      return Promise.resolve({ added: posted.length, revision: posted.length });
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('add batch posting', () => {
+  it('posts one batch to the catalog channel and collects the outcome', async () => {
+    const { client, posted } = stubClient();
+    const outcomes = await postAddMediaBatches(client, [entry(1), entry(2)]);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.kind).toBe('add');
+    expect(outcomes).toHaveLength(1);
+  });
+
+  it('posts oversized corpora batch by batch in input order', async () => {
+    const { client, posted } = stubClient();
+    const media = Array.from({ length: 257 }, (_, index) => entry(index));
+    const outcomes = await postAddMediaBatches(client, media);
+    expect(posted).toHaveLength(2);
+    const first = posted[0];
+    const second = posted[1];
+    if (first?.kind !== 'add' || second?.kind !== 'add') throw new Error('expected add');
+    expect(first.media).toHaveLength(256);
+    expect(second.media).toHaveLength(1);
+    expect(outcomes).toHaveLength(2);
+  });
+
+  it('validates before posting anything', async () => {
+    const { client, posted } = stubClient();
+    await expect(postAddMediaBatches(client, [])).rejects.toThrow('non-empty media array');
+    expect(posted).toEqual([]);
+  });
+
+  it('propagates batch failures after earlier batches landed', async () => {
+    const { client, posted } = stubClient(2);
+    const media = Array.from({ length: 257 }, (_, index) => entry(index));
+    await expect(postAddMediaBatches(client, media)).rejects.toThrow('owner add failed');
+    expect(posted).toHaveLength(2);
   });
 });
