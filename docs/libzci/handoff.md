@@ -1,9 +1,9 @@
-# Handoff — 2026-11-09 (A2 ninety-third slice)
+# Handoff — 2026-11-09 (A2 ninety-fourth slice)
 
 ## Checkout and scope
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `1642ee53` (`Fold Ended advancement into document tick for A2`).
+- Implementation commit: `c0641db3` (`Align ingest and decode file size caps with crude for A2`).
 - Worktree: clean after this documentation checkpoint; no task-owned preview,
   browser, Cargo or audio process should remain running.
 - The MVP is **Svelte adoption with working playback for most existing formats**,
@@ -173,6 +173,7 @@ Recent commits (this session, oldest first):
 | `485aad26` | Build catalog add inputs from probe facts |
 | `b1fb57e` | Plan Ended queue advancement once per generation |
 | `1642ee53` | Fold Ended advancement into document tick |
+| `c0641db3` | Align ingest and decode file size caps with crude |
 
 ## Remaining work and caveats
 
@@ -203,14 +204,15 @@ Recent commits (this session, oldest first):
    izci-server adoption, physical Android/background and GNU/Linux stay
    post-MVP unless the user reprioritizes them.
 
-## Last verification (rerun for the ninety-third slice)
+## Last verification (rerun for the ninety-fourth slice)
 
-Windows x64 (document tick Ended advancement + binding flag-gated; no default behavior
-change; transport evidence below is retained history, not rerun):
+Windows x64 (file size cap alignment + binding flag-gated; no default behavior
+change; worker execution has no unit run; transport evidence below is retained
+history, not rerun):
 
 - `npm run check`: 0 errors, 0 warnings.
-- Focused vitest (`document-tick`): 4 passed.
-- `npm test` / `npm run build` / `quality:architecture`: retained history (290 files / 1,680 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this pure-boundary slice.
+- Focused vitest (`ingest-request`): 3 passed.
+- `npm test` / `npm run build` / `quality:architecture`: retained history (290 files / 1,680 tests passed; PWA precache 182 entries; architecture exit 0), not rerun for this slice.
 - Real local-file scan/ingest/restore/lyrics/artwork/rendition runs remain
   the gate.
 - Retained transport history (muted headless Chromium, production `dist/`
