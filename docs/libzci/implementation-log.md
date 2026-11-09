@@ -1,5 +1,42 @@
 # libzci implementation log
 
+## 2026-11-10: A2 hundred-twenty-first slice — details-query intent dispatcher
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (new dispatcher only; bindings
+untouched). This slice does not close A2.
+
+- Audited the details-query seam: the owner client already pins
+  `queryLyrics` / `queryArtwork` / `queryRendition` (media-id bounds, shared
+  32-request budget, transient results that never enter queue/catalog
+  records) — but details UI had no single agreement on which owner query
+  serves which view action, so future wiring could drift on media-id
+  validation or mix rendition kinds/edges.
+- New `details-query-map.ts`: `planDetailsQuery` maps `lyrics` →
+  `queryLyrics(media)`, `artwork` → `queryArtwork(media)`, and `rendition` →
+  `queryRendition(media, kind, maxEdge)` with kind/edge validation reused
+  from `buildRenditionRequest`. Pure, no posting or decoding.
+- New `details-query-map.test.ts` pins lyrics/artwork mapping, rendition
+  kind/edge mapping, invalid-media rejections, invalid-kind/edge rejections,
+  and unknown-intent rejection.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`details-query-map`, `scan-intent-map`): 10 passed.
+- Full verification rerun 2026-11-10 (slice 121): `npm test` 312 files /
+  1778 tests passed; `npm run test:quality-tools` 11 passed (boundary gate
+  picks up the new seam); `npm run build` passed (PWA precache 182 entries,
+  19,575.98 KiB); `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk is requested and a matching worker target is alive, OPFS root holds
+  `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 hundred-twentieth slice — scan execution intent dispatcher
 
 Status: **implemented; check/test evidence passed**. No worker, transport, or
