@@ -354,7 +354,7 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
     void (async () => {
       try {
         const facts = await probe(file, verifyUnknown);
-        self.postMessage({ type: 'probe-complete', request, facts });
+        self.postMessage({ type: 'probe-complete', request, probe: facts });
       } catch (error) {
         const failure = error as { kind?: string; detail?: string; message?: string };
         self.postMessage({

@@ -62,6 +62,35 @@ describe('scan probe pool', () => {
     pool.close();
   });
 
+  it('rejects fact-less completions instead of resolving undefined', async () => {
+    const workers: MockWorker[] = [];
+    const pool = new ScanProbePool(1, () => {
+      const worker = new MockWorker();
+      workers.push(worker);
+      return worker;
+    });
+    // The legacy facts-shaped reply carries no probe payload.
+    const legacy = pool.inspect(new File(['a'], 'a.mp3'), false);
+    const legacyRequest = (workers[0]!.posted[1] as { request: string }).request;
+    workers[0]!.emit({
+      type: 'probe-complete',
+      request: legacyRequest,
+      facts: { kind: 'audio', facts: { provider: { id: 'x' } } }
+    });
+    await expect(legacy).rejects.toThrow('no facts');
+    // A missing payload and a wrong-kind payload fail the same way.
+    const missing = pool.inspect(new File(['b'], 'b.mp3'), false);
+    const missingRequest = (workers[0]!.posted[2] as { request: string }).request;
+    workers[0]!.emit({ type: 'probe-complete', request: missingRequest });
+    await expect(missing).rejects.toThrow('no facts');
+    const wrongKind = pool.inspect(new File(['c'], 'c.mp3'), false);
+    const wrongRequest = (workers[0]!.posted[3] as { request: string }).request;
+    workers[0]!.emit({ type: 'probe-complete', request: wrongRequest, probe: { kind: 'video' } });
+    await expect(wrongKind).rejects.toThrow('no facts');
+    expect(pool.pending).toBe(0);
+    pool.close();
+  });
+
   it('queues callers over a single child and surfaces failures', async () => {
     const workers: MockWorker[] = [];
     const pool = new ScanProbePool(1, () => {

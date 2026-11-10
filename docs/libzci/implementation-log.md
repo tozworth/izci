@@ -2,6 +2,20 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-second slice — scan probe handoff fix plus headless managed-scan evidence
+
+Status: **implemented; full matrix + headless scan evidence passed**. No transport, persistence-default, or audio change (one worker message field, one pool guard, one regression test; old stores stay the truth). This slice closes the A2c scan-execution gap headless.
+
+- Root cause found by the OPFS probe: every managed scan died in `runScan` on `facts.kind` of `undefined`. The pool (`scan-probe.ts`) resolves `probe-complete` from `message.probe`, but the real worker (`scan-probe.worker.ts`) posted the facts under `facts` (copied from the crude, whose consumer reads `m.facts`) — so each probe "succeeded" with `undefined` and the run crashed downstream. The unit test mocked children with the pool's expected shape, so the mismatch never surfaced. Fix: the worker posts `probe` (one line, matching the pool + tests; crude untouched), and the pool now rejects fact-less/wrong-kind completions with `decoder-failure` instead of resolving `undefined` — the contract fails fast at the pool instead of deep in the run. Regression test pins all three malformed shapes.
+- Headless managed-scan evidence via OPFS-sourced genuine FSA handles (throwaway profile, scratch Helium script, deleted after; server reaped): OPFS directory handles satisfy the worker duck-type (`kind`, `name`, `isSameEntry`); `add_root` ×2 → roots [1, 2]; scan A → `Scan complete: 2 media, 2 added, 0 removed` with per-root rows `probe-a/tone-a.wav`, `probe-a/tone-b.wav`; scan B → `1 media, 1 added`, `all` total 3, `library` total 3 (scans populate Library membership); rescan A → `2 media, 0 added, 0 removed`, total still 3 — idempotent reconciliation that only touches its own root. Zero page/console errors. The "no headless path" item now has one: picker UX remains headed-only, but staging→enumeration→probe→normalize→reconcile→catalog is evidenced without it.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` rebuilt with the fix, temp port 5225):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 330 files / 1,987 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,614.75 KiB).
+- Headless Helium scan probe: SCAN PASS (add ×2, scan A/B with per-root attribution, rescan idempotent, `library` 3, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-first slice — queue console plus library facts in the inspector
 
 Status: **implemented; full matrix + Helium UI-click smoke passed**. No transport, persistence-default, or audio change (experiment-scoped actions over the existing intent→command→outcome paths; old stores stay the truth). This slice does not close A2.

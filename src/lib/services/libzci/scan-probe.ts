@@ -82,7 +82,12 @@ export class ScanProbePool {
     if (message.type === 'ready') return;
     if (!slot.busy || message.request !== slot.request) return;
     if (message.type === 'probe-complete') {
-      this.release(slot, () => slot.resolve?.(message.probe as ProbeFacts));
+      const probe = message.probe as ProbeFacts | undefined;
+      if (!probe || typeof probe !== 'object' || (probe.kind !== 'audio' && probe.kind !== 'image')) {
+        this.release(slot, () => slot.reject?.(Object.assign(new Error('Probe returned no facts'), { kind: 'decoder-failure' })));
+        return;
+      }
+      this.release(slot, () => slot.resolve?.(probe));
       return;
     }
     if (message.type === 'failed') {
