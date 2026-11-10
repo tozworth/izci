@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `e2fb7332` (`Route PlayerControls step to core for core-driven transport (A2)`); prior `e8a5a0e3` paused core-driven transport and proved queue order actions.
+- Implementation commit: `8e137baf` (`Park core-to-legacy settings sync on a multi-realm write race (A2)`); prior `e2fb7332` routed PlayerControls step to core.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -75,7 +75,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   Previous/Next when the controller holds core-driven content (even with stale
   legacy queue state); the battery proves it headless — `failure-previous`/`failure-next`
   (inspector) plus `failure-bar-previous`/`failure-bar-next` (PlayerControls) move current
-  between two corrupt occurrences (stable error, no Ended race) plus `oda-boot` — alongside all earlier sections, zero page/console errors. Remaining transport-adjacent gap: profile `sync_playback` (Rust-side). Worktree note: one fresh-port run flaked at pre-existing `add-to-library`; a second went green first try with zero code changes (see the log).
+  between two corrupt occurrences (stable error, no Ended race) plus `oda-boot` — alongside all earlier sections, zero page/console errors. Remaining transport-adjacent gap: profile `sync_playback` (Rust-side). Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm transport-adjacent work. Worktree note: one fresh-port run flaked at pre-existing `add-to-library`; a second went green first try with zero code changes (see the log).
   Earlier: PlayerControls step routes to core plus Oda boot plus Previous/Next proofs, transport actions work for core-driven playback and queue order proofs, transport failures stay visible in the banner, manual core checkpoints drive transport both directions, core position resets restart the transport, core transport failure policy, core-driven transport unloads on removal, core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
