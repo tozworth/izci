@@ -2,6 +2,42 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 steady-state verification — flake hunt plus handoff audit
+
+Status: **verified; check/test/build/Helium smoke green**. No code,
+worker, transport, or default-behavior changes (docs-only verification
+round; scratch smoke deleted after the run). This round does not close A2.
+
+- Hunted the round-32 transient single-test failure: four consecutive
+  full-suite runs, all 319 files / 1,879 tests green, plus every full
+  run since round 32 clean — the flake has not reproduced and remains
+  unidentified, so no code change is warranted; recorded here so a
+  recurrence can be correlated.
+- Audited the handoff's Earlier chain against the implementation-log
+  entry order: every milestone present, none dropped or duplicated.
+  Grepped the Svelte tree for skipped tests (none — prior matches were
+  ordinary words) and re-read the contracts/validation docs (stable
+  definitions, no drift to correct).
+- Full standard matrix alongside: `npm run check` 0/0, `npm test`
+  319 files / 1,879 passed (×4 consecutive), `test:quality-tools`
+  11 passed, `quality:architecture` exit 0, `build` passes (182
+  precache entries), plus the headless Helium re-smoke ×3 (title,
+  `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes;
+  four consecutive clean runs this round).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium production re-smoke ×3 on `dist/` with
+  `?libzci-profile=1` (fresh temp profiles, muted): title `izci`,
+  `Add files` renders, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors (SMOKE PASS ×3).
+
 ## 2026-11-10: A2 kind-groups live evidence — last query variant closed
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
