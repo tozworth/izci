@@ -2,6 +2,52 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-first slice — settings-sync posting step
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing change detector extended
+with its missing consumer; bindings untouched). This slice does not close
+A2.
+
+- Audited the settings-sync chain: `SettingsSync.planSettings` pins the
+  row-change dedupe (first plan sends, identical rows suppress, invalid
+  rows throw without poisoning last-sent), but nothing pinned the dedupe
+  → post composition — future store wiring could bypass the sync and
+  flood the 32-request owner table with identical rows on every store
+  tick, or post a suppressed (`null`) plan.
+- Extended `settings-sync.ts` with `postSyncedSettings(client, sync,
+  settings)`: plans through the instance and posts only on change through
+  `executeOwnerCommand` (queue-channel per the router), returning the
+  owner outcome — or `null` for suppressed duplicates without touching
+  the client. Invalid rows throw before touching the client or the sync
+  state. Extended the test with posting cases (changed rows post with
+  exact outcomes, duplicates suppress without touching the client,
+  invalid rows reject without poisoning sync state, plus a
+  catalog-channel refusal guard on the stub). The first draft of the
+  invalid-row case threw in the test helper (which validates eagerly)
+  instead of inside the post step; fixed by spreading past the helper so
+  the row is built invalid inside the system under test.
+- Seams stay at ~129 files: this slice extends the settings-sync seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`settings-sync`, `settings-toggle-map`): 18 passed.
+- Full verification rerun 2026-11-10 (slice 141): `npm test` 319 files /
+  1851 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-fortieth slice — settings-toggle posting step
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
