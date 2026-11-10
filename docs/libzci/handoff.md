@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `2105df67` (`Record A2 steady-state verification`); prior `8489a8f2` recorded kind-groups live evidence.
+- Implementation commit: `055c2330` (`Record A2 handoff tooling notes`); prior `2105df67` recorded steady-state verification.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
