@@ -117,11 +117,13 @@ export function startTransportCheckpointSync(
     if (!client) return;
     const snapshot = get(sources.snapshot);
     const track = get(sources.track);
+    // Canonical display identity mirrors the queue reference builder
+    // (`track.path ?? track.name`): plain file picks carry no folder path.
+    const trackPath = track?.path ?? track?.name;
     const playable =
       (snapshot.state === 'playing' || snapshot.state === 'paused') &&
-      !!track &&
-      typeof track.path === 'string' &&
-      track.path.length > 0;
+      typeof trackPath === 'string' &&
+      trackPath.length > 0;
     if (!playable) {
       maybePostFinal(client);
       return;
@@ -130,7 +132,7 @@ export function startTransportCheckpointSync(
       console.warn('[transport-checkpoint-sync] skipped non-finite transport position');
       return;
     }
-    const path = track.path as string;
+    const path = trackPath as string;
     if (!currentMatches(path)) {
       maybePostFinal(client);
       return;

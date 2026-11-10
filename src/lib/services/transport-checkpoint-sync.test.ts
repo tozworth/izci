@@ -24,8 +24,8 @@ function snapshot(overrides: Partial<PlaybackSnapshot> = {}): PlaybackSnapshot {
   };
 }
 
-function track(path: string | undefined): TrackItem {
-  return { id: 't1', name: 'one.mp3', path, kind: 'stream' } as TrackItem;
+function track(path: string | undefined, name = 'one.mp3'): TrackItem {
+  return { id: 't1', name, path, kind: 'stream' } as TrackItem;
 }
 
 function row(displayPath: string, isCurrent: boolean) {
@@ -183,6 +183,20 @@ describe('transport checkpoint sync', () => {
     fake.snapshot.set(snapshot({ backend: 'module', subsong: 2, currentTime: Number.NaN }));
     await settle();
     expect(posted).toHaveLength(1);
+    stop();
+  });
+
+  it('matches plain file picks by file name when no folder path exists', async () => {
+    const posted: unknown[] = [];
+    fakes('lyrics.mp3', posted);
+    const fake = {
+      snapshot: writable(snapshot({ currentTime: 10 })),
+      track: writable<TrackItem | null>(track(undefined, 'lyrics.mp3'))
+    };
+    const stop = startTransportCheckpointSync(fake, THROTTLE_MS);
+    await settle();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ kind: 'checkpoint', position_seconds: 10 });
     stop();
   });
 

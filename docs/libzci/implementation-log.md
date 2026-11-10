@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-fourth slice — checkpoint path fallback plus headless full-loop proof
+
+Status: **implemented; full matrix + headless full-loop evidence passed**. No transport, persistence-default, or audio change (one gate fix in the existing observer; old stores stay the truth). This slice unblocks transport verification headless: the same scratch run that proves the checkpoint loop also proves real files play headless (muted) when the autoplay gesture requirement is lifted.
+
+- The path-match gate now uses the canonical display identity (`track.path ?? track.name`), matching the queue reference builder: plain picked files carry no folder path, so every real file failed the gate and nothing ever posted. 1 new unit test (name fallback when path is missing).
+- Headless evidence (scratch Helium scripts, deleted after; server reaped): with `--autoplay-policy=no-user-gesture-required`, AudioContext runs headless at 48 kHz, a picked Opus file ingests into the legacy queue, and clicking its row plus Play advances the timeline to end-of-track (`00:00/00:00` → `00:02/00:02`) with zero worker-spawn or page/console errors. Full loop on the same profile: the same fixture ingested into core (`Added 1`), core Play plus legacy Play on the matching file, then the inspector `Live:` readout moves `0s` → `1.9s` — the first end-to-end transport→core position proof, live in a browser. SMOKE PASS. This supersedes the round-143 stall note for the autoplay-gated part of the boundary (materialization itself was never the blocker here).
+- Probe note: the first full-loop attempt held at `0s`, which exposed the path bug above (plain picks have `path: undefined`); fixed and re-proven in the same round.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5247):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 339 files / 2,043 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,658.10 KiB).
+- Headless Helium full-loop probe: LOOP PASS (real playback advances headless, core position follows `0s` → `1.9s`, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-eighty-third slice — checkpoint event edges (seek jumps, unload finals)
 
 Status: **implemented; full matrix + headless edge evidence passed**. No transport, persistence-default, or audio change (same flag-gated observer, same queue channel; the Ended advance stays with legacy). This slice completes the checkpoint half of the transport loop: seeks no longer wait out the throttle, and unloads no longer drop the tail position.
