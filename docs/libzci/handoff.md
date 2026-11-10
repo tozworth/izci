@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `9eaea144` (`Report checkpoint positions and clear the queue (A2)`); prior `b6496857` wired groups rollups and up-next queueing in the inspector.
+- Implementation commit: `f5e7d364` (`Surface core settings and drive them from the inspector (A2)`); prior `9eaea144` reported checkpoint positions and cleared the queue.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -40,7 +40,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~134 pure Svelte seams plus the live profile-only worker pin the
+- ~135 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
@@ -50,7 +50,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   Svelte batch splitter now has a pinned posting consumer) plus the
   user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
-  settings-toggle,
+  settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/
+  restart console),
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
@@ -61,17 +62,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 175th slice: checkpoint positions and queue clearing):
-  `npm run check` 0/0, `npm test` 332 files / 1,995 pass,
+- Last evidence (2026-11-10 round, 176th slice: core settings surface plus live settings console):
+  `npm run check` 0/0, `npm test` 333 files / 2,005 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). Event-edge checkpoints make the core load carry a
-  durable reported position (restore → reopen → same occurrence/position) and
-  remove-all replacement clears the queue durably; the inspector shows
-  positioned restore labels — zero page/console errors. Probe note: ephemeral
-  ingests cannot restore after reload (registry gone), so durability was
-  proved worker-direct; the first-load context loss recurred once and the
-  fresh-profile retry passed again. Persistence-cutover groundwork.
-  Earlier: checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (183 precache entries, 19,641.65 KiB). The durable core settings row is now
+  published on every profile snapshot and operable from the inspector: the
+  Settings console shows live Shuffle/Repeat/Volume/Mute/Restart values and
+  drives volume/mute plus shuffle/repeat/restart through the queue-channel
+  paths — zero page/console errors. Headless Helium evidence: Settings console
+  reads `Shuffle off, Repeat off, Volume 1, Mute off, Restart on` and
+  `Toggle shuffle` flips `off` to `on` live. A2e settings groundwork.
+  Earlier: settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -110,8 +111,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   reconciliation, per-root attribution — is now evidenced headless).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
-  (ingest/restore, OPFS reopen, offline launch, owner handoff, and
-  catalog/settings persistence are evidenced). Full commit list is in the
+  (ingest/restore, OPFS reopen, offline launch, owner handoff,
+  catalog/settings persistence, and live settings/output actions are evidenced). Full commit list is in the
   log; the frontier below is what matters.
 
 ## Next (do in this order)
