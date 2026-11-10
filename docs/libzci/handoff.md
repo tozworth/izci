@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `f5e7d364` (`Surface core settings and drive them from the inspector (A2)`); prior `9eaea144` reported checkpoint positions and cleared the queue.
+- Implementation commit: `a123a22e` (`Stage picker files as catalog entries (A2)`); prior `f5e7d364` surfaced core settings and drove them from the inspector.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -40,7 +40,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~135 pure Svelte seams plus the live profile-only worker pin the
+- ~138 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
@@ -48,7 +48,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
-  user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
+  user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), catalog Add
+  from picker files (probe→normalize→add plus library/roots refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/
   restart console),
@@ -62,17 +63,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 176th slice: core settings surface plus live settings console):
-  `npm run check` 0/0, `npm test` 333 files / 2,005 pass,
+- Last evidence (2026-11-10 round, 177th slice: picker files as catalog entries):
+  `npm run check` 0/0, `npm test` 336 files / 2,020 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries, 19,641.65 KiB). The durable core settings row is now
-  published on every profile snapshot and operable from the inspector: the
-  Settings console shows live Shuffle/Repeat/Volume/Mute/Restart values and
-  drives volume/mute plus shuffle/repeat/restart through the queue-channel
-  paths — zero page/console errors. Headless Helium evidence: Settings console
-  reads `Shuffle off, Repeat off, Volume 1, Mute off, Restart on` and
-  `Toggle shuffle` flips `off` to `on` live. A2e settings groundwork.
-  Earlier: settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (183 precache entries, 19,648.48 KiB). Picker files now become catalog entries
+  without a managed scan: the owner `add_files` channel probes + normalizes
+  worker-side and issues the core `add` command, and the inspector Add to
+  library section drives it (ephemeral sources, verify toggle, refresh on
+  success) — zero page/console errors. Headless Helium evidence: `lyrics.mp3`+`artwork.png` add as `Added 2 of 2` and the Library lists both rows (audio + image kinds).
+  A2c Add-builder groundwork.
+  Earlier: picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -112,7 +112,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff,
-  catalog/settings persistence, and live settings/output actions are evidenced). Full commit list is in the
+  catalog/settings persistence, live settings/output actions, and picker catalog
+  adds are evidenced). Full commit list is in the
   log; the frontier below is what matters.
 
 ## Next (do in this order)
