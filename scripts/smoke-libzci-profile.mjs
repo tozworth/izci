@@ -3,8 +3,8 @@
 // Boots the production build with `?libzci-profile=1` and drives the whole
 // inspector against the live owner worker: add-to-library, library browser
 // (search/sort/remove), details, groups, queue console (ingest/play/manual
-// checkpoint/single move), settings console (shuffle/volume), and the live
-// transport→core checkpoint loop with real muted playback.
+// checkpoint/single move), settings console (shuffle/volume), the core-play
+// →transport half (core loop), and the transport→core checkpoint loop.
 //
 // Headless playback needs `--autoplay-policy=no-user-gesture-required`
 // (otherwise Chromium suspends audio with no gesture and transport never
@@ -288,6 +288,21 @@ async function main() {
       .click({ timeout: 15000 });
     await waitFn(options, () => document.body.textContent?.includes('(current)') ?? false, null);
     pass('queue-play', 'row marked current');
+
+    // Core loop: the executor materialized the played occurrence into the
+    // main transport, whose checkpoints move Live with zero legacy touches
+    // since the inspector Play above (no file inputs, no playback buttons).
+    const coreBefore = await readLive();
+    await options.waitForFunction(
+      (prev) => {
+        const text = document.body.textContent ?? '';
+        const match = /Live:\s*([0-9.]+s|—)/.exec(text);
+        return match !== null && match[1] !== prev && match[1] !== '0s';
+      },
+      coreBefore,
+      { timeout: 45000, polling: 1000 }
+    );
+    pass('core-loop', `Live ${coreBefore} → ${await readLive()}`);
 
     // Manual checkpoint posts the reported position into the core load.
     await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');

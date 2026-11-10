@@ -8,6 +8,7 @@
   } from '$lib/services/libzci/flagged-observation';
   import { flaggedRestore, refreshFlaggedRestore } from '$lib/services/libzci/flagged-restore';
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
+  import { shareIngestedBatch } from '$lib/services/ingest-share';
   import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from '$lib/services/libzci/flagged-scan';
   import {
     clearFlaggedQueue,
@@ -101,8 +102,11 @@
     if (files.length === 0 || ingest.status === 'working') return;
     ingest = { status: 'working' };
     try {
-      const { outcome } = await ingestAndPlanRestore(files);
+      const { outcome, request } = await ingestAndPlanRestore(files);
       ingest = { status: 'done', added: outcome.appended.length };
+      // Other realms (main transport) resolve through their own registries:
+      // share the batch so explicit core navigation can materialize there.
+      shareIngestedBatch(request, files);
     } catch (error) {
       ingest = { status: 'error', message: error instanceof Error ? error.message : String(error) };
     }

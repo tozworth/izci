@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-sixth slice — core navigation plays on the main transport
+
+Status: **implemented; full matrix + headless loop evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; old stores stay the truth, legacy behavior unchanged when the flag is off). This slice closes the play half of the transport loop: the inspector queue is now a working remote control — explicit core Play/Next/Previous materializes into audible main-window transport, and its checkpoints flow back into the core load.
+
+- New `src/lib/services/core-transport-playback.ts` (main realm only, beside the checkpoint bridge): follows the core current occurrence and, on navigation-only changes (current moves with the row count unchanged — Play/Next/Previous plus repeat-all wraps), executes the pinned restore→adapter chain (`runRestoreFlow`, then `buildTrackItemForPlayback` into `playerController.load` with autoplay) from any realm. Deliberate gates, all unit-pinned: no boot blast (subscribe baselines), ingest auto-select/removal/clear stay silent (membership changes never hijack or stop transport), unresolvable plans and restore failures warn-and-skip, overlapping navigations serialize with supersede-drop. 6 tests.
+- New `src/lib/services/ingest-share.ts` (main realm listener): successful core ingests broadcast `{request, files}` over a `BroadcastChannel`, and foreign batches register into the local `CoreSourceRegistry` under the deterministic worker keys plus nudge the executor recheck (covers snapshots that arrive before the files). Best-effort and validated (request/file bounds, malformed warn-and-skip, idempotent by key). 4 tests. Wired in `main.ts`; the inspector Ingest input shares after success.
+- Seams: the `play` restore plan now carries `displayPath`/`extension`/`kind` (already computed, previously dropped — the executor needs them for the track adapter), and the ingest result exposes its worker `request` id for key derivation. Expectation updates in `restore-flow`, `ingest-sources`, `document-tick`, and `flagged-restore` suites; no producer logic changed.
+- Battery: new `core-loop` section proves the half with zero legacy interaction (inspector Play → `Live 0s` → `1.9s` on real muted playback before any file input or playback button is touched); the legacy `transport-loop` still proves the checkpoint half after it.
+- Known limits (documented in code, open A2f work): removal of the core-driven track does not stop transport, previous-restart on the same occurrence does not seek, and profile `sync_playback` still needs same-instance engine access (Rust-side follow-up, needs its own rebuild request).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 341 files / 2,053 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,662.57 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-1 sections plus `core-loop (Live 0s → 1.9s)` with no legacy touches, then the legacy loop and a clean console.
+- Probe notes: two dependent suites (`document-tick`, `flagged-restore`) asserted the old plan shape and were updated in the same slice; the first full-matrix run caught them, clean on re-run with no other changes.
+
 ## 2026-11-10: A2 hundred-eighty-fifth slice — permanent headless smoke battery
 
 Status: **implemented; build + headless battery evidence passed**. No transport, persistence-default, or audio change (new `scripts/` gate only; no `src/`, Rust, or generated-WASM changes, so the check/test/quality matrix is unaffected — see evidence). This slice retires the throwaway scratch probes: one `npm run smoke:libzci-profile` now drives the whole flag-gated inspector plus the full transport→core loop headless.

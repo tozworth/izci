@@ -32,6 +32,8 @@ import type { RestorePlan } from './restore-flow';
 export interface FlaggedIngestResult {
   readonly outcome: CoreProfileOutcome;
   readonly plan: RestorePlan;
+  /** Worker-assigned request id; batch keys are `${request}/${index}` for sharing. */
+  readonly request: string;
 }
 
 /** Worker-assigned source key for one ingested file. Must match the worker derivation. */
@@ -109,5 +111,5 @@ export async function ingestAndPlanRestore(
   await waitForGrantedAccess(store, timeoutMs);
   refreshFlaggedRestore();
   const plan = await awaitSettledRestorePlan(timeoutMs);
-  return { outcome, plan };
+  return { outcome, plan, request };
 }

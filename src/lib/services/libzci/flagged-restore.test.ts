@@ -109,7 +109,7 @@ describe('flagged cold-start restore', () => {
     await vi.waitFor(() => {
       expect(get(flaggedRestore)).toEqual({
         status: 'ready',
-        plan: { action: 'play', file, occurrence: 1, positionSeconds: 2, subsong: null, autoplay: true }
+        plan: { action: 'play', file, occurrence: 1, positionSeconds: 2, subsong: null, autoplay: true, displayPath: '/music/one.mp3', extension: 'mp3', kind: 'stream' }
       });
     });
     closeFlaggedBinding('test done');

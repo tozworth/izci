@@ -59,7 +59,10 @@ describe('document tick composer', () => {
       occurrence: 1,
       positionSeconds: 2,
       subsong: null,
-      autoplay: true
+      autoplay: true,
+      displayPath: '/music/svelte/a.mp3',
+      extension: 'mp3',
+      kind: 'stream'
     });
     expect(result.checkpoint).toEqual({ kind: 'checkpoint', position_seconds: 2, subsong: null });
     expect(result.playback.state).toBe('playing');

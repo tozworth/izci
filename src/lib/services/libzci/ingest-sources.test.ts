@@ -82,8 +82,9 @@ describe('ingest-to-restore bridge', () => {
     fake.restore.mockResolvedValue(loadFor('2/pick/0'));
     teardowns.push(flaggedRestore.subscribe(() => undefined));
 
-    const { outcome, plan } = await ingestAndPlanRestore([file]);
+    const { outcome, plan, request } = await ingestAndPlanRestore([file]);
     expect(outcome.appended).toEqual([1]);
+    expect(request).toBe('2/pick');
     expect(fake.store.registry.has('2/pick/0')).toBe(true);
     expect(plan).toEqual({
       action: 'play',
@@ -91,7 +92,10 @@ describe('ingest-to-restore bridge', () => {
       occurrence: 1,
       positionSeconds: 0,
       subsong: null,
-      autoplay: true
+      autoplay: true,
+      displayPath: 'one.mp3',
+      extension: 'mp3',
+      kind: 'stream'
     });
     expect(get(flaggedRestore)).toMatchObject({ status: 'ready' });
   });

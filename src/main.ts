@@ -15,6 +15,8 @@ import './oda/oda.css';
 import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
+import { startCoreTransportPlayback } from '$lib/services/core-transport-playback';
+import { startIngestShareListener } from '$lib/services/ingest-share';
 import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
 import { startTransportCheckpointSync } from '$lib/services/transport-checkpoint-sync';
 
@@ -43,6 +45,13 @@ startLegacySettingsSync();
 // Live transport position follows into the core queue load (checkpoint half of
 // the transport loop; the Ended advance stays with the legacy controller).
 startTransportCheckpointSync();
+
+// Explicit core navigation (Play/Next/Previous from any realm) materializes
+// the new current occurrence into the main transport (play half of the loop).
+// Foreign ingest batches register locally first so the executor can resolve
+// them, then nudge a retry for snapshots that arrived before the files.
+const coreTransport = startCoreTransportPlayback();
+startIngestShareListener({ onRegistered: () => coreTransport.recheck() });
 
 mount(App, {
   target: document.getElementById('app')!

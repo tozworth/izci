@@ -35,7 +35,10 @@ describe('restore flow planning', () => {
       occurrence: 1,
       positionSeconds: 2,
       subsong: null,
-      autoplay: true
+      autoplay: true,
+      displayPath: '/music/one.mp3',
+      extension: 'mp3',
+      kind: 'stream'
     });
   });
 
@@ -96,7 +99,10 @@ describe('restore flow execution', () => {
       occurrence: 1,
       positionSeconds: 2,
       subsong: null,
-      autoplay: true
+      autoplay: true,
+      displayPath: '/music/one.mp3',
+      extension: 'mp3',
+      kind: 'stream'
     });
   });
 

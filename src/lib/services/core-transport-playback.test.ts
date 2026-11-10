@@ -1,0 +1,210 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { readable, writable } from 'svelte/store';
+import {
+  closeFlaggedBinding,
+  getFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from '$lib/services/libzci/flagged-binding';
+import { CoreSourceRegistry, type QueueLoadLike } from '$lib/services/libzci/source-registry';
+import type { CoreOwnerClient } from '$lib/services/libzci/owner-client';
+import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
+import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
+import type { TrackItem } from '$lib/types';
+import { startCoreTransportPlayback } from './core-transport-playback';
+
+const SETTLE_MS = 60;
+
+function row(occurrenceId: number, isCurrent: boolean, displayPath = `track-${occurrenceId}.mp3`): QueueSnapshotRow {
+  return {
+    occurrenceId,
+    title: displayPath,
+    displayPath,
+    restorable: false,
+    subsong: null,
+    isCurrent
+  };
+}
+
+function observation(current: number | null, count: number): CoreProfileObservation {
+  const rows: QueueSnapshotRow[] = [];
+  for (let id = 1; id <= count; id += 1) rows.push(row(id, id === current));
+  return {
+    queue: {
+      revision: 7,
+      catalogRevision: 3,
+      rows,
+      currentId: current,
+      upNext: [],
+      positionSeconds: 0,
+      settings: null
+    },
+    catalog: null,
+    access: 'granted',
+    scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+  };
+}
+
+function loadFor(occurrence: number, key: string, name: string, position = 0): QueueLoadLike {
+  return {
+    occurrence,
+    source: { key, kind: 'ephemeral', locator: key, display_path: name },
+    position_seconds: position,
+    subsong: null,
+    autoplay: true
+  };
+}
+
+interface Harness {
+  observation: ReturnType<typeof writable<CoreProfileObservation>>;
+  registry: CoreSourceRegistry;
+  restore: ReturnType<typeof vi.fn>;
+  loadTrack: (track: TrackItem, options: { autoPlay: boolean; initialPosition: number }) => Promise<void>;
+  loads: { track: TrackItem; options: { autoPlay: boolean; initialPosition: number } }[];
+  currentLoad: QueueLoadLike | null;
+  failRestore: boolean;
+}
+
+function harness(): Harness {
+  const h: Harness = {
+    observation: writable(observation(null, 0)),
+    registry: new CoreSourceRegistry(),
+    restore: vi.fn(),
+    loadTrack: vi.fn(async (track: TrackItem, options: { autoPlay: boolean; initialPosition: number }) => {
+      h.loads.push({ track, options });
+    }),
+    loads: [],
+    currentLoad: null,
+    failRestore: false
+  };
+  h.restore.mockImplementation(async () => {
+    if (h.failRestore) throw new Error('owner restore failed');
+    return h.currentLoad;
+  });
+  const store = {
+    client: { restore: h.restore } as unknown as CoreOwnerClient,
+    registry: h.registry,
+    access: readable('granted'),
+    observation: { subscribe: h.observation.subscribe }
+  };
+  setFlaggedBinding({ store, close: () => undefined } as unknown as FlaggedBinding);
+  return h;
+}
+
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+}
+
+describe('core transport playback', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    closeFlaggedBinding('test teardown');
+    expect(getFlaggedBinding()).toBeNull();
+  });
+
+  it('no-ops while the flag is off and baselines without blasting on publish', async () => {
+    const loadTrack = vi.fn(async () => undefined);
+    const controller = startCoreTransportPlayback({ loadTrack });
+    const h = harness();
+    h.currentLoad = loadFor(1, 'req/0', 'one.mp3');
+    h.registry.register('req/0', new File(['audio'], 'one.mp3'));
+    h.observation.set(observation(1, 2));
+    await settle();
+    expect(loadTrack).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('executes explicit navigation with the same row count', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3', 4);
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    await settle();
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    const { track, options } = h.loads[0]!;
+    expect(track.id).toBe('libzci-occurrence-2');
+    expect(track.file).toBe(file);
+    expect(track.name).toBe('two.mp3');
+    expect(options).toEqual({ autoPlay: true, initialPosition: 4 });
+    controller.stop();
+  });
+
+  it('stays silent on ingest-selects, removals, and clears', async () => {
+    const h = harness();
+    h.observation.set(observation(1, 1));
+    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    await settle();
+    // Ingest auto-select: current changes with a membership change.
+    h.observation.set(observation(2, 3));
+    await settle();
+    // Removal of the current occurrence: current changes, count shrinks.
+    h.observation.set(observation(3, 2));
+    await settle();
+    // Queue clear: no current at all.
+    h.observation.set(observation(null, 0));
+    await settle();
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(h.restore).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('stays silent when the file is missing and retries on recheck', async () => {
+    const h = harness();
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    // Restore ran but the registry has no file: access mapping, no transport touch.
+    expect(h.restore).toHaveBeenCalled();
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    // Shared files land later: the nudge materializes the baselined current.
+    h.registry.register('req/1', new File(['audio'], 'two.mp3'));
+    controller.recheck();
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.loads[0]!.track.id).toBe('libzci-occurrence-2');
+    // A settled current does not replay on further nudges.
+    controller.recheck();
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('warns and skips owner restore failures', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    h.failRestore = true;
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('superseded navigations end on the last selection', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'three.mp3');
+    h.registry.register('req/2', file);
+    h.currentLoad = loadFor(3, 'req/2', 'three.mp3');
+    h.observation.set(observation(1, 3));
+    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    await settle();
+    h.observation.set(observation(2, 3));
+    h.observation.set(observation(3, 3));
+    await settle();
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.loads[0]!.track.id).toBe('libzci-occurrence-3');
+    controller.stop();
+  });
+});

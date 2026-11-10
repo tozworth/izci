@@ -1,6 +1,6 @@
 import { describeAccessAction } from './access-status';
 import type { CoreOwnerClient } from './owner-client';
-import { describeQueueLoadIssue, resolveQueuePlayback } from './queue-playback';
+import { describeQueueLoadIssue, resolveQueuePlayback, type ResolvedQueuePlayback } from './queue-playback';
 import { guardTransportCommand } from './transport-guard';
 import type { CoreSourceRegistry, QueueLoadLike } from './source-registry';
 
@@ -30,6 +30,9 @@ export type RestorePlan =
       positionSeconds: number;
       subsong: number | null;
       autoplay: boolean;
+      displayPath: string;
+      extension: string;
+      kind: NonNullable<ResolvedQueuePlayback['kind']>;
     };
 
 /**
@@ -55,7 +58,11 @@ export function planRestoredPlayback(
       occurrence: resolved.occurrence,
       positionSeconds: resolved.positionSeconds,
       subsong: resolved.subsong,
-      autoplay: resolved.autoplay
+      autoplay: resolved.autoplay,
+      displayPath: resolved.displayPath,
+      extension: resolved.extension,
+      // `describeQueueLoadIssue` above already rejected `null`/image kinds.
+      kind: resolved.kind as NonNullable<ResolvedQueuePlayback['kind']>
     };
   }
   return mapAccessToPlan(access);
