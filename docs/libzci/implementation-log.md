@@ -2,6 +2,43 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 post-change extended-gates sweep — all repo gates still green
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only verification
+sweep; scratch probe deleted after the run). This sweep does not close A2.
+
+- Re-ran the extended repo gates this session last exercised eight rounds
+  ago, after the intervening slice/evidence changes (finish_scan contract,
+  shuffle invariants, wire-encoding contract, plus live-evidence rounds):
+  `test:fixtures` (fixture corpus digests with the pinned toolchain)
+  passes 5/5; `multiplayer:protocol:check` passes (no app-protocol drift);
+  `i18n:validate` passes (no catalog drift); `desktop:verify` passes
+  against the existing outputs (PWA code and precache stay browser-only
+  with no native markers/files; desktop bridge and libopenmpt assets only
+  in desktop outputs). Same caveat as before: `dist-desktop/` predates the
+  slice series (desktop builds need an explicit request, so it was
+  verified, not rebuilt).
+- Full standard matrix re-run on the unchanged tree alongside: `npm run
+  check` 0/0, `npm test` 319 files / 1,879 passed, `test:quality-tools`
+  11 passed, `quality:architecture` exit 0, `build` passes (182 precache
+  entries), plus the headless Helium re-smoke ×3 (title, Add files,
+  accept coverage, one alive worker, OPFS `izci-v1`, zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes) plus
+  `npm run test:fixtures`: 1 file / 5 passed.
+- `npm run test:quality-tools`: 11 passed; `npm run
+  multiplayer:protocol:check` exit 0; `npm run i18n:validate` exit 0;
+  `npm run desktop:verify` exit 0 (read-only against existing outputs);
+  `npm run build` passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke ×3 on production `dist/` with
+  `?libzci-profile=1` (fresh temp profiles, muted): SMOKE PASS ×3, zero
+  page/console errors.
+
 ## 2026-11-10: A2 ratings/album-groups live evidence — rate/clear echo end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
