@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `66870008` (`Record A2 image-sequence live evidence`); prior `a3ac2e5d` recorded the extended-gates sweep.
+- Implementation commit: `d3da474c` (`Record A2 navigation live evidence`); prior `66870008` recorded image-sequence live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,16 +60,18 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, image-sequence live probe):
+- Last evidence (2026-11-10 round, navigation live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,876 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: ingest appends `[1, 2]`, `catalog add`
-  creates two image rows, kind filter returns both, and
-  `image_sequence` returns the captured order `[1, 2]` at revision 1;
-  zero worker/page/console errors. IMAGESEQ PASS on the first run.
-  Earlier: extended-gates sweep, reads probe, queue-mutation probe,
-  replace-all composer, randomize composer, shared validator,
+  under a throwaway profile: ingest appends `[1, 2, 3]`, then `play`,
+  manual `next`, and `previous` with zero position, reading back the
+  current occurrence via `restore` after each step: current goes
+  1 → 2 → 1 with revisions strictly increasing 2–4; zero
+  worker/page/console errors. NAV PASS on the first run.
+  Earlier: image-sequence probe, extended-gates sweep, reads probe,
+  queue-mutation probe, replace-all composer, randomize composer,
+  shared validator,
   artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
