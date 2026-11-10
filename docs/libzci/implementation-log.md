@@ -2,6 +2,41 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 kind-groups live evidence — last query variant closed
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `kindprobe<ts>` profile: ingested two real files, `catalog
+  add`ed two audio rows, then ran `catalog_groups` with `by: 'kind'` —
+  the one query variant round 34's audit missed (round 34's claim that
+  every query shape was evidenced is corrected by this probe).
+- Results: add at catalog revision 1 with media `[1, 2]`; kind groups
+  return exactly `[{key: ['audio'], count: 2}]` — a single clean group
+  key, unlike the two-element artist/album keys. Zero worker, page, and
+  console errors throughout. KINDS PASS on the first run. With this, all
+  four group-by variants (artist, album, genre, kind) plus every catalog
+  command, collection, filter, row fact, image sequence, checkpoint, and
+  queue command are live-evidenced headless. The probe script lived
+  under the crude-pwa harness and was deleted after the run.
+- Truly remaining headless gaps: `finish_scan` (needs scan-staged rows
+  from genuine FSA scans), resolved-load playback (stalls pre-worker),
+  owner takeover (explicit gap).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium kind-groups probe: KINDS PASS (one audio group with
+  count 2, zero worker/page/console errors).
+
 ## 2026-11-10: A2 post-change extended-gates sweep — all repo gates still green
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
