@@ -11,6 +11,7 @@ import {
   routeQueueRequest,
   routeRestore,
   routeRoots,
+  routeSnapshot,
   type OwnerWorkerCore
 } from './profile-owner-handlers';
 
@@ -126,5 +127,35 @@ describe('owner worker request routing', () => {
       JSON.stringify({ duplicate: false, revision: 2, media: [], bookmark: null, root: null, scan: null })
     ) as unknown) as OwnerWorkerCore['catalog_request'];
     expect(() => routeFinishScan(core, 'tok', 'a/b')).toThrow('missing scan summary');
+  });
+
+  it('passes every route through the core wire encoding unchanged', () => {
+    // The catalog_groups double-encoding (worker JSON-stringified a selector
+    // the binding already wraps) only surfaced live: the unit mocks accept
+    // anything. These assertions pin the exact core-call arguments so no
+    // future route can drift the encoding again.
+    const core = mockCore();
+    const query = { collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 10 };
+    const queueCommand = { kind: 'clear_up_next' };
+    const catalogCommand = { kind: 'favorite', media: 7, subsong: null, favorite: true };
+    routeQueueRequest(core, queueCommand, 'a/b');
+    expect(core.request).toHaveBeenCalledWith(JSON.stringify(queueCommand), 'a/b');
+    routeCatalogRequest(core, catalogCommand, 'a/b');
+    expect(core.catalog_request).toHaveBeenCalledWith(JSON.stringify(catalogCommand), 'a/b');
+    routeCatalogQuery(core, query);
+    expect(core.catalog_query).toHaveBeenCalledWith(JSON.stringify(query));
+    routeImageSequence(core, query);
+    expect(core.image_sequence).toHaveBeenCalledWith(JSON.stringify(query));
+    routeCancelScan(core, 'tok');
+    expect(core.cancel_scan).toHaveBeenCalledWith('tok');
+    routeFinishScan(core, 'tok', 'a/b');
+    expect(core.catalog_request).toHaveBeenCalledWith(
+      JSON.stringify({ kind: 'finish_scan', token: 'tok' }),
+      'a/b'
+    );
+    routeRestore(core);
+    expect(core.restore).toHaveBeenCalledWith();
+    expect(routeSnapshot(core)).toEqual({ revision: 1 });
+    expect(core.snapshot).toHaveBeenCalledWith();
   });
 });

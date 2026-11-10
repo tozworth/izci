@@ -2,6 +2,29 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-fifty-first slice — worker→core wire-encoding contract
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (test-only hardening of the
+worker→core boundary; no src changes beyond the test). This slice does not
+close A2.
+
+- Followed up the slice-145 encoding fix with a systematic Svelte-vs-crude
+  audit of every worker route: `request`, `catalog_request`,
+  `catalog_query`, `image_sequence`, `cancel_scan`, `finish_scan`,
+  `restore`, `snapshot`, `managed_roots`, `begin_scan`, and `bookmarks`
+  all pass their arguments through byte-identically to the crude reference
+  consumer — the double-encoded `by` was the only divergence, already
+  fixed. The audit found no second instance.
+- Locked the parity in with a wire-contract test block asserting the exact
+  core-call arguments per route: `JSON.stringify(command|query)` payloads,
+  bare `by` selectors, `BigInt` occurrence/root ids, bare tokens, and
+  no-arg calls where the protocol takes none. Mocks previously accepted
+  any encoding, which is how the double-encoding survived unit tests and
+  only surfaced live.
+- Seams stay at ~129 files: this slice extends the owner-handlers tests
+  only — no new seam, no production-code change.
+
 ## 2026-11-10: A2 playback-stall localization — stall is pre-worker, shell-side
 
 Status: **investigated; check/test/build/Helium smoke green**. No code,
@@ -77,6 +100,24 @@ Evidence on Windows x64 (no device):
   `?libzci-profile=1` (fresh temp profiles, muted): title `izci`,
   `Add files` renders, accept coverage, one alive worker, OPFS `izci-v1`,
   zero page/console errors (SMOKE PASS ×3).
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-owner-handlers`): 6 passed.
+- Full verification rerun 2026-11-10 (slice 151): `npm test` 319 files /
+  1879 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
 
 ## 2026-11-10: A2 hundred-fiftieth slice — shuffle model invariants
 
