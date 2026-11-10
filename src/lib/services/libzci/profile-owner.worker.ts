@@ -25,6 +25,8 @@ import {
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
 import { buildScanSettings } from './scan-roots';
 import { buildStagedRootCommand } from './add-root-request';
+import { validateAddFilesRequest } from './add-files-request';
+import { buildCatalogAddFiles } from './catalog-add-files';
 import { PendingInitQueue } from './pending-init';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
@@ -57,7 +59,7 @@ import {
  * drain automatically. On-demand lyric documents, encoded artwork, and
  * bounded PNG renditions (separate revision-keyed cache) resolve media ids
  * to live files and read through pooled job workers (transient, never
- * persisted). Documents talk to it only through the 21-channel
+ * persisted). Documents talk to it only through the 22-channel
  * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
  * scan}` for the document `CoreOwnerClient`.
  *
@@ -642,6 +644,58 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
             }
             throw error;
           } finally {
+            staging.release(staged);
+          }
+          return;
+        }
+        case 'add_files': {
+          if (!core || !handles) throw new Error('Profile is not initialized');
+          const incomingFiles = (message.files ?? []) as File[];
+          const incomingHandles = (message.handles ?? []) as unknown[];
+          const verifyUnknown = message.verify_unknown !== false;
+          const addRequest = String(message.request);
+          validateAddFilesRequest({ files: incomingFiles, handles: incomingHandles, verifyUnknown, request: addRequest });
+          await ensureWasm();
+          const registry = handles;
+          const staged = new Set<string>();
+          const pool = new ScanProbePool(Math.min(4, Math.max(1, incomingFiles.length)));
+          try {
+            const entries = await buildCatalogAddFiles(
+              { files: incomingFiles, handles: incomingHandles, verifyUnknown, request: addRequest },
+              {
+                stage: (handle, key) => registry.stage(handle as never, key, (resolved) => staging.protect(resolved, staged)),
+                probe: (file, verify) => pool.inspect(file as File, verify),
+                isKnownExtension: (extension) => known_extension(extension),
+                normalizeAudio: (comments, durationSeconds, displayPath, points) =>
+                  JSON.parse(normalize_metadata(JSON.stringify(comments), durationSeconds, displayPath, JSON.stringify(points ?? []))) as Record<string, unknown>,
+                normalizeImage: (imageFacts, displayPath) =>
+                  JSON.parse(image_metadata(JSON.stringify(imageFacts), displayPath)) as Record<string, unknown>
+              }
+            );
+            if (entries.length === 0) {
+              throw new Error('No addable files: every file was skipped as an unknown extension');
+            }
+            const outcome = routeCatalogRequest(core, { kind: 'add', media: entries.map((entry) => entry.input) }, addRequest);
+            for (const entry of entries) {
+              if (entry.kind === 'ephemeral') files.set(entry.input.source.key, entry.file);
+              else await registry.complete(entry.input.source.locator);
+            }
+            publish();
+            reply(message.request, outcome, 'add_files');
+          } catch (error) {
+            staging.release(staged);
+            try {
+              if (handles) await handles.recoverReferenced(isLiveKey, staging);
+            } catch (recoveryError) {
+              self.postMessage({ type: 'error', detail: `Add-files capability cleanup failed: ${failureDetail(recoveryError)}` });
+            }
+            throw error;
+          } finally {
+            try {
+              pool.close();
+            } catch {
+              // Best effort.
+            }
             staging.release(staged);
           }
           return;

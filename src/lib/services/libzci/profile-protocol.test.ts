@@ -157,4 +157,25 @@ describe('profile worker protocol', () => {
       validateResultPayload('add_root', { duplicate: false, revision: 6, media: [0], bookmark: null, root: null, scan: null })
     ).toThrow();
   });
+
+  it('validates file-carrying catalog adds', () => {
+    const files = [new File(['audio'], 'one.opus')];
+    const handle = { kind: 'file', name: 'one.opus', isSameEntry: async () => true };
+    expect(() =>
+      validateDocumentMessage({ type: 'add_files', files, handles: [], verify_unknown: true, request: 'a/b' })
+    ).not.toThrow();
+    expect(() =>
+      validateDocumentMessage({ type: 'add_files', files, handles: [handle], verify_unknown: false, request: 'a/b' })
+    ).not.toThrow();
+    expect(() => validateDocumentMessage({ type: 'add_files', files: [], handles: [], verify_unknown: true, request: 'a/b' })).toThrow('1..256');
+    expect(() =>
+      validateDocumentMessage({ type: 'add_files', files, handles: [handle, handle], verify_unknown: true, request: 'a/b' })
+    ).toThrow('one per file');
+    expect(() =>
+      validateResultPayload('add_files', { duplicate: false, revision: 6, media: [2], bookmark: null, root: null, scan: null })
+    ).not.toThrow();
+    expect(() =>
+      validateResultPayload('add_files', { duplicate: false, revision: 6, media: [0], bookmark: null, root: null, scan: null })
+    ).toThrow();
+  });
 });

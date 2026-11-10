@@ -15,6 +15,7 @@ import { validateIngestRequest } from './ingest-request';
 import { validateQueueLoad } from './source-registry';
 import { buildScanSettings, validateScanSummary } from './scan-roots';
 import { validateDirectoryHandle } from './add-root-request';
+import { validateAddFilesRequest } from './add-files-request';
 
 /**
  * Worker-side protocol boundary for the future Svelte profile owner worker.
@@ -42,6 +43,7 @@ export const PROFILE_PROTOCOL_CHANNELS = [
   'rendition',
   'roots',
   'add_root',
+  'add_files',
   'begin_scan',
   'cancel_scan',
   'finish_scan',
@@ -165,6 +167,14 @@ export function validateDocumentMessage(message: { type: string; [key: string]: 
       validateDirectoryHandle(message.handle);
       buildScanSettings(message.settings as never);
       checkRequest(message.request);
+      break;
+    case 'add_files':
+      validateAddFilesRequest({
+        files: message.files as never,
+        handles: message.handles as never,
+        verifyUnknown: message.verify_unknown as never,
+        request: message.request as never
+      });
       break;
     case 'begin_scan':
       checkRootId(message.root);
@@ -329,6 +339,7 @@ export function validateResultPayload(channel: ProfileWorkerChannel, value: unkn
       break;
     case 'catalog':
     case 'add_root':
+    case 'add_files':
       validateCatalogOutcome(value);
       break;
     case 'catalog_groups':

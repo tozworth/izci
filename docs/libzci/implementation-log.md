@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-seventh slice — stage picker files as catalog entries (add_files channel)
+
+Status: **implemented; full matrix + headless add-to-library evidence passed**. No transport, persistence-default, or audio change (one worker channel plus experiment-scoped add action over the existing catalog path; old stores stay the truth). This slice closes the ingest-to-library loop: picker files become catalog entries without a managed scan.
+
+- New 'add-files-request.ts' (upload validation: 1..256 genuine Files ≤1 GiB, empty-or-parallel file handles, verifyUnknown flag) with 3 tests. 'profile-protocol.ts' gains the 'add_files' channel (envelope 21→22) with validation + catalog-outcome result cases; 'owner-client.ts' gains 'addFiles(files, handles?, verifyUnknown?)' with a channel-shape test; 'forwarded-request.ts' forwards 'add_files' with round-trip + rejection tests. New 'catalog-add-files.ts' pins the worker-side probe → normalize → 'MediaInput' mapping (staged keys for handle-backed restorable sources, ephemeral keys otherwise, unknown-extension skip when verification is off, audio/module/image kinds) with 5 tests on faked deps. The owner worker handles 'add_files': wasm + pooled probing, core 'add' command, ephemeral filing for restores, handle completion, orphan recovery. New 'flagged-catalog-add.ts' ('addFlaggedFiles') with 4 tests on a validating fake.
+- The inspector gains an Add to library section (file input, verify-unknown toggle, added-count result, library/roots refresh on success) with 4 new 'en'/'tr' strings (parity kept, askew untouched). Three libzci seams added, each with its test; boundary gate green.
+- Headless evidence (scratch Helium script, deleted after; server reaped): main '?libzci-profile=1' boots (title 'izci', 'Add files'); the inspector Add to library section adds 'lyrics.mp3' + 'artwork.png' ('Added 2 of 2') and the Library section lists both entries (audio title 'M1 marked tone', image title 'artwork'); zero page/console errors. SMOKE PASS. Probe note: the options navigation hit the known 'net::ERR_ABORTED' background-throttle flake once (retry passed); the first assertion read file names but rows render normalized metadata titles, so the proof asserts row counts + the result label instead.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production 'dist/', temp port 5232):
+
+- 'npm run check': 0 errors, 0 warnings; 'npm run i18n:validate' passes.
+- 'npm test': 336 files / 2,020 passed; 'npm run test:quality-tools': 11 passed; 'npm run quality:architecture' exit 0.
+- 'npm run build' passes (183 precache entries, 19,648.48 KiB).
+- Headless Helium add-files probe: ADD PASS (probe → normalize → add → library rows, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-sixth slice — core settings surface plus live settings console
 
 Status: **implemented; full matrix + headless settings-toggle evidence passed**. No transport, persistence-default, or audio change (experiment-scoped settings observation plus inspector actions over the existing queue-channel paths; old stores stay the truth). This slice makes the durable core settings row visible and operable live.

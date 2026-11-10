@@ -43,4 +43,14 @@ describe('forwarded owner request contract', () => {
       'request id'
     );
   });
+
+  it('round-trips file-carrying catalog adds', () => {
+    const files = [new File(['audio'], 'one.opus')];
+    const handle = { kind: 'file', name: 'one.opus', isSameEntry: async () => true };
+    const add = { type: 'add_files' as const, files, handles: [handle], verify_unknown: false, request: 'req-5/add_files' };
+    const forwarded = buildForwardedRequest(add);
+    expect(forwarded.action).toBe('profile:add_files');
+    expect(ownerMessageForForwardedRequest(forwarded.action, forwarded.args)).toEqual(add);
+    expect(() => buildForwardedRequest({ type: 'add_files', files: [], handles: [], verify_unknown: true, request: 'req-5/add_files' } as never)).toThrow('1..256');
+  });
 });

@@ -29,6 +29,7 @@
     toggleFlaggedRestart,
     toggleFlaggedShuffle
   } from '$lib/services/libzci/flagged-settings';
+  import { addFlaggedFiles } from '$lib/services/libzci/flagged-catalog-add';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import { filesystem } from '$platform';
   import { toSvelteRating } from '$lib/services/libzci/catalog-snapshot';
@@ -93,6 +94,31 @@
       ingest = { status: 'done', added: outcome.appended.length };
     } catch (error) {
       ingest = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  type AddLibraryState =
+    | { status: 'idle' }
+    | { status: 'working' }
+    | { status: 'done'; added: number; total: number }
+    | { status: 'error'; message: string };
+
+  let addLibrary: AddLibraryState = { status: 'idle' };
+  let verifyUnknown = true;
+
+  async function handleAddLibraryFiles(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement | null;
+    const files = [...(input?.files ?? [])];
+    if (input) input.value = '';
+    if (files.length === 0 || addLibrary.status === 'working') return;
+    addLibrary = { status: 'working' };
+    try {
+      const outcome = await addFlaggedFiles(files, [], verifyUnknown);
+      addLibrary = { status: 'done', added: outcome.media.length, total: files.length };
+      catalog = { status: 'idle' };
+      roots = { status: 'idle' };
+    } catch (error) {
+      addLibrary = { status: 'error', message: error instanceof Error ? error.message : String(error) };
     }
   }
 
@@ -402,6 +428,9 @@
   $: if (role === 'off' && groups.status !== 'idle') {
     groups = { status: 'idle' };
   }
+  $: if (role === 'off' && addLibrary.status !== 'idle') {
+    addLibrary = { status: 'idle' };
+  }
   $: if (role !== 'off' && catalog.status === 'idle') {
     catalog = { status: 'loading' };
     queryFlaggedCatalog({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 }).then(
@@ -703,6 +732,20 @@
   <p class="row-error" role="alert">{groups.message}</p>
   {:else if groups.status === 'loading'}
   <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
+  {/if}
+  <h2 class="inspector-title library-title">{$t('options.experimental.addToLibrary', { default: 'Add to library' })}</h2>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.verifyUnknown', { default: 'Verify unknown extensions' })}
+      <input type="checkbox" bind:checked={verifyUnknown} disabled={addLibrary.status === 'working'} />
+    </label>
+    <input class="ingest-input" type="file" multiple accept={FILE_INPUT_ACCEPT} disabled={addLibrary.status === 'working'} on:change={(event) => void handleAddLibraryFiles(event)} />
+  </p>
+  {#if addLibrary.status === 'done'}
+  <p class="folder-row"><span>{$t('options.experimental.addFilesDone', { default: 'Added {added} of {total}', values: { added: addLibrary.added, total: addLibrary.total } })}</span></p>
+  {:else if addLibrary.status === 'error'}
+  <p class="row-error" role="alert">{addLibrary.message}</p>
+  {:else if addLibrary.status === 'working'}
+  <p class="row-loading">{$t('options.experimental.addingFiles', { default: 'Adding…' })}</p>
   {/if}
 </article>
 {/if}

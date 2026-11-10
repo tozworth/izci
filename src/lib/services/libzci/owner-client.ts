@@ -29,6 +29,7 @@ import { validateLyricsDocument, type CoreLyricsDocument } from './lyrics-docume
 import { validateScanObservation, type CoreScanObservation } from './scan-observation';
 import { buildIngestRequest } from './ingest-request';
 import { buildAddRootRequest } from './add-root-request';
+import { buildAddFilesRequest } from './add-files-request';
 import {
   SCAN_MAX_ID,
   SCAN_MAX_TOKEN,
@@ -196,6 +197,13 @@ export type OwnerOutgoingMessage =
       type: 'add_root';
       handle: unknown;
       settings: CoreScanSettings;
+      request: string;
+    }
+  | {
+      type: 'add_files';
+      files: File[];
+      handles: unknown[];
+      verify_unknown: boolean;
       request: string;
     }
   | {
@@ -417,6 +425,34 @@ export class CoreOwnerClient {
     }
     const built = buildAddRootRequest(handle, settings, this.#newRequest(scope));
     this.#post({ type: 'add_root', handle: built.handle, settings: built.settings, request: built.request });
+    const pending = new Promise<CoreCatalogOutcome>((resolve, reject) => {
+      this.#table.add(built.request, {
+        resolve: (value) => resolve(value as CoreCatalogOutcome),
+        reject
+      });
+    });
+    const outcome = await pending;
+    validateCatalogOutcome(outcome);
+    return outcome;
+  }
+
+  /**
+   * Probe picked files worker-side and add them to the catalog.
+   * Plain batches stay ephemeral; handle-backed batches become restorable
+   * browser_handle sources. Shares the 32-request budget with all other
+   * channels.
+   */
+  async addFiles(
+    files: File[],
+    handles: unknown[] = [],
+    verifyUnknown = true,
+    scope = 'add_files'
+  ): Promise<CoreCatalogOutcome> {
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    const built = buildAddFilesRequest(files, handles, verifyUnknown, this.#newRequest(scope));
+    this.#post({ type: 'add_files', files: built.files, handles: built.handles, verify_unknown: built.verifyUnknown, request: built.request });
     const pending = new Promise<CoreCatalogOutcome>((resolve, reject) => {
       this.#table.add(built.request, {
         resolve: (value) => resolve(value as CoreCatalogOutcome),

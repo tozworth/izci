@@ -12,6 +12,7 @@ import { validateQueueRequestId, serializeQueueCommand, type CoreQueueCommand } 
 import { validateIngestRequest } from './ingest-request';
 import { buildScanSettings, SCAN_MAX_ID, SCAN_MAX_TOKEN } from './scan-roots';
 import { validateDirectoryHandle } from './add-root-request';
+import { validateAddFilesRequest } from './add-files-request';
 import { buildRenditionRequest, type CoreRenditionKind } from './rendition-request';
 import type { OwnerOutgoingMessage } from './owner-client';
 
@@ -32,7 +33,7 @@ import type { OwnerOutgoingMessage } from './owner-client';
  * - forwardable types are the request/response profile channels (`queue`,
  *   `catalog`, `catalog_query`, `catalog_groups`, `bookmarks`,
  *   `image_sequence`, `lyrics`, `artwork`, `rendition`, `roots`, `add_root`,
- *   `begin_scan`, `cancel_scan`, `finish_scan`, `ingest`, `restore`);
+ *   `add_files`, `begin_scan`, `cancel_scan`, `finish_scan`, `ingest`, `restore`);
  *   transport-local fire-and-forget (`attach`, `context`, `ack`,
  *   `output-error`, `close`) never forwards;
  * - `action` is `profile:<type>` (1..64 chars, mirroring the election
@@ -57,6 +58,7 @@ export const FORWARDABLE_OWNER_TYPES = [
   'rendition',
   'roots',
   'add_root',
+  'add_files',
   'begin_scan',
   'cancel_scan',
   'finish_scan',
@@ -192,6 +194,14 @@ function validateForwardedBody(type: ForwardableOwnerType, body: Record<string, 
     case 'add_root':
       validateDirectoryHandle(body.handle);
       buildScanSettings(body.settings as never);
+      break;
+    case 'add_files':
+      validateAddFilesRequest({
+        files: body.files as never,
+        handles: body.handles as never,
+        verifyUnknown: body.verify_unknown as never,
+        request: body.request as never
+      });
       break;
     case 'begin_scan':
       if (!Number.isSafeInteger(body.root) || (body.root as number) <= 0 || (body.root as number) > SCAN_MAX_ID) {

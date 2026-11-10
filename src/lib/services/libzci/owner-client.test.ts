@@ -527,6 +527,21 @@ describe('core owner client', () => {
     await expect(client.addRoot(handle, { probe_concurrency: 99 }, 'bad-settings')).rejects.toThrow();
   });
 
+  it('probes picked files as catalog entries through add_files', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const files = [new File(['audio'], 'one.opus'), new File(['audio'], 'two.wav')];
+    const pending = client.addFiles(files, [], true, 'pick-files');
+    expect(posted).toHaveLength(1);
+    expect(posted[0].type).toBe('add_files');
+    const outcome = { duplicate: false, revision: 8, media: [3, 4], bookmark: null, root: null, scan: null };
+    client.handleMessage({ type: 'result', request: (posted[0] as { request: string }).request, value: outcome });
+    await expect(pending).resolves.toEqual(outcome);
+    await expect(client.addFiles([], [], true, 'empty')).rejects.toThrow('1..256');
+    const handle = { kind: 'file', name: 'one.opus', isSameEntry: async () => true };
+    await expect(client.addFiles(files, [handle], true, 'mismatch')).rejects.toThrow('one per file');
+  });
+
   it('ingests files through structured-clone posts', async () => {
     const posted: OwnerOutgoingMessage[] = [];
     const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
