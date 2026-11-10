@@ -1,6 +1,7 @@
-import { createElectedProfileBinding } from './elected-binding';
-import { closeFlaggedBinding, setFlaggedBinding } from './flagged-binding';
+import { createElectedProfileBinding, type ElectedBinding } from './elected-binding';
+import { closeFlaggedBinding, setFlaggedBinding, type FlaggedBinding } from './flagged-binding';
 import type { OwnerChannelLocks, OwnerChannelTransport } from './owner-channel';
+import { ELECTION_TICK_MS } from './owner-election';
 import { createProfileBinding, isProfileBindingEnabled } from './profile-binding';
 import { spawnProfileOwnerWorker, type ProfileOwnerHandle } from './profile-owner';
 
@@ -15,7 +16,9 @@ import { spawnProfileOwnerWorker, type ProfileOwnerHandle } from './profile-owne
  *
  * - documents with Web Locks + channels elect: exactly one spawns the owner
  *   worker, the rest forward through the election channel (followers never
- *   spawn, so two documents cannot split-brain OPFS/SQLite);
+ *   spawn, so two documents cannot split-brain OPFS/SQLite); elected bindings
+ *   tick the channel every second (owner re-announces and retries snapshots,
+ *   followers re-hello so the owner keeps them registered) until teardown;
  * - realms without election APIs fall back to the direct binding;
  * - a rejected election falls back to the direct binding (today's behavior);
  * - the published binding lands in the realm-local flagged singleton and is
@@ -45,6 +48,12 @@ export interface FlaggedRealmSetup {
   onError?: (error: Error) => void;
   /** Teardown wiring; defaults to a once `pagehide` listener. Tests capture the handler. */
   onTeardown?: (handler: () => void) => void;
+  /** Liveness tick period; defaults to the election 1 s cadence. Tests inject short or manual ticks. */
+  tickMs?: number;
+  /** Interval wiring; defaults to the realm timers. Tests capture the handler to drive ticks manually. */
+  scheduleTick?: (handler: () => void, ms: number) => unknown;
+  /** Interval release; defaults to the realm timers. */
+  clearTick?: (handle: unknown) => void;
 }
 
 function defaultCreateChannel(name: string): OwnerChannelTransport {
@@ -82,6 +91,27 @@ export function setupFlaggedRealmBinding(setup: FlaggedRealmSetup = {}): void {
       : typeof navigator !== 'undefined'
         ? (navigator as Navigator & { locks?: OwnerChannelLocks }).locks ?? null
         : null;
+  const tickMs = setup.tickMs ?? ELECTION_TICK_MS;
+  const scheduleTick =
+    setup.scheduleTick ?? ((handler: () => void, ms: number) => setInterval(handler, ms));
+  const clearTick = setup.clearTick ?? ((handle: unknown) => clearInterval(handle as never));
+  let stopTick: (() => void) | null = null;
+  const publishBinding = (binding: FlaggedBinding): void => {
+    setFlaggedBinding(binding);
+    // Direct bindings hold no channel; elected owners and followers share the
+    // liveness tick (announce/hello, snapshot retry, owner-loss detection).
+    if (!('channel' in binding)) return;
+    stopTick?.();
+    const elected = binding as ElectedBinding;
+    const handle = scheduleTick(() => elected.channel.tick(), tickMs);
+    stopTick = () => {
+      try {
+        clearTick(handle);
+      } catch {
+        // Best effort: closing below still releases the channel.
+      }
+    };
+  };
   if (locks && createChannel) {
     void createElectedProfileBinding({
       profile: 'default',
@@ -91,19 +121,19 @@ export function setupFlaggedRealmBinding(setup: FlaggedRealmSetup = {}): void {
       onError
     })
       .then((binding) => {
-        setFlaggedBinding(binding);
+        publishBinding(binding);
       })
       .catch((error) => {
         console.error('libzci elected binding failed; falling back to direct binding.', error);
         try {
-          setFlaggedBinding(createProfileBinding('default'));
+          publishBinding(createProfileBinding('default'));
         } catch (fallbackError) {
           console.error('libzci profile binding failed.', fallbackError);
         }
       });
   } else {
     try {
-      setFlaggedBinding(createProfileBinding('default'));
+      publishBinding(createProfileBinding('default'));
     } catch (error) {
       onError(error instanceof Error ? error : new Error(String(error)));
     }
@@ -112,9 +142,14 @@ export function setupFlaggedRealmBinding(setup: FlaggedRealmSetup = {}): void {
     setup.onTeardown ?? ((handler: () => void) => addEventListener('pagehide', handler, { once: true }));
   onTeardown(() => {
     try {
-      closeFlaggedBinding();
-    } catch {
-      // Best effort: terminating below still releases local requests.
+      stopTick?.();
+    } finally {
+      stopTick = null;
+      try {
+        closeFlaggedBinding();
+      } catch {
+        // Best effort: terminating below still releases local requests.
+      }
     }
   });
 }

@@ -2,6 +2,56 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-fifth slice — election health (relay + tick)
+
+Status: **implemented; full matrix + Helium two-document evidence passed**. No
+transport, persistence-default, or audio change (election-channel behavior plus
+a 1 s realm tick; old stores stay the truth). This slice does not close A2.
+
+- Attached documents now mirror the owner instead of idling: the sequenced
+  `snapshot`/`ack` protocol and `publish`/`onObservation` already existed, but
+  nothing fed worker snapshots in or applied them on arrival — and without the
+  caller-owned tick, owners would prune followers and stop sending anyway.
+  - New `snapshot-relay.ts` pins the pure payload contract: `toRelayObservation`
+    projects one worker snapshot (unknown keys dropped); `fromRelayObservation`
+    validates a payload back into an owner message or `null` (extra keys such
+    as the owner-loss note ignored; missing/invalid profile, non-string access,
+    or invalid scan rejected). Covered in `snapshot-relay.test.ts` (7 tests).
+  - `elected-binding.ts` wires both ends: the owner publishes after every worker
+    snapshot (no-op while solo — no registered clients, no posts) and followers
+    validate-and-apply through `onObservation` into their facades (revision
+    guards keep late/duplicate deliveries harmless). Covered by two linked-
+    channel roundtrip tests in `elected-binding.test.ts` (live mirror across
+    generations without ticks, wrong-term + malformed drops, solo no-post).
+  - `realm-binding.ts` owns the 1 s liveness tick for elected bindings (owner
+    re-announce + snapshot retry, follower re-hello so the owner keeps the
+    client registered, owner-loss detection); direct bindings tick nothing and
+    teardown stops the interval before closing. Covered by 3 more
+    `realm-binding.test.ts` cases (owner tick fires/stops, follower hello,
+    direct schedules nothing). One libzci seam added, with its test; boundary
+    gate green. A fixed-up scoping bug on the way: `followerClient` was
+    branch-local and invisible to the channel closure — hoisted to function
+    scope (caught by the new roundtrip test, not by review).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on a temp port):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 324 files / 1,952 passed; `npm run test:quality-tools`: 11 passed;
+  `npm run quality:architecture` exit 0.
+- `npm run build` passes (181 precache entries, 19,583.73 KiB).
+- Headless Helium two-document smoke (scratch Playwright script via the
+  crude-pwa harness, deleted after the run, temp server stopped): main flagged
+  boots (worker chunk, OPFS `izci-v1`); Ctrl+P popup carries the flag; the
+  follower inspector shows role **Follower**, queue **rev 0 · 0 items** mirrored
+  live (was `—` last round), access mirrored, managed roots `0`; zero
+  page/console errors in both documents. SMOKE PASS with popup-survival
+  retries: the headless popup target died silently twice before a clean third
+  attempt (no errors, crash, or lifecycle signal — the same signature appeared
+  once on the pre-relay build; exhaustive review found no app `window.close`
+  path, and the relay roundtrip plus a 60 s watch-only probe stay steady, so
+  this is recorded as harness-level flake, not app behavior). Experimental
+  reached via `?view=experimental` deep link as last round.
+
 ## 2026-11-10: A2 hundred-sixty-fourth slice — Options joins the single-owner election
 
 Status: **implemented; full matrix + Helium two-document evidence passed**. No

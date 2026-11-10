@@ -1,6 +1,7 @@
 import { createCoreProfileStore, type CoreProfileStore } from './profile-store';
 import { executeForwardedRequest } from './forwarded-execution';
 import { ForwardedSender, electionRevisionForCoreRequest } from './forwarded-sending';
+import { fromRelayObservation, toRelayObservation } from './snapshot-relay';
 import type { CoreOwnerClient, OwnerIncomingMessage, OwnerOutgoingMessage } from './owner-client';
 import type { ProfileOwnerHandle } from './profile-owner';
 import {
@@ -22,11 +23,15 @@ import {
  *
  * - `owner-channel.ts` decides ownership (`lockNameForProfile`,
  *   `channelNameForProfile`), intercepts `profile:*` follower requests on
- *   the owner for async worker execution, and routes election results to
- *   followers;
+ *   the owner for async worker execution, routes election results to
+ *   followers, and carries sequenced owner snapshots to attached followers
+ *   (one in flight per client, hello/ack/tick driven);
  * - only the owner spawns the worker (`spawnWorker`); followers forward
  *   through `ForwardedSender` + `forwarded-request.ts` with preserved core
  *   `request` ids, awaiting election results back into the follower store;
+ * - the owner relays every worker snapshot over the channel
+ *   (`snapshot-relay.ts` payload); followers validate and apply it to their
+ *   facades, so attached documents mirror queue/access/scan without spawning;
  * - both sides get a unified `CoreProfileStore` (facades + registry + owner
  *   client + unified observation); owner posts go to the worker, follower
  *   posts go over the channel.
@@ -66,6 +71,9 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
   // Filled after the store exists; the channel interceptor only runs on the
   // owner, which always has a worker-backed store by the time requests arrive.
   let ownerClient: CoreOwnerClient | null = null;
+  // Follower store client, filled after the follower store exists; the
+  // observation relay only runs once snapshots can land somewhere.
+  let followerClient: CoreOwnerClient | null = null;
   // Follower sending path: election results route back through the sender.
   let followerSender: ForwardedSender | null = null;
   const channel = createOwnerChannel({
@@ -77,6 +85,10 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
     onError: options.onError ? (message) => options.onError?.(new Error(message)) : undefined,
     onResult: (id, outcome) => {
       followerSender?.handleResult(id, outcome);
+    },
+    onObservation: (observation: unknown) => {
+      const message = fromRelayObservation(observation);
+      if (message) followerClient?.handleMessage(message);
     },
     executeForwarded: async (action, args) => {
       if (!ownerClient) return { error: 'Profile owner is not ready' };
@@ -91,7 +103,6 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
       request: (action, args, revision, id) => channel.request(action, args, revision, id)
     });
     followerSender = sender;
-    let followerClient: CoreOwnerClient | null = null;
     const store = createCoreProfileStore({
       post: (message: OwnerOutgoingMessage) => {
         const coreRequest = (message as { request?: unknown }).request;
@@ -155,7 +166,16 @@ export async function createElectedProfileBinding(options: ElectedBindingOptions
       options.onFailure?.(new Error(String((message as { error?: unknown }).error ?? 'Profile failed')));
       return;
     }
-    store.client.handleMessage(message as OwnerIncomingMessage);
+    const incoming = message as OwnerIncomingMessage;
+    store.client.handleMessage(incoming);
+    if (incoming.type === 'snapshot') {
+      // No-op while solo (no registered clients); attached followers mirror
+      // queue/access/scan without spawning their own worker.
+      channel.publish(
+        toRelayObservation({ profile: incoming.profile, access: incoming.access, scan: incoming.scan })
+      );
+    }
+    return;
   };
   handle.worker.onerror = (event) => {
     options.onError?.(new Error((event as ErrorEvent).message || 'Profile owner worker failed'));

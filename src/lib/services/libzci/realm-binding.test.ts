@@ -185,4 +185,80 @@ describe('flagged realm bootstrap', () => {
     expect(errors).toEqual([]);
     expect(errorLog).toHaveBeenCalled();
   });
+
+  it('ticks elected channels until teardown, never for direct bindings', async () => {
+    const { ELECTION_TICK_MS } = await import('./owner-election');
+    const channel = mockChannel();
+    const worker = mockOwnerWorker();
+    const scheduled: { handler: () => void; ms: number }[] = [];
+    const cleared: unknown[] = [];
+    let teardown: (() => void) | undefined;
+    setupFlaggedRealmBinding({
+      search: '?libzci-profile=1',
+      createChannel: () => channel,
+      locks: mockLocks({ held: true }),
+      spawnWorker: () => worker,
+      onTeardown: (handler) => {
+        teardown = handler;
+      },
+      scheduleTick: (handler, ms) => {
+        const handle = scheduled.length;
+        scheduled.push({ handler, ms });
+        return handle;
+      },
+      clearTick: (handle) => {
+        cleared.push(handle);
+      }
+    });
+    await flush();
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].ms).toBe(ELECTION_TICK_MS);
+
+    // The liveness tick re-announces ownership (and would retry snapshots).
+    channel.posted.length = 0;
+    scheduled[0].handler();
+    expect(channel.posted).toContainEqual(expect.objectContaining({ type: 'owner' }));
+
+    teardown?.();
+    expect(cleared).toEqual([0]);
+    expect(getFlaggedBinding()).toBeNull();
+  });
+
+  it('ticks follower hellos so the owner keeps the client registered', async () => {
+    const channel = mockChannel();
+    const scheduled: { handler: () => void; ms: number }[] = [];
+    setupFlaggedRealmBinding({
+      search: '?libzci-profile=1',
+      createChannel: () => channel,
+      locks: mockLocks(null),
+      spawnWorker: () => mockOwnerWorker(),
+      onTeardown: () => undefined,
+      scheduleTick: (handler, ms) => {
+        const handle = scheduled.length;
+        scheduled.push({ handler, ms });
+        return handle;
+      },
+      clearTick: () => undefined
+    });
+    await flush();
+    expect(scheduled).toHaveLength(1);
+    channel.posted.length = 0;
+    scheduled[0].handler();
+    expect(channel.posted).toContainEqual({ type: 'hello', from: expect.any(String) });
+  });
+
+  it('schedules no tick for direct bindings', () => {
+    const { workerClass } = mockDirectWorker();
+    vi.stubGlobal('Worker', workerClass as never);
+    const scheduleTick = vi.fn(() => 0);
+    setupFlaggedRealmBinding({
+      search: '?libzci-profile=1',
+      locks: null,
+      createChannel: null,
+      onTeardown: () => undefined,
+      scheduleTick
+    });
+    expect(getFlaggedProfileStore()).not.toBeNull();
+    expect(scheduleTick).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import { get } from 'svelte/store';
 import { createElectedProfileBinding } from './elected-binding';
 import type { OwnerChannelLocks, OwnerChannelTransport } from './owner-channel';
 import type { ProfileOwnerHandle } from './profile-owner';
@@ -173,6 +174,116 @@ describe('elected profile binding', () => {
         value: { duplicate: false, appended: [], revision: 9, load: null, stop: false }
       });
     });
+    owner.close();
+  });
+
+  it('relays owner snapshots to attached followers', async () => {
+    const ownerTransport = mockChannel();
+    const followerTransport = mockChannel();
+    const worker = mockWorker();
+    const owner = await createElectedProfileBinding({
+      profile: 'default',
+      selfId: 'owner-1',
+      randomId: () => 'term-1',
+      createChannel: () => ownerTransport,
+      locks: mockLocks({ held: true }),
+      spawnWorker: () => worker
+    });
+    const follower = await createElectedProfileBinding({
+      profile: 'default',
+      selfId: 'client-1',
+      createChannel: () => followerTransport,
+      locks: mockLocks(null),
+      spawnWorker: () => {
+        throw new Error('followers never spawn');
+      }
+    });
+    expect(owner.isOwner).toBe(true);
+    expect(follower.isOwner).toBe(false);
+
+    // BroadcastChannel semantics: posts cross to the other document, never echo.
+    let deliveredOwner = 0;
+    let deliveredFollower = 0;
+    const pump = (): void => {
+      for (let round = 0; round < 5; round += 1) {
+        let moved = false;
+        while (deliveredOwner < ownerTransport.posted.length) {
+          follower.channel.handleMessage(ownerTransport.posted[deliveredOwner++]);
+          moved = true;
+        }
+        while (deliveredFollower < followerTransport.posted.length) {
+          owner.channel.handleMessage(followerTransport.posted[deliveredFollower++]);
+          moved = true;
+        }
+        if (!moved) return;
+      }
+    };
+    const emitOwnerSnapshot = (revision: number, access: string): void => {
+      (worker.worker.onmessage as unknown as (event: MessageEvent) => void)({
+        data: {
+          type: 'snapshot',
+          profile: {
+            revision,
+            catalog_revision: revision,
+            sources: [],
+            queue: { items: [], current: null, up_next: [] },
+            position_seconds: 0
+          },
+          access,
+          scan: { state: 'idle', root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+        }
+      } as unknown as MessageEvent);
+    };
+
+    pump();
+    expect(get(follower.store.access)).toBe('');
+    emitOwnerSnapshot(2, 'granted');
+    pump();
+    expect(get(follower.store.queueFacade.view)?.revision).toBe(2);
+    expect(get(follower.store.access)).toBe('granted');
+
+    // A second generation flows after the ack round-trip, without any ticks.
+    emitOwnerSnapshot(3, 'granted');
+    pump();
+    expect(get(follower.store.queueFacade.view)?.revision).toBe(3);
+
+    // Wrong-term snapshots drop in the state machine; well-formed-term but
+    // malformed payloads drop in the relay. Neither touches the facades.
+    follower.channel.handleMessage({ type: 'snapshot', to: 'client-1', term: 'other-term', sequence: 9, observation: null });
+    follower.channel.handleMessage({ type: 'snapshot', to: 'client-1', term: 'term-1', sequence: 9, observation: { bogus: true } });
+    expect(get(follower.store.queueFacade.view)?.revision).toBe(3);
+    expect(get(follower.store.access)).toBe('granted');
+
+    owner.close();
+    follower.close();
+  });
+
+  it('publishes nothing while the owner has no attached clients', async () => {
+    const channel = mockChannel();
+    const worker = mockWorker();
+    const owner = await createElectedProfileBinding({
+      profile: 'default',
+      selfId: 'owner-1',
+      randomId: () => 'term-1',
+      createChannel: () => channel,
+      locks: mockLocks({ held: true }),
+      spawnWorker: () => worker
+    });
+    (worker.worker.onmessage as unknown as (event: MessageEvent) => void)({
+      data: {
+        type: 'snapshot',
+        profile: {
+          revision: 1,
+          catalog_revision: 1,
+          sources: [],
+          queue: { items: [], current: null, up_next: [] },
+          position_seconds: 0
+        },
+        access: 'granted'
+      }
+    } as unknown as MessageEvent);
+    expect(get(owner.store.queueFacade.view)?.revision).toBe(1);
+    expect(channel.posted.filter((message) => (message as { type?: string }).type === 'snapshot')).toEqual([]);
     owner.close();
   });
 });
