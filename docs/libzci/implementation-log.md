@@ -2,6 +2,41 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 image-sequence live evidence — captured image order end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `imageprobe<ts>` profile: ingested two repo-icon PNGs,
+  `catalog add`ed two `image` media rows pointing at the ingested source
+  keys, then ran the kind-filtered `catalog_query` and the
+  `image_sequence` owner channels against the new media.
+- Results: ingest appended `[1, 2]`; `add` at catalog revision 1 with
+  media `[1, 2]`; kind filter returns both image rows; `image_sequence`
+  returns the captured order `[1, 2]` at revision 1. Zero worker, page, and
+  console errors throughout. IMAGESEQ PASS on the first run. This
+  evidences the slice-123 entry-reads `imageSequence` path and image-kind
+  catalog rows live; the null path (no images) is covered by the
+  query-shape unit tests. The probe script lived under the crude-pwa
+  harness and was deleted after the run.
+- Limits: managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,876 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.14 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium image-sequence probe: IMAGESEQ PASS (kind filter 2
+  rows, ordered captured sequence [1, 2], zero worker/page/console
+  errors).
+
 ## 2026-11-10: A2 extended-gates sweep — fixtures, protocol, i18n, desktop boundary all green
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
