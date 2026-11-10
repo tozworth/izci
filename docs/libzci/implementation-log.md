@@ -2,6 +2,51 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-seventh slice — randomize shuffle composer
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing order-edit seam extended
+with the shuffle composer; bindings untouched). This slice does not close
+A2.
+
+- Decided the open randomize question from the order-edit seam: shuffle
+  composes from `move` with no core changes. `planRandomizeMoves` runs
+  Fisher-Yates over a copy of the live occurrence order (same loop
+  direction and bounds as legacy `randomize`, randomness injected with
+  `Math.random` as default), then emits one absolute `move(id, index)`
+  per displaced item in target order — after step `i`, positions `0..i`
+  hold their targets, so later moves never disturb them. Empty and
+  single-item inputs plan to no moves (vacuous shuffle, mirroring the
+  legacy no-op); duplicate/invalid ids and out-of-range draws throw
+  before anything posts. `postRandomizeMoves` posts the batch
+  sequentially through `executeOwnerCommand`, mirroring
+  `postUpNextBatch`. Replace-all stays open (needs remove-all plus
+  `append` with navigation/selection policy — its own slice).
+- Extended the order-edit tests with composer cases (pinned permutation
+  to exact moves, ordered/empty/singleton no-ops, invalid-id/duplicate/
+  bad-draw rejections) and posting cases (in-order outcomes, no-op
+  resolution without client contact, failure propagation).
+- Seams stay at ~129 files: this slice extends the order-edit seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-order-edit-map`): 12 passed.
+- Full verification rerun 2026-11-10 (slice 147): `npm test` 319 files /
+  1870 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.14 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-forty-fourth slice — restore-flow execution composer
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,

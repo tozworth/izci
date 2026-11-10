@@ -11,29 +11,40 @@ import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
  *
  * Legacy queue UI mutates order through string-id operations (remove,
  * drag-reorder via `moveBy`, randomize, replace-all) while core owns order
- * as occurrence ids with `remove(id)` and `move(id, index)`. Randomize and
- * replace-all have no core equivalents (a future slice must decide whether
- * they compose from `remove`/`move`/`append` or need core support); this
- * module pins the two direct intents so their validation cannot drift:
+ * as occurrence ids with `remove(id)` and `move(id, index)`. Randomize
+ * composes from `move` with no core changes: Fisher-Yates over the live
+ * occurrence order (mirroring the legacy loop, randomness injected) plus
+ * one `move(id, index)` per displaced item, in target order. Replace-all
+ * still has no core equivalent (a future slice must compose remove-all
+ * plus `append`, including navigation/selection policy).
+ *
+ * This module pins the two direct intents so their validation cannot
+ * drift, plus the shuffle composer:
  *
  * - `remove` (delete one occurrence) → `remove(id)`;
  * - `move` (drag one occurrence to a zero-based queue index) →
- *   `move(id, index)` with the core `0..9_999` index bound.
+ *   `move(id, index)` with the core `0..9_999` index bound;
+ * - `planRandomizeMoves` (occurrence ids in live order) → one `move`
+ *   per displaced item (empty and single-item inputs plan to no moves).
  *
  * Pure planning: no stores, no posting, no audio. Validation reuses the command
  * builders. Not wired into production yet.
   *
-  * The posting step (`postOrderEditCommand`) plans via the dispatcher below
-  * and posts the single command through `executeOwnerCommand` — the full
-  * intent → command → outcome path in one call so future queue UI cannot
-  * bypass validation or hand-route the channel. The occurrence-`id`
-  * `remove` shape routes to the queue channel per the router (never the
-  * catalog media-batch `remove`); validation throws before anything posts.
- */
+  * The posting steps (`postOrderEditCommand` for single intents,
+  * `postRandomizeMoves` for shuffles) plan via the dispatchers below and
+  * post through `executeOwnerCommand` — the full intent → command →
+  * outcome path in one call so future queue UI cannot bypass validation
+  * or hand-route the channel. The occurrence-`id` `remove` shape routes to
+  * the queue channel per the router (never the catalog media-batch
+  * `remove`); validation throws before anything posts.
+  */
 
 export type QueueOrderEditIntent =
   | { readonly action: 'remove'; readonly occurrence: number }
   | { readonly action: 'move'; readonly occurrence: number; readonly index: number };
+
+/** Randomness source for shuffles, returning `[0, 1)` per draw (`Math.random` by default). */
+export type RandomSource = () => number;
 
 /**
  * Plan one order-edit intent and post it through the owner client, returning
@@ -56,4 +67,76 @@ export function planOrderEditCommand(intent: QueueOrderEditIntent): CoreQueueCom
     default:
       throw new Error(`Invalid order-edit intent: ${String((intent as { action?: unknown }).action)}`);
   }
+}
+
+/**
+ * Plan a queue shuffle as core `move` commands. Fisher-Yates runs over a
+ * copy of the live occurrence order (same loop direction and bounds as the
+ * legacy `randomize`), then one absolute `move(id, index)` is emitted per
+ * displaced item in target order: after step `i` positions `0..i` hold
+ * their targets, so later moves never disturb them. Empty and single-item
+ * inputs plan to no moves (a vacuous shuffle, mirroring the legacy
+ * no-op); duplicate or invalid ids and out-of-range draws throw before
+ * anything posts.
+ */
+export function planRandomizeMoves(
+  occurrences: number[],
+  random: RandomSource = Math.random
+): CoreQueueCommand[] {
+  if (!Array.isArray(occurrences)) {
+    throw new Error('Invalid randomize occurrences: expected an array');
+  }
+  const seen = new Set<number>();
+  for (const occurrence of occurrences) {
+    if (!Number.isSafeInteger(occurrence) || occurrence <= 0) {
+      throw new Error(`Invalid randomize occurrence: ${String(occurrence)}`);
+    }
+    if (seen.has(occurrence)) {
+      throw new Error(`Invalid randomize occurrences: duplicate id ${String(occurrence)}`);
+    }
+    seen.add(occurrence);
+  }
+  const order = [...occurrences];
+  for (let index = order.length - 1; index > 0; index -= 1) {
+    const drawn = random();
+    if (!(drawn >= 0 && drawn < 1)) {
+      throw new Error(`Invalid randomize draw: ${String(drawn)}`);
+    }
+    const swapIndex = Math.floor(drawn * (index + 1));
+    const upper = order[index]!;
+    order[index] = order[swapIndex]!;
+    order[swapIndex] = upper;
+  }
+  const current = [...occurrences];
+  const commands: CoreQueueCommand[] = [];
+  for (let target = 0; target < order.length; target += 1) {
+    const id = order[target]!;
+    const at = current.indexOf(id);
+    if (at !== target) {
+      commands.push(buildMoveCommand(id, target));
+      current.splice(at, 1);
+      current.splice(target, 0, id);
+    }
+  }
+  return commands;
+}
+
+/**
+ * Plan a queue shuffle and post every move in order through the owner
+ * client, collecting the owner outcomes. Posting stays sequential (target
+ * order preserved, worker load bounded — mirroring `postUpNextBatch`); a
+ * failing move rejects after earlier moves landed. No-op shuffles resolve
+ * without touching the client.
+ */
+export async function postRandomizeMoves(
+  client: CoreOwnerClient,
+  occurrences: number[],
+  random?: RandomSource
+): Promise<CoreProfileOutcome[]> {
+  const commands = planRandomizeMoves(occurrences, random);
+  const outcomes: CoreProfileOutcome[] = [];
+  for (const command of commands) {
+    outcomes.push((await executeOwnerCommand(client, command)) as CoreProfileOutcome);
+  }
+  return outcomes;
 }

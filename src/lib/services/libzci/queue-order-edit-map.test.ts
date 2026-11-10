@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { planOrderEditCommand, postOrderEditCommand } from './queue-order-edit-map';
+import {
+  planOrderEditCommand,
+  planRandomizeMoves,
+  postOrderEditCommand,
+  postRandomizeMoves
+} from './queue-order-edit-map';
 import type { CoreCatalogCommand } from './catalog-commands';
 import type { CoreOwnerClient } from './owner-client';
 import type { CoreQueueCommand } from './queue-commands';
@@ -72,5 +77,77 @@ describe('queue order-edit posting step', () => {
       'order-edit intent'
     );
     expect(posted).toEqual([]);
+  });
+});
+
+describe('queue randomize composer', () => {
+  it('plans Fisher-Yates shuffles as in-order moves', () => {
+    const draws = [0, 0];
+    const commands = planRandomizeMoves([10, 20, 30], () => draws.shift()!);
+    // Draws pin the permutation: [10,20,30] -> swap(2,0) -> swap(1,0) -> [20,30,10].
+    expect(commands).toEqual([
+      { kind: 'move', id: 20, index: 0 },
+      { kind: 'move', id: 30, index: 1 }
+    ]);
+  });
+
+  it('plans ordered draws, empty, and single-item inputs to no moves', () => {
+    expect(planRandomizeMoves([10, 20, 30], () => 0.999999)).toEqual([]);
+    expect(planRandomizeMoves([], () => 0)).toEqual([]);
+    expect(planRandomizeMoves([7], () => 0)).toEqual([]);
+  });
+
+  it('rejects invalid ids, duplicates, and out-of-range draws', () => {
+    expect(() => planRandomizeMoves([0], () => 0)).toThrow('randomize occurrence');
+    expect(() => planRandomizeMoves([5, -2], () => 0)).toThrow('randomize occurrence');
+    expect(() => planRandomizeMoves([5, 5], () => 0)).toThrow('duplicate id');
+    expect(() => planRandomizeMoves('nope' as never, () => 0)).toThrow('array');
+    expect(() => planRandomizeMoves([10, 20], () => 1.5)).toThrow('randomize draw');
+    expect(() => planRandomizeMoves([10, 20], () => Number.NaN)).toThrow('randomize draw');
+  });
+});
+
+/** Stub owner client with injectable queue failures. */
+function failingClient(failOn: number) {
+  const posted: CoreQueueCommand[] = [];
+  const client = {
+    queue: (command: CoreQueueCommand) => {
+      posted.push(command);
+      if (posted.length === failOn) return Promise.reject(new Error('owner move failed'));
+      return Promise.resolve({ revision: posted.length });
+    },
+    catalog: (_command: CoreCatalogCommand) => {
+      throw new Error('order edits post queue-channel only');
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('queue randomize posting step', () => {
+  it('posts shuffle moves in target order and collects outcomes', async () => {
+    const { client, posted } = stubClient();
+    const draws = [0, 0];
+    const outcomes = await postRandomizeMoves(client, [10, 20, 30], () => draws.shift()!);
+    expect(posted).toEqual([
+      { kind: 'move', id: 20, index: 0 },
+      { kind: 'move', id: 30, index: 1 }
+    ]);
+    expect(outcomes).toEqual([{ revision: 1 }, { revision: 2 }]);
+  });
+
+  it('resolves no-op shuffles without touching the client', async () => {
+    const { client, posted } = stubClient();
+    await expect(postRandomizeMoves(client, [], () => 0)).resolves.toEqual([]);
+    await expect(postRandomizeMoves(client, [7], () => 0)).resolves.toEqual([]);
+    expect(posted).toEqual([]);
+  });
+
+  it('propagates move failures after earlier moves landed', async () => {
+    const { client, posted } = failingClient(2);
+    const draws = [0, 0];
+    await expect(postRandomizeMoves(client, [10, 20, 30], () => draws.shift()!)).rejects.toThrow(
+      'owner move failed'
+    );
+    expect(posted).toHaveLength(2);
   });
 });
