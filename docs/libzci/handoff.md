@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `22ccfcd8` (`Record A2 queue-mutation live evidence`); prior `d6fecd8c` pinned the replace-all composer.
+- Implementation commit: `e731d949` (`Record A2 collections-filters-output evidence`); prior `22ccfcd8` recorded queue-mutation live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,17 +60,18 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, queue-mutation live probe):
+- Last evidence (2026-11-10 round, collections/filters/output live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,876 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: ingest appends `[1, 2, 3]`, then `play(2)`
-  makes occurrence 2 current (verified via `restore`), `move(3, 0)`
-  reorders to `[3, 1, 2]`, `up_next(1)` queues `[1]`, `clear_up_next`
-  empties the list, and `remove(1)` leaves `[3, 2]` with current still 2;
-  revisions strictly increase 1–6; zero worker/page/console errors.
-  QUEUE PASS on the first run. Earlier: replace-all composer, randomize
-  composer, shared validator, artwork probe, lyrics probe,
+  under a throwaway profile: ingest appends `[1, 2]`, `catalog add`
+  creates media `[1, 2]`; artist/genre/kind filters narrow correctly,
+  `favorites` reads 0 rows, then media `[2]` after favoriting; `volume`
+  (0.7) and `mute` (true) echo in the snapshot settings; zero
+  worker/page/console errors.
+  READS PASS on the first run. Earlier: queue-mutation probe,
+  replace-all composer, randomize composer, shared validator,
+  artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
