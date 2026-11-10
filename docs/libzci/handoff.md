@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `14c8ac15` (`Fix checkpoint path match and prove the loop headless (A2)`); prior `eece273f` added checkpoint event edges.
+- Implementation commit: `c3a709a9` (`Promote the libzci-profile headless battery to a permanent gate (A2)`); prior `14c8ac15` fixed the checkpoint path match and proved the loop headless.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -62,17 +62,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
-  snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 184th slice: checkpoint path fallback plus headless full-loop proof):
-  `npm run check` 0/0, `npm test` 339 files / 2,043 passed,
-  quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,658.10 KiB). The path-match gate now uses the
-  canonical display identity (`path ?? name`), so plain file picks match;
-  with `--autoplay-policy=no-user-gesture-required`, real files play
-  headless (muted) and the core position follows live (`Live: 0s` → `1.9s`,
-  zero page/console errors).
-  A2f transport-cutover groundwork, now headless-testable.
-  Earlier: checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
+- Last evidence (2026-11-10 round, 185th slice: permanent headless smoke battery):
+  `node --check` clean, `npm run build` passes (177 precache entries,
+  19,658.10 KiB), `smoke:libzci-profile` SMOKE PASS headless (fresh temp
+  profile, muted, temp port 5248): boot, inspector, live snapshots, catalog
+  add/browse/remove, details, groups, queue ingest/play/checkpoint/move,
+  settings shuffle/volume, transport loop (`Live 0s` → `1.9s` on real muted
+  playback), zero page/console errors. No `src/` changes, so the check/test/
+  quality matrix is unaffected (last full matrix 339 files / 2,043 passed).
+  Throwaway scratch probes are retired; this battery is the A2 gate now.
+  Earlier: permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
