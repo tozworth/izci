@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `008a6baf` (`Record A2 lyrics positive-path live
-  evidence`); prior `a0ea71b5` fixed the catalog_groups double-encoding.
+- Implementation commit: `2fa2f878` (`Record A2 artwork positive-path live
+  evidence`); prior `008a6baf` recorded lyrics positive-path live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,7 +60,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, lyrics positive-path live probe):
+- Last evidence (2026-11-10 round, artwork positive-path live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,864 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke on production `dist/`
@@ -70,10 +70,12 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   requested with one alive worker target, OPFS root holds `izci-v1`;
   zero page/console errors across three consecutive runs. Separately,
   headless Helium drove the production worker under a throwaway profile
-  with an ffmpeg-tagged Opus: ingest `[1]`, `catalog add` (media 1), then
-  the `lyrics` job returns 2 timestamped lines from the embedded tags —
-  the positive path (coverless fixtures only showed null); zero
-  worker/page/console errors. LYRICS PASS on the first run. Earlier:
+  with an ffmpeg-built MP3 carrying the repo icon as APIC cover art:
+  ingest `[1]`, `catalog add` (media 1), then the `artwork` job returns
+  the 21,284 embedded cover bytes verbatim and the `rendition` job
+  returns 18,547 PNG bytes at 256×256; zero worker/page/console errors.
+  ARTWORK PASS on the first run — completing the transient-jobs matrix
+  live alongside the lyrics positive-path probe. Earlier: lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
