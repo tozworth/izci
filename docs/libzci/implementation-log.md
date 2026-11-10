@@ -2,6 +2,44 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-fifty-fifth slice — play-counts failure paths
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (test-only hardening of the
+play-counts boundary; no src changes beyond the test). This slice does not
+close A2.
+
+- Pinned the untested Svelte-side failure paths in
+  `validatePlayCountSnapshot`/`hasPendingPlayCounts`/`hasSkippedPlayCounts`:
+  the core budget constants (`64` pending, `3_600` s threshold,
+  `9_007_199_254_740_991` max id) hold; absent settings validate and both
+  enabled states pass; non-boolean `enabled` flags reject; the threshold
+  holds to whole seconds in `1..3_600`; negative/non-finite
+  `credited_seconds` reject while zero passes; `pending` holds to whole
+  plays in `0..64`; `overflowed` holds to safe non-negative ids; and the
+  pending/skipped flags read as truth tables (including the max-id
+  overflow). The valid fixture still validates after the rejection sweeps,
+  so the new guards cannot lock out good snapshots.
+- Seams stay at 99 files: this slice extends the play-counts tests
+  only — no new seam, no production-code change.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`play-counts`): 9 passed.
+- Full verification rerun 2026-11-10 (slice 155): `npm test` 319 files /
+  1897 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-fifty-fourth slice — normalization failure paths
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
