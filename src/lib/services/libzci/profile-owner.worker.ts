@@ -327,9 +327,12 @@ function reply(request: unknown, value: unknown, channel: Parameters<typeof vali
 }
 
 function fail(request: unknown, error: unknown): void {
-  const detail = failureDetail(error);
-  self.postMessage({ type: 'result', request, error: detail });
-  self.postMessage({ type: 'error', detail });
+  // Result-only: every requester tracks its request id, so the rejection
+  // always reaches its caller. Broadcasting an error message on top would
+  // double-report each routine request failure — including requests racing
+  // worker init — into the document onError/console path. Worker-level issues
+  // without a requester keep their own `error` posts at the call sites.
+  self.postMessage({ type: 'result', request, error: failureDetail(error) });
 }
 
 async function handleIngest(message: {

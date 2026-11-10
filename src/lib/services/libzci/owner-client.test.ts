@@ -522,7 +522,10 @@ describe('core owner client', () => {
     expect(posted[0].type).toBe('ingest');
     const outcome = { duplicate: false, appended: [1], revision: 6, load: null, stop: false };
     client.handleMessage({ type: 'result', request: (posted[0] as { request: string }).request, value: outcome });
-    await expect(pending).resolves.toEqual(outcome);
+    await expect(pending).resolves.toEqual({
+      outcome,
+      request: (posted[0] as { request: string }).request
+    });
 
     await expect(client.ingest([], [], true, 'empty')).rejects.toThrow('1..10000');
   });

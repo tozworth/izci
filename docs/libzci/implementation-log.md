@@ -2,6 +2,59 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-seventh slice — shell ingest to non-empty restore
+
+Status: **implemented; full matrix + Helium ingest/reload evidence passed**. No
+transport, persistence-default, or audio change (one experiment-scoped ingest
+action plus a read-only row; old stores stay the truth). This slice does not
+close A2.
+
+- Ingest results now reach the document registry, so restores can plan `play`:
+  - `CoreOwnerClient.ingest` resolves `{ outcome, request }` — the request id
+    namespaces the worker-assigned source keys (`${request}/${index}`, mirroring
+    the worker derivation, documented on the method). One existing test site
+    updated; rejections unchanged.
+  - New `ingest-sources.ts`: `ingestSourceKey`/`registerIngestedSources` plus
+    `ingestAndPlanRestore` (ingest through the live binding, file the batch,
+    wait for granted access bounded, refresh the shared restore store, return
+    the settled outcome + plan). Covered in `ingest-sources.test.ts` (6 tests
+    on fake stores: key mapping, off-reject, granted play, late-grant wait,
+    access-timeout proceeds, ingest failure registers nothing).
+  - `flagged-restore.ts` gains `refreshFlaggedRestore` (re-run against the
+    current binding; no-op while off/unobserved) with 2 more tests; the
+    inspector ingest action refreshes after each ingest since worker snapshots
+    carry no new publication.
+  - `ExperimentalView.svelte` gains an ingest row (file input with the shared
+    `FILE_INPUT_ACCEPT`, working/done/error states) with 3 new `en`/`tr`
+    strings (i18n parity gate green). One libzci seam added, with its test;
+    boundary gate green.
+- Reliability fix found by the smoke: the worker `fail()` double-reported
+  every request failure (result rejection plus an `error` broadcast), so two
+  requests racing worker init after reload produced console errors with zero
+  actionable content. `fail()` is now result-only — every rejection still
+  reaches its caller; the `error` channel keeps its worker-level uses
+  (validation, recovery, output). Buffering pre-init requests until ready
+  stays open follow-up work.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on temp port 5198):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 326 files / 1,966 passed; `npm run test:quality-tools`: 11 passed;
+  `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,591.82 KiB).
+- Headless Helium ingest/reload smoke (scratch Playwright script via the
+  crude-pwa harness, deleted after the run, temp server stopped): follower
+  ingests `tagged.opus` (4 KiB fixture) → queue `rev 2 · 1 items`, outcome
+  `Added 1`, restore `Play tagged.opus`; main reload (same profile) → queue
+  durable at `rev 2 · 1 items`, restore honestly `Grant access and retry`
+  (registry is memory-only); zero page/console errors. SMOKE PASS. Notes:
+  rev is 2 not 1 (append + open-select are two mutations); `waitForFunction`
+  polls use `polling: 1000` after rAF-stalled polls timed out despite live
+  DOM (plus a current-text dump on timeout); popup-survival retries as in
+  prior rounds; the run served disk-fresh `dist/` through the surviving
+  round-5 preview process (reaped by port lookup after — `job_kill` alone
+  does not reliably stop vite preview children).
+
 ## 2026-11-10: A2 hundred-sixty-sixth slice — live restore on launch
 
 Status: **implemented; full matrix + Helium two-document evidence passed**. No

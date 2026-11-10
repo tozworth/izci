@@ -6,6 +6,8 @@
     queryFlaggedRoots
   } from '$lib/services/libzci/flagged-observation';
   import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
+  import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
+  import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
 
   type RootsState =
     | { status: 'idle' }
@@ -14,6 +16,28 @@
     | { status: 'error'; message: string };
 
   let roots: RootsState = { status: 'idle' };
+
+  type IngestState =
+    | { status: 'idle' }
+    | { status: 'working' }
+    | { status: 'done'; added: number }
+    | { status: 'error'; message: string };
+
+  let ingest: IngestState = { status: 'idle' };
+
+  async function handleIngestFiles(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement | null;
+    const files = [...(input?.files ?? [])];
+    if (input) input.value = '';
+    if (files.length === 0 || ingest.status === 'working') return;
+    ingest = { status: 'working' };
+    try {
+      const { outcome } = await ingestAndPlanRestore(files);
+      ingest = { status: 'done', added: outcome.appended.length };
+    } catch (error) {
+      ingest = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    }
+  }
 
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
@@ -75,6 +99,14 @@
         : restore.status === 'restoring'
           ? $t('options.experimental.restoring', { default: 'Restoring…' })
           : $t('options.experimental.none', { default: '—' });
+  $: ingestLabel =
+    ingest.status === 'done'
+      ? $t('options.experimental.ingestDone', { default: 'Added {count}', values: { count: ingest.added } })
+      : ingest.status === 'error'
+        ? ingest.message
+        : ingest.status === 'working'
+          ? $t('options.experimental.ingesting', { default: 'Ingesting…' })
+          : $t('options.experimental.none', { default: '—' });
 </script>
 
 {#if role === 'off'}
@@ -92,6 +124,7 @@
     <div><dt>{$t('options.experimental.scan', { default: 'Scan' })}</dt><dd>{scanLabel}</dd></div>
     <div><dt>{$t('options.experimental.roots', { default: 'Managed roots' })}</dt><dd>{rootsLabel}</dd></div>
     <div><dt>{$t('options.experimental.restore', { default: 'Restore' })}</dt><dd>{restoreLabel}</dd></div>
+    <div><dt>{$t('options.experimental.ingest', { default: 'Ingest' })}</dt><dd><span>{ingestLabel}</span> <input class="ingest-input" type="file" multiple accept={FILE_INPUT_ACCEPT} disabled={ingest.status === 'working'} on:change={(event) => void handleIngestFiles(event)} /></dd></div>
   </dl>
 </article>
 {/if}
@@ -121,5 +154,11 @@
   .inspector-facts dd {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  .ingest-input {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.85rem;
+    max-width: 100%;
   }
 </style>

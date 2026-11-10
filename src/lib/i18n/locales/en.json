@@ -1050,7 +1050,10 @@
       "restoreWait": "Waiting",
       "restoreReAdd": "Re-add files",
       "restoreGrantRetry": "Grant access and retry",
-      "restorePlay": "Play {name}"
+      "restorePlay": "Play {name}",
+      "ingest": "Ingest",
+      "ingesting": "Ingesting…",
+      "ingestDone": "Added {count}"
     },
     "cache": {
       "settingsCategory": "Client render cache",

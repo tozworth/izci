@@ -1058,7 +1058,10 @@
       "restoreWait": "Bekleniyor",
       "restoreReAdd": "Dosyaları yeniden ekle",
       "restoreGrantRetry": "Erişim ver ve yeniden dene",
-      "restorePlay": "{name} çal"
+      "restorePlay": "{name} çal",
+      "ingest": "İçe aktar",
+      "ingesting": "Aktarılıyor…",
+      "ingestDone": "{count} eklendi"
     },
     "cache": {
       "settingsCategory": "İstemci işleme önbelleği",

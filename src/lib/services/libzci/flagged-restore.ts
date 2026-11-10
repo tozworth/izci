@@ -37,6 +37,18 @@ export function idleFlaggedRestore(): FlaggedRestoreState {
   return { status: 'idle' };
 }
 
+let relaunchActiveRestore: (() => void) | null = null;
+
+/**
+ * Re-run the restore against the current binding (no-op while off or
+ * unobserved). Used after actions that change profile state without
+ * republishing the binding — e.g. an ingest, whose worker snapshot updates
+ * facades but issues no new publication.
+ */
+export function refreshFlaggedRestore(): void {
+  relaunchActiveRestore?.();
+}
+
 /** Latest cold-start restore plan for components adopting the core profile. */
 export const flaggedRestore: Readable<FlaggedRestoreState> = readable<FlaggedRestoreState>(
   idleFlaggedRestore(),
@@ -66,8 +78,10 @@ export const flaggedRestore: Readable<FlaggedRestoreState> = readable<FlaggedRes
     };
     launch();
     const detachBinding = onFlaggedBindingChange(() => launch());
+    relaunchActiveRestore = launch;
     return () => {
       stopped = true;
+      if (relaunchActiveRestore === launch) relaunchActiveRestore = null;
       detachBinding();
     };
   }

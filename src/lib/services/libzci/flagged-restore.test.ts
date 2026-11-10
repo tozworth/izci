@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
 import { createProfileBinding } from './profile-binding';
 import { closeFlaggedBinding, getFlaggedBinding, setFlaggedBinding } from './flagged-binding';
-import { flaggedRestore, idleFlaggedRestore, type FlaggedRestoreState } from './flagged-restore';
+import { flaggedRestore, idleFlaggedRestore, refreshFlaggedRestore, type FlaggedRestoreState } from './flagged-restore';
 import type { QueueLoadLike } from './source-registry';
 
 function mockDirectWorker(posted: unknown[]): { workerClass: unknown } {
@@ -185,5 +185,41 @@ describe('flagged cold-start restore', () => {
     expect(values.length).toBe(seen);
     closeFlaggedBinding('test done');
     binding.close();
+  });
+
+  it('re-runs on explicit refresh without republishing', async () => {
+    const posted: unknown[] = [];
+    const { workerClass } = mockDirectWorker(posted);
+    vi.stubGlobal('Worker', workerClass as never);
+    const binding = createProfileBinding('default');
+    teardowns.push(flaggedRestore.subscribe(() => undefined));
+    setFlaggedBinding(binding);
+
+    binding.store.client.handleMessage({
+      type: 'result',
+      request: restoreRequest(posted).request,
+      value: null
+    });
+    await vi.waitFor(() => {
+      expect(get(flaggedRestore)).toEqual({ status: 'ready', plan: { action: 'select-track' } });
+    });
+    refreshFlaggedRestore();
+    expect(get(flaggedRestore)).toEqual({ status: 'restoring' });
+    binding.store.client.handleMessage({
+      type: 'result',
+      request: restoreRequest(posted).request,
+      value: null
+    });
+    await vi.waitFor(() => {
+      expect(get(flaggedRestore)).toEqual({ status: 'ready', plan: { action: 'select-track' } });
+    });
+    expect(posted.filter((message) => (message as { type?: string }).type === 'restore')).toHaveLength(2);
+    closeFlaggedBinding('test done');
+    binding.close();
+  });
+
+  it('refresh is a no-op while off', () => {
+    expect(() => refreshFlaggedRestore()).not.toThrow();
+    expect(get(flaggedRestore)).toEqual(idleFlaggedRestore());
   });
 });

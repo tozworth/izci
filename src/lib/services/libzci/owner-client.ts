@@ -121,6 +121,12 @@ export interface CoreProfileOutcome {
   stop: boolean;
 }
 
+/** Ingest result: the validated worker outcome plus the filed key namespace. */
+export interface CoreIngestResult {
+  readonly outcome: CoreProfileOutcome;
+  readonly request: string;
+}
+
 export interface CoreCatalogOutcome {
   duplicate: boolean;
   revision: number;
@@ -462,16 +468,19 @@ export class CoreOwnerClient {
    * parallel genuine handles when the picker provided them) are posted for
    * structured cloning; the worker stages capability keys, probes, commits,
    * and completes handles. Plain batches become `ephemeral`; handle batches
-   * become `browser_handle`. Resolves with the queue outcome; restores the
-   * current load when the worker reports one. Shares the 32-request budget.
-   * This is the only client method that carries `File` objects.
+   * become `browser_handle`. Resolves with the queue outcome plus the core
+   * request id, which namespaces the worker-assigned source keys
+   * (`${request}/${index}`) so the document can register its files for later
+   * restores; restores the current load when the worker reports one. Shares
+   * the 32-request budget. This is the only client method that carries `File`
+   * objects.
    */
   async ingest(
     files: File[],
     handles: unknown[] = [],
     open = true,
     scope = 'ingest'
-  ): Promise<CoreProfileOutcome> {
+  ): Promise<CoreIngestResult> {
     if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
@@ -485,7 +494,7 @@ export class CoreOwnerClient {
     });
     const outcome = await pending;
     validateProfileOutcome(outcome);
-    return outcome;
+    return { outcome, request: built.request };
   }
 
   /**
