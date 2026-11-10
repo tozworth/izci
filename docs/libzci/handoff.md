@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `fceb4907` (`Record A2 console audit`); prior `db87dd71` recorded the play-count routing note.
+- Implementation commit: `f83f5f79` (`Record A2 offline-launch re-evidence`); prior `fceb4907` recorded the console audit.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,22 +61,20 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, console audit):
+- Last evidence (2026-11-10 round, offline-launch re-evidence):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium drove the production shell
-  with and without `?libzci-profile=1` (fresh temp profiles, muted):
-  ingest works, zero console messages of any type on both paths —
-  no warnings, no logs, no errors. Re-smoke ×3 clean: title,
-  `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
-  zero page/console errors. Earlier: play-count routing note,
-  live-binding evidence, tooling notes, kind-groups probe,
-  post-change sweep, ratings probe, wire-encoding contract,
-  playback-stall localization, headless-playback boundary, shuffle
-  model invariants, finish_scan contract, navigation probe,
-  image-sequence probe, extended-gates sweep, reads probe,
-  queue-mutation probe, replace-all composer, randomize composer,
-  shared validator, artwork probe, lyrics probe,
+  to SW control, killed the server, and reloaded with no network:
+  title `izci` and `Add files` render from SW cache. OFFLINE PASS on
+  the first run; re-smoke ×3 also clean, zero page/console errors.
+  Earlier: console audit, play-count routing note, live-binding
+  evidence, tooling notes, kind-groups probe, post-change sweep,
+  ratings probe, wire-encoding contract, playback-stall localization,
+  headless-playback boundary, shuffle model invariants, finish_scan
+  contract, navigation probe, image-sequence probe, extended-gates
+  sweep, reads probe, queue-mutation probe, replace-all composer,
+  randomize composer, shared validator, artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
