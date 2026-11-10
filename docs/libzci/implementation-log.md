@@ -2,6 +2,20 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-second slice — queue reorder completes the queue command set
+
+Status: **implemented; full matrix + headless reorder evidence passed**. No transport, persistence-default, or audio change (one experiment-scoped order action over the existing queue channel; old stores stay the truth). This slice wires the last unwired queue command: single-occurrence `move` now has a live caller, so every `QueueCommand` kind has a pinned posting path.
+
+- `flagged-queue.ts` gains `moveFlaggedOccurrence(occurrence, index)` through the pinned order-edit composer (plus a doc-line fix), with off-reject and post-shape/rejection tests. The inspector queue rows gain Up/Down buttons (index-aware, clamped at the ends) with 2 new `en`/`tr` strings (parity kept, askew untouched). No new seam (existing composer + channel); boundary gate green.
+- Headless evidence (scratch Helium script, deleted after; server reaped): ingest 3 fixtures → queue order `[1,2,3]`; the first row's `Move down` flips it live to `[2,1,3]`; zero page/console errors. SMOKE PASS.
+- Probe note: the round opened with a corrupted-file scare during a scripted multi-line splice (anchor drift under mixed line endings); restored from git and redid the edits with the single-line edit tool, which preserves the CRLF working copy — verified byte-level afterwards.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5244):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 339 files / 2,039 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,657.81 KiB).
+- Headless Helium reorder probe: MOVE PASS (order flips live, zero page/console errors).
 ## 2026-11-10: A2 hundred-eighty-first slice — live transport position syncs into the core queue load
 
 Status: **implemented; full matrix + headless checkpoint evidence passed**. No transport, persistence-default, or audio change (additive flag-gated observer over the existing queue `checkpoint` channel; the Ended advance stays with the legacy controller and no legacy behavior changes when the flag is off). This slice starts the A2f transport cutover: the main-window transport now reports its timeline into the durable core position.

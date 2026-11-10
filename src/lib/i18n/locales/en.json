@@ -1102,6 +1102,8 @@
       "checkpoint": "Checkpoint",
       "livePosition": "Live",
       "clearQueue": "Clear queue",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
       "settingsConsole": "Settings console",
       "volumeLabel": "Volume",
       "setVolume": "Set volume",

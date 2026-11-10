@@ -26,9 +26,10 @@ import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './
  *   `queue-navigation-map.ts` (manual `next` never takes the Ended path;
  *   `previous` carries the timeline position so core applies its own
  *   restart-vs-step policy);
- * - `removeFlaggedOccurrence` / `shuffleFlaggedQueue(order, random?)` /
- *   `clearFlaggedQueue(order)` plan through `queue-order-edit-map.ts`
- *   (single remove, the Fisher-Yates shuffle composer, and the remove-all
+ * - `removeFlaggedOccurrence` / `moveFlaggedOccurrence(occurrence, index)` /
+ *   `shuffleFlaggedQueue(order, random?)` / `clearFlaggedQueue(order)` plan
+ *   through `queue-order-edit-map.ts` (single remove, single move to a
+ *   zero-based index, the Fisher-Yates shuffle composer, and the remove-all
  *   replacement over caller-supplied live occurrence orders);
  * - `reportFlaggedPosition(positionSeconds, subsong?)` posts an event-edge
  *   checkpoint through `checkpoint-schedule.ts` so the core load carries the
@@ -88,6 +89,15 @@ export async function clearFlaggedQueueAll(order: number[]): Promise<CoreProfile
 export async function removeFlaggedOccurrence(occurrence: number): Promise<CoreProfileOutcome> {
   const store = requireStore();
   return postOrderEditCommand(store.client as CoreOwnerClient, { action: 'remove', occurrence });
+}
+
+/** Move one queue occurrence to a zero-based queue index. */
+export async function moveFlaggedOccurrence(
+  occurrence: number,
+  index: number
+): Promise<CoreProfileOutcome> {
+  const store = requireStore();
+  return postOrderEditCommand(store.client as CoreOwnerClient, { action: 'move', occurrence, index });
 }
 
 /** Shuffle the queue in place over the caller-supplied live occurrence order. */

@@ -9,6 +9,7 @@ import {
   clearFlaggedQueue,
   clearFlaggedQueueAll,
   favoriteFlaggedMedia,
+  moveFlaggedOccurrence,
   nextFlaggedTrack,
   playFlaggedOccurrence,
   previousFlaggedTrack,
@@ -48,6 +49,7 @@ describe('flagged queue + user-facts actions', () => {
     await expect(nextFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
     await expect(previousFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
     await expect(removeFlaggedOccurrence(1)).rejects.toThrow('?libzci-profile=1');
+    await expect(moveFlaggedOccurrence(1, 0)).rejects.toThrow('?libzci-profile=1');
     await expect(reportFlaggedPosition(1, null)).rejects.toThrow('?libzci-profile=1');
     await expect(clearFlaggedQueueAll([1])).rejects.toThrow('?libzci-profile=1');
     await expect(shuffleFlaggedQueue([1, 2])).rejects.toThrow('?libzci-profile=1');
@@ -72,6 +74,17 @@ describe('flagged queue + user-facts actions', () => {
     expect(channels.queue.mock.calls[3]?.[0]).toMatchObject({ kind: 'remove', id: 2 });
     await expect(playFlaggedOccurrence(0)).rejects.toThrow();
     expect(channels.queue).toHaveBeenCalledTimes(4);
+  });
+
+  it('moves one occurrence through the queue channel', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    await expect(moveFlaggedOccurrence(2, 0)).resolves.toMatchObject({ revision: 3 });
+    expect(channels.queue).toHaveBeenCalledTimes(1);
+    expect(channels.queue.mock.calls[0]?.[0]).toMatchObject({ kind: 'move', id: 2, index: 0 });
+    await expect(moveFlaggedOccurrence(0, 0)).rejects.toThrow();
+    await expect(moveFlaggedOccurrence(2, -1)).rejects.toThrow();
+    expect(channels.queue).toHaveBeenCalledTimes(1);
   });
 
   it('shuffles through the pinned composer without touching empty queues', async () => {

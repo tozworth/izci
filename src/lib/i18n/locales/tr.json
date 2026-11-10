@@ -1110,6 +1110,8 @@
       "checkpoint": "Konumu kaydet",
       "livePosition": "Canlı",
       "clearQueue": "Kuyruğu temizle",
+      "moveUp": "Yukarı taşı",
+      "moveDown": "Aşağı taşı",
       "settingsConsole": "Ayar konsolu",
       "volumeLabel": "Ses",
       "setVolume": "Sesi ayarla",

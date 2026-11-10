@@ -13,6 +13,7 @@
     clearFlaggedQueue,
     clearFlaggedQueueAll,
     favoriteFlaggedMedia,
+    moveFlaggedOccurrence,
     nextFlaggedTrack,
     playFlaggedOccurrence,
     previousFlaggedTrack,
@@ -220,6 +221,14 @@
   }
   function handleRemoveOccurrence(occurrence: number): Promise<void> {
     return runQueueAction(() => removeFlaggedOccurrence(occurrence));
+  }
+  function handleMoveOccurrence(occurrence: number, delta: -1 | 1): Promise<void> {
+    const rows = observation.queue?.rows ?? [];
+    const index = rows.findIndex((row) => row.occurrenceId === occurrence);
+    if (index < 0) return Promise.resolve();
+    const target = Math.min(rows.length - 1, Math.max(0, index + delta));
+    if (target === index) return Promise.resolve();
+    return runQueueAction(() => moveFlaggedOccurrence(occurrence, target));
   }
   function handleShuffle(): Promise<void> {
     const order = observation.queue?.rows.map((row) => row.occurrenceId) ?? [];
@@ -653,12 +662,14 @@
   <p class="row-loading">{$t('options.experimental.none', { default: '—' })}</p>
   {:else}
   <ul class="library-rows">
-      {#each observation.queue.rows as row}
+      {#each observation.queue.rows as row, index}
     <li>
       <span class="row-title">{row.title}</span>
       <span class="row-artist">#{row.occurrenceId}</span>{#if row.isCurrent} <span class="row-artist">{$t('options.experimental.currentTrack', { default: '(current)' })}</span>{/if}
       <button type="button" disabled={queueWorking} on:click={() => void handlePlay(row.occurrenceId)}>{$t('options.experimental.play', { default: 'Play' })}</button>
       <button type="button" disabled={queueWorking} on:click={() => void handleQueueNext(row.occurrenceId)}>{$t('options.experimental.queueNext', { default: 'Queue next' })}</button>
+      <button type="button" disabled={queueWorking || index === 0} on:click={() => void handleMoveOccurrence(row.occurrenceId, -1)}>{$t('options.experimental.moveUp', { default: 'Move up' })}</button>
+      <button type="button" disabled={queueWorking || index === (observation.queue?.rows.length ?? 1) - 1} on:click={() => void handleMoveOccurrence(row.occurrenceId, 1)}>{$t('options.experimental.moveDown', { default: 'Move down' })}</button>
       <button type="button" disabled={queueWorking} on:click={() => void handleRemoveOccurrence(row.occurrenceId)}>{$t('options.experimental.remove', { default: 'Remove' })}</button>
     </li>
       {/each}
