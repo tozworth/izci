@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `68f92f2b` (`Wire details reads end to end in the inspector (A2)`); prior `3985802b` fixed the scan probe handoff and evidenced managed scans headless.
+- Implementation commit: `b6496857` (`Wire groups rollups and up-next queueing in the inspector (A2)`); prior `68f92f2b` wired details reads end to end in the inspector.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -40,7 +40,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~133 pure Svelte seams plus the live profile-only worker pin the
+- ~134 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
@@ -48,7 +48,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
-  user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), queue console (play/next/previous/remove/shuffle) plus library facts (favorite/rate), details reads (lyrics/artwork/rendition/bookmarks/image sequence) plus bookmark add/remove, queue order-edit (single + shuffle + replace-all),
+  user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle,
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
@@ -61,18 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 173rd slice: details reads end to end):
-  `npm run check` 0/0, `npm test` 331 files / 1,991 pass,
+- Last evidence (2026-11-10 round, 174th slice: groups rollups and up-next queueing):
+  `npm run check` 0/0, `npm test` 332 files / 1,994 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). The inspector Details section reads lyrics, artwork,
-  renditions, bookmarks, and the image sequence over the pinned composers
-  (bookmark add/remove completes user-facts wiring); Helium headless details
-  probe over m3 fixtures scanned from OPFS proved lyrics (`with art`),
-  artwork bytes equal to source, both renditions (256/128), the bookmark
-  lifecycle, and the image sequence — zero page/console errors. The A2d
-  details shell wiring is evidenced; viewer polish, cache behavior under
-  load, and play-count sync remain.
-  Earlier: details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (183 precache entries). The inspector rolls catalog groups up and queues
+  play-next entries over the pinned composers; Helium headless probe proved
+  kind rollups (`audio:1 image:1`, empty-artist rollup) on an OPFS scan plus
+  UI queue-next rendering, consume-on-next, and the clear path — zero
+  page/console errors. Probe note: the app page can drop the evaluate context
+  around SW-takeover timing, so Part 1 retries once on a fresh throwaway
+  profile. The last catalog-browsing and queue intents now have live callers.
+  Earlier: groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
