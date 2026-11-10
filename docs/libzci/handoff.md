@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `15da65a4` (`Sync legacy settings edits into the live core row (A2)`); prior `760705d3` completed the inspector library and settings consoles.
+- Implementation commit: `4363d5b0` (`Harden the legacy settings bridge (A2)`); prior `15da65a4` synced legacy settings edits into the live core row.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -52,7 +52,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   from picker files (probe→normalize→add plus library/roots refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus library browser (search/collections/sort/paging/counts/remove) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
-  legacy-to-core settings sync bridge (legacy editors stay live in both realms),
+  legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts),
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
@@ -63,17 +63,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 179th slice: legacy settings edits sync into the live core row):
-  `npm run check` 0/0, `npm test` 338 files / 2,030 pass,
+- Last evidence (2026-11-10 round, 180th slice: harden the legacy settings bridge):
+  `npm run check` 0/0, `npm test` 338 files / 2,031 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,655.50 KiB — chunk graph reshaped by the shared
-  settings seams, total size steady). A bridge outside `libzci/` keeps the
-  legacy editors live in both realms: every legacy settings edit maps through
-  the pinned row mapper and posts through the deduping sync — zero
-  page/console errors. Headless Helium evidence: main-window `Enable
-  shuffle` flips the core Settings console from `off` to `on` live.
+  (177 precache entries, 19,655.50 KiB). Volume/mute now come from the
+  single controller transport snapshot (legacy mute included) and pushes are
+  trailing-edge debounced so slider drags coalesce — zero page/console
+  errors. Headless Helium evidence: main-window `Enable shuffle` and `Mute`
+  flip the core Settings console to `on` live.
   A2f shell-cutover groundwork.
-  Earlier: legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  Earlier: settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
