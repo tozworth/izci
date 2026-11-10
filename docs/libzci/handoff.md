@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `4bec60b1` (`Record A2 catalog-lifecycle live
-  evidence`); prior `d0533a78` recorded checkpoint/settings live evidence.
+- Implementation commit: `5f5e4fff` (`Record A2 scan-call live
+  evidence`); prior `4bec60b1` recorded catalog-lifecycle live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -58,18 +58,18 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, catalog-lifecycle live probe):
+- Last evidence (2026-11-10 round, scan-call live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,859 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: real-file ingest, `catalog add` (media 1),
-  then favorite/rate/bookmark/removeBookmark, root add/remove, and media
-  `remove` — revisions strictly increase 1–8, the bookmark label
-  round-trips, `remove` drops library membership (1 → 0) while the `all`
-  collection preserves the identity row per the designed core semantic;
-  zero worker/page/console errors. CATALOG PASS on the second run (the
-  first wrongly expected `remove` to delete the identity row). Earlier:
-  checkpoint/settings probe, tick-run composer, checkpoint posting,
+  under a throwaway profile: managed-root add (id 1), then `begin_scan`
+  issues a real plan (token, root 1, max_batch 256); the async run walks
+  scan states `idle → scanning → failed → idle` — engaging then failing
+  cleanly at the FSA directory boundary (no genuine handle) — and
+  `cancel_scan` acknowledges with null while `roots` keeps the root; zero
+  worker/page/console errors. SCAN-CALL PASS on the first run. Earlier:
+  catalog-lifecycle probe, checkpoint/settings probe, tick-run composer,
+  checkpoint posting,
   settings-sync posting,
   settings-toggle posting, output-level posting, queue up-next
   posting, queue navigation posting, queue order-edit posting,
