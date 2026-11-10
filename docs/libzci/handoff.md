@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `ca154bd5` (`Wire the last queue command: single move (A2)`); prior `6b4436f6` synced live transport position into the core queue load.
+- Implementation commit: `eece273f` (`Checkpoint event edges: seek jumps and unload finals (A2)`); prior `ca154bd5` wired the last queue command.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -53,7 +53,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
   legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts), live
-  transport position checkpoints (path-matched, main realm only),
+  transport position checkpoints (path-matched progress + seek jumps + unload finals, main realm only),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -63,15 +63,14 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 182nd slice: wire the last queue command):
-  `npm run check` 0/0, `npm test` 339 files / 2,039 passed,
+- Last evidence (2026-11-10 round, 183rd slice: checkpoint event edges):
+  `npm run check` 0/0, `npm test` 339 files / 2,042 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,657.81 KiB). Single-occurrence `move` now has a
-  live caller (per-row Up/Down, index-clamped), so every `QueueCommand` kind
-  has a pinned posting path — zero page/console errors. Headless Helium
-  evidence: ingest 3 fixtures as `[1,2,3]`, first-row `Move down` flips the
-  order live to `[2,1,3]`.
-  Earlier: last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (177 precache entries, 19,658.10 KiB). Same-track seeks bypass the
+  throttle and unloads/switches post one final matched checkpoint — zero
+  page/console errors. Headless Helium evidence: idle gate holds, `Live:
+  0s` steady, unit-proven post paths.
+  Earlier: checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -113,7 +112,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   (ingest/restore, OPFS reopen, offline launch, owner handoff,
   catalog/settings persistence, live settings/output actions, picker catalog
   adds, the library browser, legacy settings sync, live position checkpoints,
-  and queue reorder are evidenced). Full commit list is in the
+  event edges, and queue reorder are evidenced). Full commit list is in the
 
 ## Next (do in this order)
 
