@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `8d60d3e8` (`Follow manual core checkpoints in both directions (A2)`); prior `e14f0756` restarted core-driven transport on core position resets.
+- Implementation commit: `3fbe4474` (`Keep transport load failures visible in the banner (A2)`); prior `8d60d3e8` drove manual core checkpoints in both directions.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -58,7 +58,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   core Ended advance (legacy yields core-driven ids; loop/stop/advance owned per occurrence, repeat-one replays, exhaustion stops) plus
   removal unload (executed/in-flight occurrences vanishing from the queue unload idle-matched transport) plus
   failure policy (restore/build/load failures report through the transport error channel and stay, hung loads time out) plus
-  reset follow (core position resets to ~zero seek idle-matched transport) plus forward follow (manual checkpoints away from zero seek it past threshold; echoes stay silent),
+  reset follow (core position resets to ~zero seek idle-matched transport) plus forward follow (manual checkpoints away from zero seek it past threshold; echoes stay silent) plus failure visibility (load failures render in the banner and persist; share-nudges skip failed, stale engine loadings ignored),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -68,19 +68,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-10 round, 191st slice: manual core checkpoints drive transport both directions):
-  `npm run check` 0/0, `npm test` 343 files / 2,080 passed,
+- Last evidence (2026-11-10 round, 192nd slice: transport failures stay visible in the banner):
+  `npm run check` 0/0, `npm test` 343 files / 2,082 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (178 precache entries, 19,665.81 KiB). Core resets to ~zero (Previous-policy
-  restarts, manual checkpoints to zero) and manual forward jumps away from
-  zero seek idle-matched transport past threshold while echoes stay silent;
-  the battery proves it headless — `queue-restart (transport back at 00:00)` plus
-  `queue-seek-forward (transport forward to 00:01)` — alongside all earlier
-  sections, zero page/console errors. Remaining transport-adjacent gaps:
-  profile `sync_playback` (Rust-side) and the error-banner render gap
-  (pre-existing App-level, see the log). Worktree note: two default-port smoke
-  runs flaked at unrelated pre-existing steps; a fresh-port re-run went green first try with zero code changes (see the log).
-  Earlier: manual core checkpoints drive transport both directions, core position resets restart the transport, core transport failure policy, core-driven transport unloads on removal, core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (178 precache entries, 19,666.14 KiB). Load failures report through the
+  transport error channel, render in the main banner, and persist while the
+  failed current holds (share-nudges skip failed loads, stale engine loadings
+  ignored); the battery proves it headless — `failure-banner (banner renders on load failure)` plus
+  `failure-banner-stays (banner persists while failed current holds)` — alongside
+  all earlier sections (including `queue-restart`, `queue-seek-forward`), zero page/console errors. Remaining transport-adjacent gap: profile `sync_playback` (Rust-side). Worktree note: one fresh-port run flaked at pre-existing `queue-checkpoint`; a re-run went green first try with zero code changes (see the log).
+  Earlier: transport failures stay visible in the banner, manual core checkpoints drive transport both directions, core position resets restart the transport, core transport failure policy, core-driven transport unloads on removal, core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
