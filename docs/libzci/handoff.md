@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `c3736db4` (`Record A2 playback-stall localization`); prior `2fa3bd58` recorded the headless-playback boundary.
+- Implementation commit: `e49d9952` (`Pin worker-core wire encoding contract for A2`); prior `c3736db4` recorded the playback-stall localization.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,21 +60,20 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, playback-stall localization):
-  `npm run check` 0/0, `npm test` 319 files / 1,878 pass (unchanged),
+- Last evidence (2026-11-10 round, 151st slice: worker-core wire contract):
+  `npm run check` 0/0, `npm test` 319 files / 1,879 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke ×3 on production
   `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
   `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
-  zero page/console errors across three consecutive runs. A read-only
-  diagnostic localizes the playback stall pre-worker (no new worker
-  targets, no WASM fetches, no failed requests after the acknowledged
-  click): shell-side load/materialization, not the audio stack.
-  Earlier: headless-playback boundary, shuffle model invariants,
-  finish_scan contract, navigation probe, image-sequence probe,
-  extended-gates sweep, reads probe, queue-mutation probe,
-  replace-all composer, randomize composer, shared validator,
-  artwork probe, lyrics probe,
+  zero page/console errors across three consecutive runs. The slice pins
+  exact core-call arguments per worker route, locking in the
+  Svelte-vs-crude encoding parity the live groups fix demanded.
+  Earlier: playback-stall localization, headless-playback boundary,
+  shuffle model invariants, finish_scan contract, navigation probe,
+  image-sequence probe, extended-gates sweep, reads probe,
+  queue-mutation probe, replace-all composer, randomize composer,
+  shared validator, artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
