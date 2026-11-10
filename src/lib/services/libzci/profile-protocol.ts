@@ -13,7 +13,8 @@ import { validatePlayCountSnapshot } from './play-counts';
 import { validateCoreNormalization } from './normalization';
 import { validateIngestRequest } from './ingest-request';
 import { validateQueueLoad } from './source-registry';
-import { validateScanSummary } from './scan-roots';
+import { buildScanSettings, validateScanSummary } from './scan-roots';
+import { validateDirectoryHandle } from './add-root-request';
 
 /**
  * Worker-side protocol boundary for the future Svelte profile owner worker.
@@ -40,6 +41,7 @@ export const PROFILE_PROTOCOL_CHANNELS = [
   'artwork',
   'rendition',
   'roots',
+  'add_root',
   'begin_scan',
   'cancel_scan',
   'finish_scan',
@@ -157,6 +159,11 @@ export function validateDocumentMessage(message: { type: string; [key: string]: 
       checkRequest(message.request);
       break;
     case 'roots':
+      checkRequest(message.request);
+      break;
+    case 'add_root':
+      validateDirectoryHandle(message.handle);
+      buildScanSettings(message.settings as never);
       checkRequest(message.request);
       break;
     case 'begin_scan':
@@ -321,6 +328,7 @@ export function validateResultPayload(channel: ProfileWorkerChannel, value: unkn
       validateProfileOutcome(value);
       break;
     case 'catalog':
+    case 'add_root':
       validateCatalogOutcome(value);
       break;
     case 'catalog_groups':

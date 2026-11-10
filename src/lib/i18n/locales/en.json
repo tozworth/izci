@@ -1054,6 +1054,13 @@
       "ingest": "Ingest",
       "ingesting": "Ingesting…",
       "ingestDone": "Added {count}",
+      "managedFolders": "Managed folders",
+      "addFolder": "Add folder",
+      "addingFolder": "Adding…",
+      "folderAdded": "Added root {id}",
+      "noFolders": "No managed folders yet",
+      "beginScan": "Scan",
+      "cancelScan": "Cancel scan",
       "library": "Library",
       "libraryEmpty": "No library entries yet",
       "libraryLoading": "Loading library…"

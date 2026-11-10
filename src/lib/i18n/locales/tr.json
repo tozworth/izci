@@ -1062,6 +1062,13 @@
       "ingest": "İçe aktar",
       "ingesting": "Aktarılıyor…",
       "ingestDone": "{count} eklendi",
+      "managedFolders": "Yönetilen klasörler",
+      "addFolder": "Klasör ekle",
+      "addingFolder": "Ekleniyor…",
+      "folderAdded": "Kök {id} eklendi",
+      "noFolders": "Henüz yönetilen klasör yok",
+      "beginScan": "Tara",
+      "cancelScan": "Taramayı iptal et",
       "library": "Kütüphane",
       "libraryEmpty": "Henüz kütüphane girdisi yok",
       "libraryLoading": "Kütüphane yükleniyor…"

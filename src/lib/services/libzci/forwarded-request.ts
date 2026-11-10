@@ -10,7 +10,8 @@ import { serializeCatalogQuery, type CoreCatalogQuery } from './catalog-query';
 import { validateBookmarkTarget } from './bookmarks';
 import { validateQueueRequestId, serializeQueueCommand, type CoreQueueCommand } from './queue-commands';
 import { validateIngestRequest } from './ingest-request';
-import { SCAN_MAX_ID, SCAN_MAX_TOKEN } from './scan-roots';
+import { buildScanSettings, SCAN_MAX_ID, SCAN_MAX_TOKEN } from './scan-roots';
+import { validateDirectoryHandle } from './add-root-request';
 import { buildRenditionRequest, type CoreRenditionKind } from './rendition-request';
 import type { OwnerOutgoingMessage } from './owner-client';
 
@@ -30,7 +31,7 @@ import type { OwnerOutgoingMessage } from './owner-client';
  *
  * - forwardable types are the request/response profile channels (`queue`,
  *   `catalog`, `catalog_query`, `catalog_groups`, `bookmarks`,
- *   `image_sequence`, `lyrics`, `artwork`, `rendition`, `roots`,
+ *   `image_sequence`, `lyrics`, `artwork`, `rendition`, `roots`, `add_root`,
  *   `begin_scan`, `cancel_scan`, `finish_scan`, `ingest`, `restore`);
  *   transport-local fire-and-forget (`attach`, `context`, `ack`,
  *   `output-error`, `close`) never forwards;
@@ -55,6 +56,7 @@ export const FORWARDABLE_OWNER_TYPES = [
   'artwork',
   'rendition',
   'roots',
+  'add_root',
   'begin_scan',
   'cancel_scan',
   'finish_scan',
@@ -186,6 +188,10 @@ function validateForwardedBody(type: ForwardableOwnerType, body: Record<string, 
       break;
     case 'roots':
     case 'restore':
+      break;
+    case 'add_root':
+      validateDirectoryHandle(body.handle);
+      buildScanSettings(body.settings as never);
       break;
     case 'begin_scan':
       if (!Number.isSafeInteger(body.root) || (body.root as number) <= 0 || (body.root as number) > SCAN_MAX_ID) {

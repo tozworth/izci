@@ -2,6 +2,20 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-ninth slice — managed-root folder upload (add_root channel)
+
+Status: **implemented; focused verification passed, full matrix + Helium deferred**. No transport, persistence-default, or audio change (one handle-carrying worker channel plus experiment-scoped folder/scan actions; old stores stay the truth). This slice does not close A2.
+
+- Audited the managed-scan gap: JSON `catalog` `root` commands pin reusable references but give a Svelte document no way to move a genuine `FileSystemDirectoryHandle` into the worker-owned `SvelteCapabilities` registry, so managed folders with real handles were un-addable from the shell (handoff Next item 1). The crude avoids this by staging the picked directory worker-side before issuing the core `root` command.
+- New `add-root-request.ts` (handle duck-type, settings normalization, staged `root` command builder) with 4 tests; `profile-protocol.ts` gains the `add_root` channel (handle + settings validation, catalog-outcome result) with a new test block; `owner-client.ts` gains `addRoot(handle, settings)` posting `{type:'add_root', handle, settings, request}` with validation and a new test; `forwarded-request.ts` forwards `add_root` (followers can add from the owner document) with round-trip + rejection tests; `profile-owner.worker.ts` handles `add_root` (stage under `${request}/root`, build the staged command, `complete`, `publish`, `reply`, orphan recovery) and the envelope grows 20→21 channels; new `flagged-scan.ts` (`addFlaggedRoot`/`beginFlaggedScan`/`cancelFlaggedScan` reusing the scan-intent/owner-call contract) with 3 tests; `ExperimentalView.svelte` gains a Managed folders section (Add folder via `showDirectoryPicker`, per-root Scan buttons, Cancel via the kept plan token) with 7 new `en`/`tr` strings (parity kept, askew untouched). Two libzci seams added, each with its test; boundary gate green.
+- Full `npm test` / `build` / Helium smoke deferred to the next smoke round per the time budget (this round: typecheck + focused suites + boundary gate only).
+
+Evidence on Windows x64 (no browser for unit gates):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`add-root-request`, `flagged-scan`, `profile-protocol`, `forwarded-request`, `owner-client`): 41 passed.
+- `npm run test:quality-tools`: 11 passed (new seams covered, no legacy-store imports).
+
 ## 2026-11-10: A2 hundred-sixty-eighth slice — early-boot reliability and library visibility
 
 Status: **implemented; full matrix + Helium early-boot evidence passed**. No

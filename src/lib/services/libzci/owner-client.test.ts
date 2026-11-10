@@ -513,6 +513,20 @@ describe('core owner client', () => {
     await expect(invalid).rejects.toThrow();
   });
 
+  it('stages directory handles as managed roots through add_root', async () => {
+    const posted: OwnerOutgoingMessage[] = [];
+    const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+    const handle = { kind: 'directory', name: 'music', isSameEntry: async () => true };
+    const pending = client.addRoot(handle, { scan_on_launch: true, verify_unknown: false }, 'pick-root');
+    expect(posted).toHaveLength(1);
+    expect(posted[0].type).toBe('add_root');
+    const outcome = { duplicate: false, revision: 7, media: [], bookmark: null, root: 3, scan: null };
+    client.handleMessage({ type: 'result', request: (posted[0] as { request: string }).request, value: outcome });
+    await expect(pending).resolves.toEqual(outcome);
+    await expect(client.addRoot(null, {}, 'bad-handle')).rejects.toThrow('directory handle');
+    await expect(client.addRoot(handle, { probe_concurrency: 99 }, 'bad-settings')).rejects.toThrow();
+  });
+
   it('ingests files through structured-clone posts', async () => {
     const posted: OwnerOutgoingMessage[] = [];
     const client = new CoreOwnerClient({ post: (message) => posted.push(message) });

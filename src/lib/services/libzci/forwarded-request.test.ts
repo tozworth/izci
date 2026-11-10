@@ -19,7 +19,10 @@ describe('forwarded owner request contract', () => {
     const files = [new File(['audio'], 'one.mp3')];
     const ingest = { type: 'ingest' as const, files, handles: [], open: true, request: 'req-3/ingest' };
     const forwardedIngest = buildForwardedRequest(ingest);
+    const addRoot = { type: 'add_root' as const, handle: { kind: 'directory', name: 'music', isSameEntry: async () => true }, settings: { recursive: true, scan_on_launch: false, verify_unknown: true, probe_concurrency: 2 }, request: 'req-4/add_root' };
     expect(ownerMessageForForwardedRequest(forwardedIngest.action, forwardedIngest.args).type).toBe('ingest');
+    const forwardedAddRoot = buildForwardedRequest(addRoot);
+    expect(forwardedAddRoot.action).toBe('profile:add_root');
   });
 
   it('rejects transport-local and malformed traffic before the channel', () => {
@@ -35,6 +38,7 @@ describe('forwarded owner request contract', () => {
     expect(() =>
       buildForwardedRequest({ type: 'queue', command: { kind: 'bogus' }, request: 'req-1/queue' } as never)
     ).toThrow();
+    expect(() => buildForwardedRequest({ type: 'add_root', handle: null, settings: {}, request: 'req-4/add_root' } as never)).toThrow('directory handle');
     expect(() => buildForwardedRequest({ type: 'queue', command: { kind: 'clear_up_next' }, request: '' } as never)).toThrow(
       'request id'
     );

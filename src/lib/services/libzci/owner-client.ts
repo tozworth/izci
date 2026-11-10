@@ -28,6 +28,7 @@ import { buildRenditionRequest, type CoreRenditionKind } from './rendition-reque
 import { validateLyricsDocument, type CoreLyricsDocument } from './lyrics-document';
 import { validateScanObservation, type CoreScanObservation } from './scan-observation';
 import { buildIngestRequest } from './ingest-request';
+import { buildAddRootRequest } from './add-root-request';
 import {
   SCAN_MAX_ID,
   SCAN_MAX_TOKEN,
@@ -36,6 +37,7 @@ import {
   validateScanSummary,
   type CoreManagedRoot,
   type CoreScanPlan,
+  type CoreScanSettings,
   type CoreScanSummary
 } from './scan-roots';
 import type { CoreQueueCommand } from './queue-commands';
@@ -95,8 +97,8 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  *
  * Budgets mirror the crude owner: at most 32 in-flight requests shared by
  * all channels. Transport/materialization remain open A2 work.
- * Only `ingest` carries `File`/handle objects (for structured cloning);
- * no other method touches handles or audio nodes.
+ * `ingest` carries `File`/handle objects and `addRoot` carries one directory handle;
+ * no other method touches handles or audio nodes (structured cloning).
  */
 
 export const OWNER_MAX_IN_FLIGHT = 32;
@@ -188,6 +190,12 @@ export type OwnerOutgoingMessage =
     }
   | {
       type: 'roots';
+      request: string;
+    }
+  | {
+      type: 'add_root';
+      handle: unknown;
+      settings: CoreScanSettings;
       request: string;
     }
   | {
@@ -393,6 +401,31 @@ export class CoreOwnerClient {
     if (!Array.isArray(roots)) throw new Error('Invalid roots result: expected an array');
     for (const root of roots) validateManagedRoot(root);
     return roots;
+  }
+
+  /**
+   * Stage one picked directory handle worker-side and create its managed root.
+   * Shares the 32-request budget with all other channels.
+   */
+  async addRoot(
+    handle: unknown,
+    settings: Partial<CoreScanSettings> | CoreScanSettings = {},
+    scope = 'add_root'
+  ): Promise<CoreCatalogOutcome> {
+    if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
+      throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
+    }
+    const built = buildAddRootRequest(handle, settings, this.#newRequest(scope));
+    this.#post({ type: 'add_root', handle: built.handle, settings: built.settings, request: built.request });
+    const pending = new Promise<CoreCatalogOutcome>((resolve, reject) => {
+      this.#table.add(built.request, {
+        resolve: (value) => resolve(value as CoreCatalogOutcome),
+        reject
+      });
+    });
+    const outcome = await pending;
+    validateCatalogOutcome(outcome);
+    return outcome;
   }
 
   /**

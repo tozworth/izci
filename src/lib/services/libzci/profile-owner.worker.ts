@@ -23,6 +23,8 @@ import {
   SvelteRenditionCache
 } from './rendition-cache';
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
+import { buildScanSettings } from './scan-roots';
+import { buildStagedRootCommand } from './add-root-request';
 import { PendingInitQueue } from './pending-init';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
@@ -55,7 +57,7 @@ import {
  * drain automatically. On-demand lyric documents, encoded artwork, and
  * bounded PNG renditions (separate revision-keyed cache) resolve media ids
  * to live files and read through pooled job workers (transient, never
- * persisted). Documents talk to it only through the 20-channel
+ * persisted). Documents talk to it only through the 21-channel
  * `profile-protocol.ts` envelope; snapshots publish `{profile, access,
  * scan}` for the document `CoreOwnerClient`.
  *
@@ -615,6 +617,33 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
         case 'roots': {
           if (!core) throw new Error('Profile is not initialized');
           reply(message.request, routeRoots(core), 'roots');
+          return;
+        }
+        case 'add_root': {
+          if (!core || !handles) throw new Error('Profile is not initialized');
+          const settings = buildScanSettings(message.settings as never);
+          const staged = new Set<string>();
+          try {
+            const handle = message.handle as SvelteDirectoryHandle;
+            const key = await handles.stage(handle, `${String(message.request)}/root`, (resolved) =>
+              staging.protect(resolved, staged)
+            );
+            const command = buildStagedRootCommand(key, handle.name, settings);
+            const outcome = routeCatalogRequest(core, command, message.request as string);
+            await handles.complete(key);
+            publish();
+            reply(message.request, outcome, 'add_root');
+          } catch (error) {
+            staging.release(staged);
+            try {
+              if (handles) await handles.recoverReferenced(isLiveKey, staging);
+            } catch (recoveryError) {
+              self.postMessage({ type: 'error', detail: `Add-root capability cleanup failed: ${failureDetail(recoveryError)}` });
+            }
+            throw error;
+          } finally {
+            staging.release(staged);
+          }
           return;
         }
         case 'begin_scan': {

@@ -138,4 +138,23 @@ describe('profile worker protocol', () => {
       validateResultPayload('catalog', { duplicate: false, revision: 6, media: [0], bookmark: null, root: null, scan: null })
     ).toThrow();
   });
+
+  it('validates handle-carrying managed-root uploads', () => {
+    const handle = { kind: 'directory', name: 'music', isSameEntry: async () => true };
+    const settings = { recursive: true, scan_on_launch: false, verify_unknown: true, probe_concurrency: 2 };
+    expect(() =>
+      validateDocumentMessage({ type: 'add_root', handle, settings, request: 'a/b' })
+    ).not.toThrow();
+    expect(() => validateDocumentMessage({ type: 'add_root', handle: null, settings, request: 'a/b' })).toThrow('directory handle');
+    expect(() =>
+      validateDocumentMessage({ type: 'add_root', handle, settings: { ...settings, probe_concurrency: 99 }, request: 'a/b' })
+    ).toThrow();
+    expect(() => validateDocumentMessage({ type: 'add_root', handle, settings, request: '' })).toThrow();
+    expect(() =>
+      validateResultPayload('add_root', { duplicate: false, revision: 6, media: [], bookmark: null, root: 3, scan: null })
+    ).not.toThrow();
+    expect(() =>
+      validateResultPayload('add_root', { duplicate: false, revision: 6, media: [0], bookmark: null, root: null, scan: null })
+    ).toThrow();
+  });
 });

@@ -8,15 +8,25 @@
   } from '$lib/services/libzci/flagged-observation';
   import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
+  import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan } from '$lib/services/libzci/flagged-scan';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
 
   type RootsState =
     | { status: 'idle' }
     | { status: 'loading' }
-    | { status: 'ready'; count: number }
+    | { status: 'ready'; rows: { id: number; displayPath: string }[] }
     | { status: 'error'; message: string };
 
   let roots: RootsState = { status: 'idle' };
+  type FolderState =
+    | { status: 'idle' }
+    | { status: 'working' }
+    | { status: 'done'; rootId: number | null }
+    | { status: 'error'; message: string };
+  let folder: FolderState = { status: 'idle' };
+  let scanToken: string | null = null;
+  let scanWorking = false;
+  let scanError: string | null = null;
 
   type IngestState =
     | { status: 'idle' }
@@ -48,6 +58,50 @@
     }
   }
 
+  async function handleAddFolder(): Promise<void> {
+    if (folder.status === 'working') return;
+    const picker = (window as unknown as { showDirectoryPicker?: () => Promise<unknown> }).showDirectoryPicker;
+    if (typeof picker !== 'function') {
+      folder = { status: 'error', message: 'Folder picker needs File System Access' };
+      return;
+    }
+    folder = { status: 'working' };
+    scanError = null;
+    try {
+      const handle = await picker();
+      const outcome = await addFlaggedRoot(handle, { libraryMode: 'manual', verifyAddedFiles: false });
+      folder = { status: 'done', rootId: outcome.root };
+      roots = { status: 'idle' };
+    } catch (error) {
+      folder = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  async function handleBeginScan(rootId: number): Promise<void> {
+    if (scanWorking) return;
+    scanWorking = true;
+    scanError = null;
+    try {
+      const plan = await beginFlaggedScan(rootId);
+      scanToken = plan.token;
+    } catch (error) {
+      scanError = error instanceof Error ? error.message : String(error);
+    } finally {
+      scanWorking = false;
+    }
+  }
+  async function handleCancelScan(): Promise<void> {
+    if (!scanToken || scanWorking) return;
+    scanWorking = true;
+    scanError = null;
+    try {
+      await cancelFlaggedScan(scanToken);
+      scanToken = null;
+    } catch (error) {
+      scanError = error instanceof Error ? error.message : String(error);
+    } finally {
+      scanWorking = false;
+    }
+  }
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
   $: restore = $flaggedRestore;
@@ -78,7 +132,7 @@
     roots = { status: 'loading' };
     queryFlaggedRoots().then(
       (rows) => {
-        roots = { status: 'ready', count: rows.length };
+        roots = { status: 'ready', rows: rows.map((row) => ({ id: row.id, displayPath: row.config.source.display_path })) };
       },
       (error) => {
         roots = { status: 'error', message: error instanceof Error ? error.message : String(error) };
@@ -106,7 +160,7 @@
     : observation.scan.state;
   $: rootsLabel =
     roots.status === 'ready'
-      ? `${roots.count}`
+      ? `${roots.rows.length}`
       : roots.status === 'error'
         ? roots.message
         : roots.status === 'loading'
@@ -136,6 +190,15 @@
         : ingest.status === 'working'
           ? $t('options.experimental.ingesting', { default: 'Ingesting…' })
           : $t('options.experimental.none', { default: '—' });
+  $: folderLabel =
+    folder.status === 'done'
+      ? $t('options.experimental.folderAdded', { default: 'Added root {id}', values: { id: folder.rootId ?? '—' } })
+      : folder.status === 'error'
+        ? folder.message
+        : folder.status === 'working'
+          ? $t('options.experimental.addingFolder', { default: 'Adding…' })
+          : $t('options.experimental.none', { default: '—' });
+  $: scanActionLabel = scanError ?? $t('options.experimental.none', { default: '—' });
 </script>
 
 {#if role === 'off'}
@@ -155,6 +218,25 @@
     <div><dt>{$t('options.experimental.restore', { default: 'Restore' })}</dt><dd>{restoreLabel}</dd></div>
     <div><dt>{$t('options.experimental.ingest', { default: 'Ingest' })}</dt><dd><span>{ingestLabel}</span> <input class="ingest-input" type="file" multiple accept={FILE_INPUT_ACCEPT} disabled={ingest.status === 'working'} on:change={(event) => void handleIngestFiles(event)} /></dd></div>
   </dl>
+  <h2 class="inspector-title library-title">{$t('options.experimental.managedFolders', { default: 'Managed folders' })}</h2>
+  <p class="folder-row"><button type="button" disabled={folder.status === 'working'} on:click={() => void handleAddFolder()}>{$t('options.experimental.addFolder', { default: 'Add folder' })}</button> <span>{folderLabel}</span></p>
+  {#if roots.status === 'ready'}
+  <ul class="library-rows">
+      {#each roots.rows as root}
+    <li><span class="row-title">{root.displayPath}</span> <span class="row-artist">#{root.id}</span> <button type="button" disabled={scanWorking || observation.scan.state === 'scanning'} on:click={() => void handleBeginScan(root.id)}>{$t('options.experimental.beginScan', { default: 'Scan' })}</button></li>
+      {/each}
+      {#if roots.rows.length === 0}
+    <li class="row-empty">{$t('options.experimental.noFolders', { default: 'No managed folders yet' })}</li>
+      {/if}
+  </ul>
+    {#if observation.scan.state === 'scanning' || scanToken}
+  <p class="folder-row"><button type="button" disabled={scanWorking || !scanToken} on:click={() => void handleCancelScan()}>{$t('options.experimental.cancelScan', { default: 'Cancel scan' })}</button> <span>{scanActionLabel}</span></p>
+    {/if}
+  {:else if roots.status === 'error'}
+  <p class="row-error" role="alert">{roots.status === 'error' ? roots.message : ''}</p>
+  {:else}
+  <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
+  {/if}
   {#if catalog.status !== 'idle'}
   <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>
     {#if catalog.status === 'ready'}
@@ -223,5 +305,11 @@
   }
   .row-error {
     color: var(--danger);
+  }
+  .folder-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    margin: 0.5rem 0;
   }
 </style>
