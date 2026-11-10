@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `b6496857` (`Wire groups rollups and up-next queueing in the inspector (A2)`); prior `68f92f2b` wired details reads end to end in the inspector.
+- Implementation commit: `9eaea144` (`Report checkpoint positions and clear the queue (A2)`); prior `b6496857` wired groups rollups and up-next queueing in the inspector.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,17 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 174th slice: groups rollups and up-next queueing):
-  `npm run check` 0/0, `npm test` 332 files / 1,994 pass,
+- Last evidence (2026-11-10 round, 175th slice: checkpoint positions and queue clearing):
+  `npm run check` 0/0, `npm test` 332 files / 1,995 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). The inspector rolls catalog groups up and queues
-  play-next entries over the pinned composers; Helium headless probe proved
-  kind rollups (`audio:1 image:1`, empty-artist rollup) on an OPFS scan plus
-  UI queue-next rendering, consume-on-next, and the clear path — zero
-  page/console errors. Probe note: the app page can drop the evaluate context
-  around SW-takeover timing, so Part 1 retries once on a fresh throwaway
-  profile. The last catalog-browsing and queue intents now have live callers.
-  Earlier: groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (183 precache entries). Event-edge checkpoints make the core load carry a
+  durable reported position (restore → reopen → same occurrence/position) and
+  remove-all replacement clears the queue durably; the inspector shows
+  positioned restore labels — zero page/console errors. Probe note: ephemeral
+  ingests cannot restore after reload (registry gone), so durability was
+  proved worker-direct; the first-load context loss recurred once and the
+  fresh-profile retry passed again. Persistence-cutover groundwork.
+  Earlier: checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
