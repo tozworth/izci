@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `4363d5b0` (`Harden the legacy settings bridge (A2)`); prior `15da65a4` synced legacy settings edits into the live core row.
+- Implementation commit: `6b4436f6` (`Sync live transport position into the core queue load (A2)`); prior `4363d5b0` hardened the legacy settings bridge.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -52,8 +52,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   from picker files (probe→normalize→add plus library/roots refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus library browser (search/collections/sort/paging/counts/remove) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
-  legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts),
-  settings-sync (dedupe→post), checkpoint (throttled + event-edge),
+  legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts), live
+  transport position checkpoints (path-matched, main realm only),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -63,16 +63,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 180th slice: harden the legacy settings bridge):
-  `npm run check` 0/0, `npm test` 338 files / 2,031 pass,
+- Last evidence (2026-11-10 round, 181st slice: live transport position syncs into the core queue load):
+  `npm run check` 0/0, `npm test` 339 files / 2,038 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,655.50 KiB). Volume/mute now come from the
-  single controller transport snapshot (legacy mute included) and pushes are
-  trailing-edge debounced so slider drags coalesce — zero page/console
-  errors. Headless Helium evidence: main-window `Enable shuffle` and `Mute`
-  flip the core Settings console to `on` live.
-  A2f shell-cutover groundwork.
-  Earlier: settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (177 precache entries, 19,656.96 KiB). The main transport now reports its
+  timeline into the durable core position behind path-match + state +
+  throttle gates (Ended advance stays legacy) — zero page/console errors.
+  Headless Helium evidence: wiring live, silent when idle, `Live: 0s`
+  readout renders; the post path is unit-proven. Headed proof of live
+  movement remains open (no audio headless).
+  Earlier: live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -113,8 +113,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff,
   catalog/settings persistence, live settings/output actions, picker catalog
-  adds, the library browser, and legacy settings sync are evidenced). Full commit list is in the
-  log; the frontier below is what matters.
+  adds, the library browser, legacy settings sync, and live position checkpoints
+  are evidenced). Full commit list is in the
 
 ## Next (do in this order)
 
