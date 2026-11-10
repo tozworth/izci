@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `a0bad38e` (`Pin output-level posting step
-  for A2`); prior `713ddde6` pinned the queue up-next posting steps.
+- Implementation commit: `4bdda385` (`Pin settings-toggle posting step
+  for A2`); prior `a0bad38e` pinned the output-level posting step.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -50,22 +50,24 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
   user-facts, managed-root, queue order-edit, queue navigation, and
-  queue up-next (single + batch) and output-level intent→command→outcome paths;
+  queue up-next (single + batch), output-level, and settings-toggle
+  (toggle→snapshot→row→command→post) intent→command→outcome paths;
   `test:quality-tools` boundary gate keeps seams tested and legacy stores
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 139th slice): `npm run check`
-  0/0, `npm test` 319 files / 1,846 pass, quality-tools 11 pass,
+- Last evidence (2026-11-10 round, 140th slice): `npm run check`
+  0/0, `npm test` 319 files / 1,848 pass, quality-tools 11 pass,
   `quality:architecture` exit 0, `build` passes (182 precache entries).
   Headless Helium re-smoke on production `dist/` with `?libzci-profile=1`
   (fresh temp profile, muted): title `izci`, `Add files` renders,
   file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`,
   `profile-owner.worker-*.js` requested with one alive worker target, OPFS
   root holds `izci-v1`; zero page/console errors across three consecutive
-  runs. Earlier: queue up-next posting, queue navigation posting,
-  queue order-edit posting, managed-root posting, user-facts posting,
-  catalog-add posting, remove-batch posting,
+  runs. Earlier: output-level posting, queue up-next posting,
+  queue navigation posting, queue order-edit posting, managed-root
+  posting, user-facts posting, catalog-add posting, remove-batch
+  posting,
   append-batch posting, transient-jobs
   probe, catalog/settings persistence, ingest-batch
   posting, document-post step, owner-command router, settings-toggle
