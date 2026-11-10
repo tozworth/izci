@@ -2,6 +2,42 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 navigation live evidence — play/next/previous end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `navprobe<ts>` profile: ingested three real files, then issued
+  manual-navigation queue commands — `play`, non-Ended `next`,
+  `previous` with zero position — reading back the current occurrence via
+  `restore` after each step.
+- Results: ingest appended `[1, 2, 3]`; `play(1)` lands at revision 2
+  with `restore` returning occurrence 1; `next(ended:false)` lands at
+  revision 3 with current advanced to 2; `previous(position_seconds: 0)`
+  lands at revision 4 with current back at 1 (zero position always steps
+  back rather than restarting, regardless of the restart threshold).
+  Zero worker, page, and console errors throughout. NAV PASS on the first
+  run. This evidences the slice-137 manual-navigation path live
+  (start/next/previous posting, including the manual-vs-Ended `next`
+  distinction at the core level).
+- Limits: the Ended advance needs an Ended engine snapshot (transport
+  attached); managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,876 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.14 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium navigation probe: NAV PASS (current 1 → 2 → 1 via
+  play/next/previous, zero worker/page/console errors).
+
 ## 2026-11-10: A2 image-sequence live evidence — captured image order end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
