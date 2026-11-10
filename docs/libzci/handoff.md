@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `613c05f7` (`Record A2 settings-persistence live evidence`); prior `1729f443` recorded OPFS-reopen re-evidence.
+- Implementation commit: `5f6bcf28` (`Record A2 flag-flip scoping`); prior `613c05f7` recorded settings-persistence live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,14 +61,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, settings-persistence live evidence):
+- Last evidence (2026-11-10 round, flag-flip scoping):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium set volume 0.7 + mute
-  under one profile, terminated the worker, and re-init the same
-  profile: the snapshot settings echo is byte-identical at the same
-  revision. SETTINGS PASS on the first passing run (probe-side race
-  fixed). Earlier: settings-persistence live evidence, OPFS-reopen
+  (182 precache entries). Headless Helium re-smoke ×3 on production
+  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
+  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors across three consecutive runs. Scoping
+  the cutover flip: the gate is one predicate, but the live binding
+  has no consumers — flipping now is pure cost. No action taken.
+  Earlier: settings-persistence live evidence, OPFS-reopen
   re-evidence, rendition-cache live evidence, offline-launch
   re-evidence, console audit, play-count routing note,
   live-binding evidence, tooling notes, kind-groups probe, post-change
