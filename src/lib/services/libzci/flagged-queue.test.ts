@@ -7,6 +7,7 @@ import {
 } from './flagged-binding';
 import {
   clearFlaggedQueue,
+  clearFlaggedQueueAll,
   favoriteFlaggedMedia,
   nextFlaggedTrack,
   playFlaggedOccurrence,
@@ -14,6 +15,7 @@ import {
   queueFlaggedNext,
   queueFlaggedNextBatch,
   rateFlaggedMedia,
+  reportFlaggedPosition,
   removeFlaggedOccurrence,
   shuffleFlaggedQueue
 } from './flagged-queue';
@@ -46,6 +48,8 @@ describe('flagged queue + user-facts actions', () => {
     await expect(nextFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
     await expect(previousFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
     await expect(removeFlaggedOccurrence(1)).rejects.toThrow('?libzci-profile=1');
+    await expect(reportFlaggedPosition(1, null)).rejects.toThrow('?libzci-profile=1');
+    await expect(clearFlaggedQueueAll([1])).rejects.toThrow('?libzci-profile=1');
     await expect(shuffleFlaggedQueue([1, 2])).rejects.toThrow('?libzci-profile=1');
     await expect(queueFlaggedNext(1)).rejects.toThrow('?libzci-profile=1');
     await expect(queueFlaggedNextBatch([1, 2])).rejects.toThrow('?libzci-profile=1');
@@ -98,6 +102,24 @@ describe('flagged queue + user-facts actions', () => {
     await expect(queueFlaggedNext(0)).rejects.toThrow();
     await expect(queueFlaggedNextBatch([])).rejects.toThrow();
     expect(channels.queue).toHaveBeenCalledTimes(4);
+  });
+
+  it('reports event-edge checkpoints and clears the queue by replacement', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    await expect(reportFlaggedPosition(12.5, null)).resolves.toMatchObject({ revision: 3 });
+    expect(channels.queue.mock.calls[0]?.[0]).toMatchObject({ kind: 'checkpoint', position_seconds: 12.5 });
+    await expect(reportFlaggedPosition(Number.NaN, null)).rejects.toThrow('position_seconds');
+    await expect(reportFlaggedPosition(-1, null)).rejects.toThrow('position_seconds');
+    expect(channels.queue).toHaveBeenCalledTimes(1);
+    const cleared = await clearFlaggedQueueAll([1, 2]);
+    expect(cleared).toHaveLength(2);
+    expect(channels.queue.mock.calls[1]?.[0]).toMatchObject({ kind: 'remove', id: 1 });
+    expect(channels.queue.mock.calls[2]?.[0]).toMatchObject({ kind: 'remove', id: 2 });
+    // Empty queue plus empty tracks plans to nothing and posts nothing.
+    await expect(clearFlaggedQueueAll([])).resolves.toEqual([]);
+    expect(channels.queue).toHaveBeenCalledTimes(3);
+    await expect(clearFlaggedQueueAll([0])).rejects.toThrow();
   });
 
   it('favorites and rates through the catalog channel', async () => {

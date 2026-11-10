@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-fifth slice — checkpoint positions and queue clearing
+
+Status: **implemented; full matrix + headless position-durability evidence passed**. No transport, persistence-default, or audio change (experiment-scoped commands over existing channels; old stores stay the truth). This slice makes core queue positions durable and observable.
+
+- `flagged-queue.ts` gains `reportFlaggedPosition(positionSeconds, subsong?)` (event-edge checkpoint through `checkpoint-schedule.ts`) and `clearFlaggedQueueAll(order)` (remove-all replacement through the order-edit composer) with tests pinning shapes, validation rejections, and the empty-clear no-post path. The restore plan already carried `positionSeconds`; the inspector restore row now renders it (`Play {name} from {position}s`), and the queue console gains a checkpoint control plus a Clear queue button.
+- Headless evidence (scratch Helium script, deleted after; server reaped): worker-direct leg ingested 2 generated WAVs, played occurrence 1, checkpointed 0.5 s — `restore` returned occurrence 1 at 0.5 s, and after terminating + reopening the worker on the same profile it still returned occurrence 1 at 0.5 s (OPFS/SQLite durability). UI leg on the app profile ingested 2 fixtures, played #1, checkpointed 1 s (`Play … from 1s` in the restore row), cleared the queue, and the empty queue persisted across reload. Zero page/console errors. Probe note: ephemeral ingests cannot restore after reload (registry gone → grant-and-retry), so durability was proved on the worker leg; the first-load evaluate-context loss from round 6 recurred once and the fresh-profile retry passed again.
+- This is persistence-cutover groundwork: the core load now carries a durable reported position that the shell can read back after any restart.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5228):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 332 files / 1,995 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,632.55 KiB).
+- Headless Helium checkpoint probe: POSITION PASS (checkpoint → restore → reopen → same occurrence/position) + CLEAR PASS (empty persists), zero page/console errors.
+
 ## 2026-11-10: A2 hundred-seventy-fourth slice — groups rollups plus up-next queueing in the inspector
 
 Status: **implemented; full matrix + headless groups/up-next evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over existing channels; old stores stay the truth). This slice wires the last catalog-browsing and queue intents with live callers.

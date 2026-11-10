@@ -1,8 +1,10 @@
 import { getFlaggedProfileStore } from './flagged-binding';
+import { postCheckpointCommand } from './checkpoint-schedule';
 import { postNavigationCommand } from './queue-navigation-map';
 import {
   postOrderEditCommand,
   postRandomizeMoves,
+  postReplaceAll,
   type RandomSource
 } from './queue-order-edit-map';
 import { postUpNextBatch, postUpNextCommand } from './queue-upnext-map';
@@ -24,9 +26,13 @@ import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './
  *   `queue-navigation-map.ts` (manual `next` never takes the Ended path;
  *   `previous` carries the timeline position so core applies its own
  *   restart-vs-step policy);
- * - `removeFlaggedOccurrence` / `shuffleFlaggedQueue(order, random?)` plan
- *   through `queue-order-edit-map.ts` (single remove plus the Fisher-Yates
- *   shuffle composer over the caller-supplied live occurrence order);
+ * - `removeFlaggedOccurrence` / `shuffleFlaggedQueue(order, random?)` /
+ *   `clearFlaggedQueue(order)` plan through `queue-order-edit-map.ts`
+ *   (single remove, the Fisher-Yates shuffle composer, and the remove-all
+ *   replacement over caller-supplied live occurrence orders);
+ * - `reportFlaggedPosition(positionSeconds, subsong?)` posts an event-edge
+ *   checkpoint through `checkpoint-schedule.ts` so the core load carries the
+ *   reported position across reloads;
  * - `favoriteFlaggedMedia` / `rateFlaggedMedia` post through
  *   `user-facts-map.ts` (half-star steps, `undefined` clears);
  * - `queueFlaggedNext` / `queueFlaggedNextBatch` / `clearFlaggedQueue`
@@ -61,6 +67,21 @@ export async function nextFlaggedTrack(): Promise<CoreProfileOutcome> {
 export async function previousFlaggedTrack(positionSeconds = 0): Promise<CoreProfileOutcome> {
   const store = requireStore();
   return postNavigationCommand(store.client as CoreOwnerClient, { action: 'previous', positionSeconds });
+}
+
+/** Report the current timeline position (event edge: seek/pause/stop). */
+export async function reportFlaggedPosition(
+  positionSeconds: number,
+  subsong: number | null = null
+): Promise<CoreProfileOutcome> {
+  const store = requireStore();
+  return postCheckpointCommand(store.client as CoreOwnerClient, positionSeconds, subsong);
+}
+
+/** Replace the live queue with nothing (clear). */
+export async function clearFlaggedQueueAll(order: number[]): Promise<CoreProfileOutcome[]> {
+  const store = requireStore();
+  return postReplaceAll(store.client as CoreOwnerClient, order, []);
 }
 
 /** Delete one queue occurrence. */

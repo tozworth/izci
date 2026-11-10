@@ -1099,6 +1099,9 @@
       "groupByGenre": "Genres",
       "groupByKind": "Media kinds",
       "groupsEmpty": "No groups yet",
+      "checkpoint": "Checkpoint",
+      "clearQueue": "Clear queue",
+      "restorePlayAt": "Play {name} from {position}s",
       "library": "Library",
       "libraryEmpty": "No library entries yet",
       "libraryLoading": "Loading library…"

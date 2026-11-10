@@ -6,11 +6,12 @@
     queryFlaggedCatalog,
     queryFlaggedRoots
   } from '$lib/services/libzci/flagged-observation';
-  import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
+  import { flaggedRestore, refreshFlaggedRestore } from '$lib/services/libzci/flagged-restore';
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
   import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from '$lib/services/libzci/flagged-scan';
   import {
     clearFlaggedQueue,
+    clearFlaggedQueueAll,
     favoriteFlaggedMedia,
     nextFlaggedTrack,
     playFlaggedOccurrence,
@@ -18,6 +19,7 @@
     queueFlaggedNext,
     rateFlaggedMedia,
     removeFlaggedOccurrence,
+    reportFlaggedPosition,
     shuffleFlaggedQueue
   } from '$lib/services/libzci/flagged-queue';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
@@ -55,6 +57,7 @@
   let prevScanState = 'idle';
   let queueWorking = false;
   let queueError: string | null = null;
+  let checkpointPosition = '1';
 
   type IngestState =
     | { status: 'idle' }
@@ -184,6 +187,19 @@
   }
   function handleClearQueued(): Promise<void> {
     return runQueueAction(() => clearFlaggedQueue());
+  }
+  function handleCheckpoint(): Promise<void> {
+    const position = Number(checkpointPosition);
+    if (!Number.isFinite(position) || position < 0) return Promise.resolve();
+    return runQueueAction(() =>
+      reportFlaggedPosition(position, null).then(() => {
+        refreshFlaggedRestore();
+      })
+    );
+  }
+  function handleClearAll(): Promise<void> {
+    const order = observation.queue?.rows.map((row) => row.occurrenceId) ?? [];
+    return runQueueAction(() => clearFlaggedQueueAll(order));
   }
   type GroupsState =
     | { status: 'idle' }
@@ -429,7 +445,12 @@
   $: restoreLabel =
     restore.status === 'ready'
       ? restore.plan.action === 'play'
-        ? $t('options.experimental.restorePlay', { default: 'Play {name}', values: { name: restore.plan.file.name } })
+        ? restore.plan.positionSeconds > 0
+          ? $t('options.experimental.restorePlayAt', {
+            default: 'Play {name} from {position}s',
+            values: { name: restore.plan.file.name, position: Math.round(restore.plan.positionSeconds * 10) / 10 }
+          })
+          : $t('options.experimental.restorePlay', { default: 'Play {name}', values: { name: restore.plan.file.name } })
         : restore.plan.action === 'wait'
           ? $t('options.experimental.restoreWait', { default: 'Waiting' })
           : restore.plan.action === 're-add'
@@ -503,7 +524,14 @@
     <button type="button" disabled={queueWorking} on:click={() => void handlePrevious()}>{$t('options.experimental.previousTrack', { default: 'Previous' })}</button>
     <button type="button" disabled={queueWorking} on:click={() => void handleNext()}>{$t('options.experimental.nextTrack', { default: 'Next' })}</button>
     <button type="button" disabled={queueWorking || (observation.queue?.rows.length ?? 0) < 2} on:click={() => void handleShuffle()}>{$t('options.experimental.shuffleQueue', { default: 'Shuffle' })}</button>
+    <button type="button" disabled={queueWorking || (observation.queue?.rows.length ?? 0) === 0} on:click={() => void handleClearAll()}>{$t('options.experimental.clearQueue', { default: 'Clear queue' })}</button>
     <span>{queueErrorLabel}</span>
+  </p>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.bookmarkPosition', { default: 'Position (s)' })}
+      <input type="number" min="0" step="0.1" bind:value={checkpointPosition} disabled={queueWorking || observation.queue === null} />
+    </label>
+    <button type="button" disabled={queueWorking || observation.queue === null} on:click={() => void handleCheckpoint()}>{$t('options.experimental.checkpoint', { default: 'Checkpoint' })}</button>
   </p>
   {#if observation.queue === null}
   <p class="row-loading">{$t('options.experimental.none', { default: '—' })}</p>

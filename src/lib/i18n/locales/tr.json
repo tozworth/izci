@@ -1107,6 +1107,9 @@
       "groupByGenre": "Türler",
       "groupByKind": "Medya türleri",
       "groupsEmpty": "Henüz grup yok",
+      "checkpoint": "Konumu kaydet",
+      "clearQueue": "Kuyruğu temizle",
+      "restorePlayAt": "{name} öğesini {position}. saniyeden çal",
       "library": "Kütüphane",
       "libraryEmpty": "Henüz kütüphane girdisi yok",
       "libraryLoading": "Kütüphane yükleniyor…"
