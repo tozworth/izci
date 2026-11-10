@@ -2,6 +2,50 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-second slice — checkpoint posting steps
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing schedule boundary extended
+with its missing consumers; bindings untouched). This slice does not close
+A2.
+
+- Audited the checkpoint chain: `buildProgressCheckpoint` pins the 2 s
+  throttle gate + frames→seconds conversion and `buildCheckpointCommand`
+  pins event-edge construction — but nothing pinned the schedule → post
+  composition, so future transport wiring could bypass the throttle gate,
+  hand-route the channel, or post a gated-out (`null`) plan.
+- Extended `checkpoint-schedule.ts` with `postProgressCheckpoint(client,
+  progress)` (builds via the existing gate; closed gates resolve to `null`
+  without touching the client) and `postCheckpointCommand(client,
+  positionSeconds, subsong)` for event edges (bypassing the throttle by
+  design). Both post through `executeOwnerCommand` (queue-channel per the
+  router); invalid frames/rates throw before anything posts. Extended the
+  test with posting cases (open-gate post with frame conversion, closed
+  gates resolving to null untouched, event-edge post, invalid-frame
+  rejection, plus a catalog-channel refusal guard on the stub). The doc
+  comment needed a full-file rewrite after overlapping edits mangled it
+  (verified clean by `check` + the focused run).
+- Seams stay at ~129 files: this slice extends the checkpoint seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`checkpoint-schedule`, `settings-sync`): 16 passed.
+- Full verification rerun 2026-11-10 (slice 142): `npm test` 319 files /
+  1855 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-forty-first slice — settings-sync posting step
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,

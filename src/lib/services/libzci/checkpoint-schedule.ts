@@ -1,5 +1,7 @@
 import { isAccessGranted } from './access-status';
 import { buildCheckpointCommand, type CoreQueueCommand } from './queue-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
 
 /**
  * Checkpoint scheduling boundary for play-count persistence.
@@ -19,7 +21,16 @@ import { buildCheckpointCommand, type CoreQueueCommand } from './queue-commands'
  *
  * Core owns continuity resets (seek/pause/repeat/subSong) and the 64-pending
  * retry budget; nothing here acknowledges plays, writes SQL, or starts
- * timers.
+ * timers — except the posting steps below.
+ *
+ * The posting steps (`postProgressCheckpoint` for throttled reports,
+ * `postCheckpointCommand` for event edges) build via the builders below
+ * and post through `executeOwnerCommand` — the full schedule → post path
+ * in one call so future transport wiring cannot bypass the throttle gate,
+ * hand-route the channel (`checkpoint` is queue-channel per the router),
+ * or post a gated-out (`null`) plan. Closed gates resolve to `null`
+ * without touching the client; invalid frames/rates throw before
+ * anything posts.
  */
 
 export const CHECKPOINT_THROTTLE_MS = 2_000;
@@ -33,6 +44,34 @@ export interface CheckpointProgress {
   subsong: number | null;
   lastSentAt: number;
   now: number;
+}
+
+/**
+ * Build the throttled progress checkpoint and post it when the gate is
+ * open, returning the owner outcome — or `null` when the gate stays
+ * closed without touching the client.
+ */
+export async function postProgressCheckpoint(
+  client: CoreOwnerClient,
+  progress: CheckpointProgress
+): Promise<CoreProfileOutcome | null> {
+  const command = buildProgressCheckpoint(progress);
+  if (!command) return null;
+  return (await executeOwnerCommand(client, command)) as CoreProfileOutcome;
+}
+
+/**
+ * Build one event-edge checkpoint (pause/stop/seek/subSong/Ended) and post
+ * it through the owner client, returning the owner outcome. Event edges
+ * bypass the throttle by design; validation throws before anything posts.
+ */
+export async function postCheckpointCommand(
+  client: CoreOwnerClient,
+  positionSeconds: number,
+  subsong: number | null
+): Promise<CoreProfileOutcome> {
+  const command = buildCheckpointCommand(positionSeconds, subsong);
+  return (await executeOwnerCommand(client, command)) as CoreProfileOutcome;
 }
 
 /** Convert consumed output frames to checkpoint seconds (finite, non-negative). */

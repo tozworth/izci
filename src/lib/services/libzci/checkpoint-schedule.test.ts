@@ -3,8 +3,14 @@ import {
   CHECKPOINT_THROTTLE_MS,
   buildProgressCheckpoint,
   checkpointPositionSeconds,
+  postCheckpointCommand,
+  postProgressCheckpoint,
+  type CheckpointProgress,
   shouldSendCheckpoint
 } from './checkpoint-schedule';
+import type { CoreCatalogCommand } from './catalog-commands';
+import type { CoreOwnerClient } from './owner-client';
+import type { CoreQueueCommand } from './queue-commands';
 
 describe('checkpoint schedule boundary', () => {
   it('pins the 2 s crude throttle', () => {
@@ -62,5 +68,66 @@ describe('checkpoint schedule boundary', () => {
         now: 5_000
       })
     ).toBeNull();
+  });
+});
+
+/** Stub owner client: records queue commands, refuses the catalog channel. */
+function stubClient() {
+  const posted: CoreQueueCommand[] = [];
+  const client = {
+    queue: (command: CoreQueueCommand) => {
+      posted.push(command);
+      return Promise.resolve({ revision: posted.length });
+    },
+    catalog: (_command: CoreCatalogCommand) => {
+      throw new Error('checkpoints post queue-channel only');
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+function openProgress(overrides: Partial<CheckpointProgress> = {}): CheckpointProgress {
+  return {
+    access: 'granted',
+    pendingOperation: false,
+    positionFrames: 96_000,
+    sampleRate: 48_000,
+    subsong: null,
+    lastSentAt: 0,
+    now: 2_500,
+    ...overrides
+  };
+}
+
+describe('checkpoint posting steps', () => {
+  it('posts open-gate progress checkpoints with frame conversion', async () => {
+    const { client, posted } = stubClient();
+    const outcome = await postProgressCheckpoint(client, openProgress());
+    expect(posted).toEqual([{ kind: 'checkpoint', position_seconds: 2, subsong: null }]);
+    expect(outcome).toEqual({ revision: 1 });
+  });
+
+  it('resolves closed gates to null without touching the client', async () => {
+    const { client, posted } = stubClient();
+    expect(await postProgressCheckpoint(client, openProgress({ pendingOperation: true }))).toBeNull();
+    expect(await postProgressCheckpoint(client, openProgress({ now: 2_000, lastSentAt: 2_000 }))).toBeNull();
+    expect(await postProgressCheckpoint(client, openProgress({ access: 'checking' }))).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it('posts event-edge checkpoints bypassing the throttle', async () => {
+    const { client, posted } = stubClient();
+    const outcome = await postCheckpointCommand(client, 12.5, 3);
+    expect(posted).toEqual([{ kind: 'checkpoint', position_seconds: 12.5, subsong: 3 }]);
+    expect(outcome).toEqual({ revision: 1 });
+  });
+
+  it('rejects invalid frames before touching the client', async () => {
+    const { client, posted } = stubClient();
+    await expect(postProgressCheckpoint(client, openProgress({ positionFrames: -1 }))).rejects.toThrow(
+      'position frames'
+    );
+    await expect(postCheckpointCommand(client, Number.NaN, null)).rejects.toThrow('position_seconds');
+    expect(posted).toEqual([]);
   });
 });
