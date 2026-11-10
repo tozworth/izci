@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `3ff5205e` (`Join the Options window to the single-owner election (A2)`); prior `15fcb377` wired flag-gated profile observation to the Svelte shell.
+- Implementation commit: `1fdb85ed` (`Relay owner snapshots to followers and tick the election (A2)`); prior `3ff5205e` joined the Options window to the single-owner election.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,14 +61,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 164th slice: options-election inspector):
-  `npm run check` 0/0, `npm test` 323 files / 1,940 pass,
+- Last evidence (2026-11-10 round, 165th slice: election health):
+  `npm run check` 0/0, `npm test` 324 files / 1,952 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (181 precache entries). Options joins the single-owner election as
-  follower with a read-only live-profile inspector (role/access/queue/
-  catalog/scan/roots); Helium two-document smoke shows Follower with
-  forwarded roots 0 and zero errors — the A2f shell-cutover item, Svelte side.
-  Earlier: options-election inspector, flagged-observation facade,
+  (181 precache entries). Followers mirror owner snapshots live and both
+  realms tick the election; Helium two-document smoke shows the follower
+  queue at rev 0 mirrored with zero errors — the A2f election-health
+  item, Svelte side (popup-survival retries noted in the log).
+  Earlier: election health (relay + tick), options-election inspector,
+  flagged-observation facade,
   flagged-binding singleton,
   scan-batch edge matrix, playback-observation adoption
   note, source-reference edge matrix, typed engine-observation
