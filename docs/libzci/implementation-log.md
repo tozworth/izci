@@ -2,6 +2,45 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 rendition-cache live evidence — miss/hit/key-variance end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probes deleted after the runs). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `renditionprobe<ts>` profile: ingested the repo-icon PNG,
+  `catalog add`ed one `image` row, then issued the same `rendition`
+  command three times — (512 px, 512 px, 256 px).
+- Results: first request renders with `cache: 'miss'` (29,387 PNG
+  bytes); identical repeat returns `cache: 'hit'` with byte-identical
+  output; a different `max_edge` misses again (the cache key includes
+  the job spec). Zero worker, page, and console errors throughout.
+  RENDITION-CACHE PASS on the first run. This evidences the A2d
+  "cache behavior" item at the hit/miss level (full-budget eviction
+  needs 256+ entries and stays future work) and pins a semantic the
+  core enforces: `artwork` kind on a standalone image yields no
+  rendition (empty PNG bytes rejected by validation) — `image` kind is
+  the standalone-image path, `artwork` kind is the embedded-art path.
+  The first probe run tripped exactly that, confirming the contract
+  live. The probe script lived under the crude-pwa harness and was
+  deleted after the run.
+- Limits: managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium rendition-cache probe: RENDITION-CACHE PASS (miss →
+  hit with identical 29,387 bytes → other-edge miss, zero
+  worker/page/console errors).
+
 ## 2026-11-10: A2 offline-launch re-evidence — SW serves the app with no network
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
