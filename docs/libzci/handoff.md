@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `25bf719f` (`Pin document tick run composer
-  for A2`); prior `e2bde5f5` pinned the checkpoint posting steps.
+- Implementation commit: `d0533a78` (`Record A2 checkpoint/settings live
+  evidence`); prior `25bf719f` pinned the document tick run composer.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -58,15 +58,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 143rd slice): `npm run check`
-  0/0, `npm test` 319 files / 1,859 pass, quality-tools 11 pass,
-  `quality:architecture` exit 0, `build` passes (182 precache entries).
-  Headless Helium re-smoke on production `dist/` with `?libzci-profile=1`
-  (fresh temp profile, muted): title `izci`, `Add files` renders,
-  file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`,
-  `profile-owner.worker-*.js` requested with one alive worker target, OPFS
-  root holds `izci-v1`; zero page/console errors across three consecutive
-  runs. Earlier: checkpoint posting, settings-sync posting,
+- Last evidence (2026-11-10 round, checkpoint/settings live probe):
+  `npm run check` 0/0, `npm test` 319 files / 1,859 pass (unchanged),
+  quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
+  (182 precache entries). Headless Helium drove the production worker
+  under a throwaway profile: real-file ingest appends `[1]`, then
+  `checkpoint` (12.5 s) lands at queue revision 3 and a full `settings`
+  row at revision 4 with the snapshot echoing the row verbatim;
+  `restore` returns the occurrence-1 load at 12.5 s; zero worker/page/
+  console errors. CHECKPOINT PASS on the first run. Earlier: tick-run
+  composer, checkpoint posting, settings-sync posting,
   settings-toggle posting, output-level posting, queue up-next
   posting, queue navigation posting, queue order-edit posting,
   managed-root posting, user-facts posting, catalog-add posting,
