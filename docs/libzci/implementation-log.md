@@ -2,6 +2,39 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 flag-flip scoping — the gate is one function, consumers are the blocker
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only analysis round;
+scratch smoke deleted after the run). This note does not close A2.
+
+- Scoped exactly what flipping the `?libzci-profile=1` default would
+  entail, since the handoff gates A2c on it: the gate is a single
+  predicate (`isProfileBindingEnabled` in `profile-binding.ts`,
+  consulted once in `main.ts`), and the binding already handles
+  election with direct-binding fallback plus pagehide teardown — but
+  the created binding is write-only: `flaggedBinding` is never read,
+  no UI subscribes to its store, and round 39 showed the live session
+  goes silent after ready + one snapshot. Flipping today would spawn
+  a worker, init a profile, and write OPFS on every launch for zero
+  user-visible effect — pure cost. The blocker is A2f consumers, not
+  the gate, and the managed-scan gating plus user decision stand.
+  No action taken; this documents why.
+- Full standard matrix re-run on the unchanged tree alongside: `npm run
+  check` 0/0, `npm test` 319 files / 1,879 passed, `test:quality-tools`
+  11 passed, `quality:architecture` exit 0, `build` passes (182 precache
+  entries), plus the headless Helium re-smoke ×3 (title, Add files,
+  accept coverage, one alive worker, OPFS `izci-v1`, zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium re-smoke ×3: SMOKE PASS ×3, zero page/console errors.
+
 ## 2026-11-10: A2 settings-persistence live evidence — level echo survives reopen
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
