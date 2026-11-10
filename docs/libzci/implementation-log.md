@@ -2,6 +2,38 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 console audit — production shell is silent headless
+
+Status: **investigated; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only inspection
+round; scratch probes deleted after the runs). This round does not
+close A2.
+
+- Audited a new inspection axis the probes never covered: console
+  messages below the error threshold. Loaded production `dist/` headless
+  (fresh temp profiles, muted) with and without `?libzci-profile=1`,
+  ingested a real file in each, and catalogued every console message by
+  type: zero messages of any type on both paths — no warnings, no logs,
+  no errors. The production shell is completely console-silent during
+  boot, ingest, and idle (consistent with every earlier probe's zero
+  console errors, now extended to all message types).
+- Full standard matrix re-run on the unchanged tree alongside: `npm run
+  check` 0/0, `npm test` 319 files / 1,879 passed, `test:quality-tools`
+  11 passed, `quality:architecture` exit 0, `build` passes (182 precache
+  entries), plus the headless Helium re-smoke ×3 (title, Add files,
+  accept coverage, one alive worker, OPFS `izci-v1`, zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium console audit (default + flag paths) plus re-smoke ×3:
+  zero console messages of any type; SMOKE PASS ×3, zero page/console
+  errors.
+
 ## 2026-11-10: A2 play-count routing — sync is transport-internal, no Svelte gap
 
 Status: **investigated; check/test/build/Helium evidence passed**. No code,
