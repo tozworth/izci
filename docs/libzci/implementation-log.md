@@ -2,6 +2,41 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 settings-persistence live evidence — level echo survives reopen
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probes deleted after the runs). This note does not close A2.
+
+- Extended the round-44 reopen probe to the settings row, whose
+  cross-restart stability the handoff cites but no probe had shown
+  live: profile-init, ingest one real file, `volume` 0.7 + `mute` true
+  via queue commands, read the snapshot settings echo, terminate the
+  worker, re-init the same profile name, and re-read the echo.
+- Results: write session echoes `{volume: 0.7, mute: true}` at queue
+  revision 3; after terminate + re-init the echo is byte-identical at
+  the same revision. Zero worker, page, and console errors in both
+  sessions. SETTINGS PASS on the first passing run. (The first attempt
+  read the echo synchronously after `profile-ready` and saw null — a
+  probe-side race, not an app gap; polling for the published snapshot
+  fixed it. The round-44 reopen probe avoided the race only because its
+  restore/query round-trips gave the snapshot time to arrive.)
+- This closes the settings half of the A2c gating evidence: queue,
+  catalog, revisions, and now the settings row all survive worker
+  restart. The probe scripts lived under the crude-pwa harness and were
+  deleted after the runs.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium settings probe: SETTINGS PASS (identical 0.7/true
+  echo at rev 3 across terminate + re-init, zero worker/page/console
+  errors); standard re-smoke ×3: SMOKE PASS ×3.
+
 ## 2026-11-10: A2 OPFS-reopen re-evidence — terminate, re-init, state survives
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
