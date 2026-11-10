@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `3bf0ca14` (`Drive the live queue and library facts from the inspector (A2)`); prior `640bc07d` completed the managed-folder lifecycle and refreshed on scan completion.
+- Implementation commit: `3985802b` (`Fix the scan probe handoff and evidence managed scans headless (A2)`); prior `3bf0ca14` drove the live queue and library facts from the inspector.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,16 +61,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 171st slice: queue console and library facts):
-  `npm run check` 0/0, `npm test` 330 files / 1,986 pass,
+- Last evidence (2026-11-10 round, 172nd slice: scan probe fix and headless scan evidence):
+  `npm run check` 0/0, `npm test` 330 files / 1,987 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). The inspector drives the live queue (per-row Play/
-  Remove, Previous/Next/Shuffle, current marker) and library facts (Favorite
-  toggle, half-star rating) over the pinned intent paths; Helium headless
-  UI-click smoke ingested 2 fixtures (`Added 2`), pinned `(current)` on #1,
-  Next moved it to #2, Shuffle kept both, Remove dropped to `1 items`,
-  reload kept `1 items` (OPFS persistence) — zero page/console errors.
-  Earlier: queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (183 precache entries). The pool expected `probe` but the worker posted
+  `facts`, so every probe resolved `undefined` — fixed plus a fail-fast pool
+  guard with regression tests; Helium headless scan probe over OPFS-sourced
+  genuine handles proved add ×2, per-root scans (`2 added` / `1 added`,
+  `library` 3), and an idempotent rescan (`0 added`, total still 3) — zero
+  page/console errors. The A2c scan-execution gap is closed headless.
+  Earlier: scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -104,9 +104,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   executor, two-document handoff, ingest/restore +
   OPFS reopen, offline launch;
   headed Helium played real `C:\Users\Toz\Music` tracks across
-  streams/OpenMPT/Hively. Still open: headed managed-scan proof with genuine
-  FSA handles (folder upload/scan wiring is done; the scan itself reconciling
-  only its root is the one item with no headless path).
+  streams/OpenMPT/Hively. Still open: picker-granted folder proof with a real
+  user gesture (the scan pipeline itself — staging, enumeration, probing,
+  reconciliation, per-root attribution — is now evidenced headless).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff, and
@@ -117,10 +117,10 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 
 1. **Evidence the live worker (A2c foundation).** Ingest/restore, OPFS
    reopen, offline launch, owner handoff, folder add/remove/scan wiring,
-   and queue play/next/shuffle/remove plus facts wiring are now evidenced
-   headless (see Last evidence). Still to evidence with muted Helium
-   `?libzci-profile=1` runs: managed scans reconciling only their root
-   with genuine FSA handles — the one item with no headless path.
+   queue play/next/shuffle/remove plus facts wiring, and per-root managed
+   scans with idempotent reconciliation are now evidenced headless (see
+   Last evidence). Remaining headed item: a picker-granted folder run with
+   a real user gesture (no headless path for the native picker dialog).
    Log commands + results; this gates everything after it.
 2. **Cut over persistence and file access (A2c).** OPFS profile as truth
    (Svelte IDBs become migration sources/read caches); real `File`/FSA/native
