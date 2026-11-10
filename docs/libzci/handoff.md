@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0e66e630` (`Restore the queue load from the live profile on launch (A2)`); prior `1fdb85ed` relayed owner snapshots to followers and ticked the election.
+- Implementation commit: `49a69359` (`Ingest files into the live profile and restore them (A2)`); prior `0e66e630` restored the queue load from the live profile on launch.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,14 +61,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 166th slice: live restore on launch):
-  `npm run check` 0/0, `npm test` 325 files / 1,958 pass,
+- Last evidence (2026-11-10 round, 167th slice: shell ingest to restore):
+  `npm run check` 0/0, `npm test` 326 files / 1,966 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). The shell runs its first live owner restore
-  round-trip on every binding publication with a read-only inspector row;
-  Helium two-document smoke shows Select a track via owner forwarding
-  with zero errors — the A2c restore-evidence item, Svelte side.
-  Earlier: live restore on launch, election health (relay + tick),
+  (183 precache entries). Shell ingest files into the registry and plans
+  non-empty restores; Helium smoke ingests to rev 2 with a Play plan and
+  proves queue durability across reload — the A2c ingest/restore item,
+  Svelte side (worker fail() now result-only).
+  Earlier: shell ingest to restore, live restore on launch,
+  election health (relay + tick),
   options-election inspector,
   flagged-observation facade,
   flagged-binding singleton,
