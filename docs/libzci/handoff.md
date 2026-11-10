@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `eece273f` (`Checkpoint event edges: seek jumps and unload finals (A2)`); prior `ca154bd5` wired the last queue command.
+- Implementation commit: `14c8ac15` (`Fix checkpoint path match and prove the loop headless (A2)`); prior `eece273f` added checkpoint event edges.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -53,7 +53,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
   legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts), live
-  transport position checkpoints (path-matched progress + seek jumps + unload finals, main realm only),
+  transport position checkpoints (path-matched progress + seek jumps + unload finals, main realm only, headless-proven),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -63,14 +63,16 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 183rd slice: checkpoint event edges):
-  `npm run check` 0/0, `npm test` 339 files / 2,042 passed,
+- Last evidence (2026-11-10 round, 184th slice: checkpoint path fallback plus headless full-loop proof):
+  `npm run check` 0/0, `npm test` 339 files / 2,043 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,658.10 KiB). Same-track seeks bypass the
-  throttle and unloads/switches post one final matched checkpoint — zero
-  page/console errors. Headless Helium evidence: idle gate holds, `Live:
-  0s` steady, unit-proven post paths.
-  Earlier: checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (177 precache entries, 19,658.10 KiB). The path-match gate now uses the
+  canonical display identity (`path ?? name`), so plain file picks match;
+  with `--autoplay-policy=no-user-gesture-required`, real files play
+  headless (muted) and the core position follows live (`Live: 0s` → `1.9s`,
+  zero page/console errors).
+  A2f transport-cutover groundwork, now headless-testable.
+  Earlier: checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
