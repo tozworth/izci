@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0b48adaa` (`Record A2 pagehide-teardown live evidence`); prior `da366a5e` recorded two-document election live evidence.
+- Implementation commit: `a64c4acf` (`Record A2 hygiene audit`); prior `0b48adaa` recorded pagehide-teardown live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,17 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, pagehide-teardown live evidence):
+- Last evidence (2026-11-10 round, hygiene audit):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium loaded the production shell
-  with `?libzci-profile=1` (fresh temp profile, muted), waited for
-  the owner worker, then navigated away: 1 alive worker before
-  unload, 0 after — pagehide closes the binding with no orphaned
-  lock-holder. TEARDOWN PASS on the first run, zero page/console
-  errors. Earlier: pagehide-teardown live evidence, two-document
-  election live evidence, settings-persistence live evidence,
-  OPFS-reopen re-evidence, rendition-cache live evidence,
+  (182 precache entries). Headless Helium re-smoke ×3 on production
+  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
+  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors across three consecutive runs. Log audit
+  clean (64 entries, 64 evidence blocks, no dupes); two temp files
+  removed. Earlier: hygiene audit, pagehide-teardown live evidence,
+  two-document election live evidence, settings-persistence live
+  evidence, OPFS-reopen re-evidence, rendition-cache live evidence,
   offline-launch re-evidence, console audit, play-count routing note,
   live-binding evidence, tooling notes, kind-groups probe, post-change
   sweep, ratings probe, wire-encoding contract, playback-stall
