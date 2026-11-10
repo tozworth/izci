@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `f83f5f79` (`Record A2 offline-launch re-evidence`); prior `fceb4907` recorded the console audit.
+- Implementation commit: `b059fbac` (`Record A2 rendition-cache live evidence`); prior `f83f5f79` recorded offline-launch re-evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,16 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, offline-launch re-evidence):
+- Last evidence (2026-11-10 round, rendition-cache live evidence):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium drove the production shell
-  to SW control, killed the server, and reloaded with no network:
-  title `izci` and `Add files` render from SW cache. OFFLINE PASS on
-  the first run; re-smoke ×3 also clean, zero page/console errors.
-  Earlier: console audit, play-count routing note, live-binding
-  evidence, tooling notes, kind-groups probe, post-change sweep,
-  ratings probe, wire-encoding contract, playback-stall localization,
+  (182 precache entries). Headless Helium drove the production worker
+  under a throwaway profile: ingest appends `[1]`, `catalog add`
+  creates one image row; same rendition twice (miss, then hit with
+  identical bytes) plus a different max_edge (miss). RENDITION-CACHE
+  PASS on the first run. Earlier: offline-launch re-evidence,
+  console audit, play-count routing note, live-binding evidence,
+  tooling notes, kind-groups probe, post-change sweep, ratings probe,
+  wire-encoding contract, playback-stall localization,
   headless-playback boundary, shuffle model invariants, finish_scan
   contract, navigation probe, image-sequence probe, extended-gates
   sweep, reads probe, queue-mutation probe, replace-all composer,
