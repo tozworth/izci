@@ -2,6 +2,47 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-fourth slice — restore-flow execution composer
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing restore planner extended
+with the missing execution step; bindings untouched). This slice does not
+close A2.
+
+- Audited the restore chain: `planRestoredPlayback` pins the load → access
+  → transport-guard planning, and the owner client pins the async
+  `restore` call — but nothing pinned the full restore-then-plan execution
+  in one call, so every cold start, reload, and owner handoff would
+  re-derive it by hand and could play unrestored loads or skip the access
+  mapping (wait vs grant-and-retry vs re-add).
+- Extended `restore-flow.ts` with `runRestoreFlow(client, registry,
+  access)`: issues `restore` through the owner client and plans the
+  result, returning the `RestorePlan`. Owner failures (stalled worker,
+  exhausted request budget) reject before any plan exists. Extended the
+  test with execution cases (select-track on an empty queue, play on a
+  resolved load with granted access, grant-and-retry/wait mapping for
+  unresolvable loads, failure propagation without planning).
+- Seams stay at ~129 files: this slice extends the restore-flow seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`restore-flow`, `document-tick-loop`): 16 passed.
+- Full verification rerun 2026-11-10 (slice 144): `npm test` 319 files /
+  1863 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 scan-call live evidence — begin plan, FSA-boundary failure, cancel
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,

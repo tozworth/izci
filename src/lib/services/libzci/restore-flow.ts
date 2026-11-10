@@ -1,4 +1,5 @@
 import { describeAccessAction } from './access-status';
+import type { CoreOwnerClient } from './owner-client';
 import { describeQueueLoadIssue, resolveQueuePlayback } from './queue-playback';
 import { guardTransportCommand } from './transport-guard';
 import type { CoreSourceRegistry, QueueLoadLike } from './source-registry';
@@ -10,9 +11,11 @@ import type { CoreSourceRegistry, QueueLoadLike } from './source-registry';
  * resolves it to a live `File`; access status decides whether playback may
  * proceed or a grant/re-add is needed; the transport guard decides whether
  * `play` needs a restore-first. This module only composes those pure
- * decisions — it never posts, resolves handles, or starts audio. The async
- * `restore` call itself stays on the caller (owner-client) so this helper
- * remains unit-testable without a worker.
+ * decisions — it never resolves handles or starts audio. The execution
+ * step (`runRestoreFlow`) issues the async `restore` call through the
+ * owner client and plans the result in one call so every cold start,
+ * reload, and owner handoff restores-then-plans without playing
+ * unrestored loads or skipping the access mapping.
  */
 
 export type RestorePlan =
@@ -64,4 +67,19 @@ function mapAccessToPlan(access: string): RestorePlan {
   if (fallback === 're-add') return { action: 're-add' };
   if (fallback === 'select-track') return { action: 'select-track' };
   return { action: 'grant-and-retry' };
+}
+
+/**
+ * Restore the current queue load through the owner client and plan what to
+ * do with it — the full cold-start / reload / handoff restore execution in
+ * one call. Owner failures (stalled worker, exhausted budget) reject before
+ * any plan exists.
+ */
+export async function runRestoreFlow(
+  client: CoreOwnerClient,
+  registry: CoreSourceRegistry,
+  access: string
+): Promise<RestorePlan> {
+  const load = await client.restore();
+  return planRestoredPlayback(load, registry, access);
 }
