@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-eighth slice — inspector library browser plus settings completion
+
+Status: **implemented; full matrix + headless library-browser evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over the existing catalog-query, catalog-remove, and settings-row channels; old stores stay the truth). This slice completes the inspector consoles the settings slice left open.
+
+- `flagged-settings.ts` gains `setFlaggedReplayGain(mode, preampDb)` and `setFlaggedPlayCountThreshold(seconds)` through a shared full-row poster (live row cloned, untouched fields carried through) with a new round-trip test plus off/unpublished/rejection cases. New `flagged-catalog-remove.ts` (`removeFlaggedMedia` via the pinned remove-batch splitter) with 3 tests. The catalog auto-query now runs the live search/collection/sort/direction/offset state (5-row pages); library rows show play counts and carry per-row Remove.
+- The Settings console shows live ReplayGain (mode + preamp) and play-count threshold with set actions; the Library section gains search + collection/sort/direction controls, totals, pagination, and per-row Remove. 21 new `en`/`tr` strings (parity kept, askew untouched). Two libzci seams added, each with its test; boundary gate green.
+- Headless evidence (scratch Helium script, deleted after; server reaped): add `lyrics.mp3` + `artwork.png` (`Added 2 of 2`); search narrows the Library to 1 entry; `Set ReplayGain` shows `album (-4 dB)` and `Set threshold` shows `45s`; removing one entry returns the total to 1; zero page/console errors. SMOKE PASS. Probe note: the scratch script's number-input indices were off by one (volume precedes preamp), fixed before the passing run.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5233):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 337 files / 2,024 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,658.37 KiB).
+- Headless Helium library-browser probe: LIBRARY PASS (search/remove/ReplayGain/threshold live, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-seventh slice — stage picker files as catalog entries (add_files channel)
 
 Status: **implemented; full matrix + headless add-to-library evidence passed**. No transport, persistence-default, or audio change (one worker channel plus experiment-scoped add action over the existing catalog path; old stores stay the truth). This slice closes the ingest-to-library loop: picker files become catalog entries without a managed scan.

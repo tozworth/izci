@@ -2,8 +2,9 @@ import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
 import { postOutputLevelCommand } from './output-level-map';
 import { postSettingsToggle } from './settings-toggle-map';
+import { buildSettingsCommand, type CoreQueueSettings, type CoreReplayGainMode } from './queue-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
 import { coreSettingsToSvelte, type SvelteSettingsSnapshot } from './settings-mapping';
-import type { CoreQueueSettings } from './queue-commands';
 import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
 import type { RepeatMode } from '$lib/types';
 
@@ -20,9 +21,11 @@ import type { RepeatMode } from '$lib/types';
  * - `setFlaggedVolume` / `setFlaggedMute` / `toggleFlaggedMute` post through
  *   `output-level-map.ts` (dedicated `volume` / `mute` queue commands);
  * - `toggleFlaggedShuffle` / `cycleFlaggedRepeat` /
- *   `toggleFlaggedRestart` read the live core row, fold it back to a Svelte
- *   snapshot via `coreSettingsToSvelte` (so volume/mute/ReplayGain/play-count
- *   carry through unchanged), and post through `settings-toggle-map.ts`.
+ *   `toggleFlaggedRestart` / `setFlaggedReplayGain` /
+ *   `setFlaggedPlayCountThreshold` read the live core row, fold it back to a
+ *   Svelte snapshot via `coreSettingsToSvelte` (so untouched fields carry
+ *   through unchanged), and post through `settings-toggle-map.ts` or a full
+ *   `settings` row command.
  *
  * All post through `executeOwnerCommand`, so validation throws before
  * anything reaches the channel. Results stay caller-local; snapshots update
@@ -44,6 +47,19 @@ function currentCoreSettings(): CoreQueueSettings {
 
 function currentSvelteSnapshot(): SvelteSettingsSnapshot {
   return coreSettingsToSvelte(currentCoreSettings());
+}
+
+/** Post one full settings row with a caller-supplied mutation (row is cloned, never mutated live). */
+async function postModifiedSettings(
+  mutate: (settings: CoreQueueSettings) => void
+): Promise<CoreProfileOutcome> {
+  const store = requireStore();
+  const next: CoreQueueSettings = structuredClone(currentCoreSettings());
+  mutate(next);
+  return (await executeOwnerCommand(
+    store.client as CoreOwnerClient,
+    buildSettingsCommand(next)
+  )) as CoreProfileOutcome;
 }
 
 /** Set the live output volume (linear `0..1`, the stored domain). */
@@ -93,5 +109,32 @@ export async function toggleFlaggedRestart(): Promise<CoreProfileOutcome> {
   return postSettingsToggle(store.client as CoreOwnerClient, snapshot, {
     action: 'toggleRestartOnPrevious',
     enabled: snapshot.restartCurrentTrackOnPrevious
+  });
+}
+
+/** Set the live ReplayGain mode and preamp (`-12..12` dB) on the full settings row. */
+export async function setFlaggedReplayGain(
+  mode: CoreReplayGainMode,
+  preampDb: number
+): Promise<CoreProfileOutcome> {
+  if (mode !== 'off' && mode !== 'track' && mode !== 'album') {
+    throw new Error(`Invalid ReplayGain mode: ${String(mode)}`);
+  }
+  if (!Number.isFinite(preampDb) || preampDb < -12 || preampDb > 12) {
+    throw new Error(`Invalid ReplayGain preamp: ${String(preampDb)}`);
+  }
+  return postModifiedSettings((settings) => {
+    settings.replay_gain.mode = mode;
+    settings.replay_gain.preamp_db = preampDb;
+  });
+}
+
+/** Set the live play-count threshold (`1..3600` s) on the full settings row. */
+export async function setFlaggedPlayCountThreshold(thresholdSeconds: number): Promise<CoreProfileOutcome> {
+  if (!Number.isSafeInteger(thresholdSeconds) || thresholdSeconds < 1 || thresholdSeconds > 3600) {
+    throw new Error(`Invalid play-count threshold: ${String(thresholdSeconds)}`);
+  }
+  return postModifiedSettings((settings) => {
+    settings.play_counts.threshold_seconds = thresholdSeconds;
   });
 }

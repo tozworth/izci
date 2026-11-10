@@ -9,6 +9,8 @@ import {
 import {
   cycleFlaggedRepeat,
   setFlaggedMute,
+  setFlaggedPlayCountThreshold,
+  setFlaggedReplayGain,
   setFlaggedVolume,
   toggleFlaggedMute,
   toggleFlaggedRestart,
@@ -82,6 +84,8 @@ describe('flagged settings + output actions', () => {
     await expect(toggleFlaggedShuffle()).rejects.toThrow('?libzci-profile=1');
     await expect(cycleFlaggedRepeat()).rejects.toThrow('?libzci-profile=1');
     await expect(toggleFlaggedRestart()).rejects.toThrow('?libzci-profile=1');
+    await expect(setFlaggedReplayGain('album', 0)).rejects.toThrow('?libzci-profile=1');
+    await expect(setFlaggedPlayCountThreshold(15)).rejects.toThrow('?libzci-profile=1');
   });
 
   it('rejects when no settings snapshot is published yet', async () => {
@@ -93,6 +97,8 @@ describe('flagged settings + output actions', () => {
     await expect(toggleFlaggedShuffle()).rejects.toThrow('not published yet');
     await expect(cycleFlaggedRepeat()).rejects.toThrow('not published yet');
     await expect(toggleFlaggedRestart()).rejects.toThrow('not published yet');
+    await expect(setFlaggedReplayGain('album', 0)).rejects.toThrow('not published yet');
+    await expect(setFlaggedPlayCountThreshold(15)).rejects.toThrow('not published yet');
     expect(posted).toHaveLength(1);
   });
 
@@ -153,5 +159,27 @@ describe('flagged settings + output actions', () => {
     expect(repeat?.settings?.repeat).toBe('one');
     expect(restart?.settings?.previous_restart_seconds).toBe(3);
     expect(mute).toEqual({ kind: 'mute', mute: false });
+  });
+
+  it('sets ReplayGain and play-count threshold on the full row without clobbering', async () => {
+    const posted: unknown[] = [];
+    publishFake(coreSettings(), posted);
+    await setFlaggedReplayGain('album', -2);
+    await setFlaggedPlayCountThreshold(45);
+    expect(posted).toHaveLength(2);
+    const [gain, counts] = posted as Array<{ kind: string; settings: CoreQueueSettings }>;
+    expect(gain?.kind).toBe('settings');
+    expect(gain?.settings.replay_gain.mode).toBe('album');
+    expect(gain?.settings.replay_gain.preamp_db).toBe(-2);
+    expect(counts?.settings.play_counts.threshold_seconds).toBe(45);
+    for (const command of [gain, counts]) {
+      expect(command?.settings.shuffle).toBe(false);
+      expect(command?.settings.volume).toBe(0.8);
+      expect(command?.settings.play_counts.enabled).toBe(true);
+    }
+    await expect(setFlaggedReplayGain('once' as never, 0)).rejects.toThrow('ReplayGain mode');
+    await expect(setFlaggedReplayGain('track', 99)).rejects.toThrow('preamp');
+    await expect(setFlaggedPlayCountThreshold(0)).rejects.toThrow('threshold');
+    expect(posted).toHaveLength(2);
   });
 });

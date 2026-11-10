@@ -24,11 +24,14 @@
   } from '$lib/services/libzci/flagged-queue';
   import {
     cycleFlaggedRepeat,
+    setFlaggedPlayCountThreshold,
+    setFlaggedReplayGain,
     setFlaggedVolume,
     toggleFlaggedMute,
     toggleFlaggedRestart,
     toggleFlaggedShuffle
   } from '$lib/services/libzci/flagged-settings';
+  import { removeFlaggedMedia } from '$lib/services/libzci/flagged-catalog-remove';
   import { addFlaggedFiles } from '$lib/services/libzci/flagged-catalog-add';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import { filesystem } from '$platform';
@@ -44,6 +47,7 @@
   } from '$lib/services/libzci/flagged-details';
   import { queryFlaggedGroups } from '$lib/services/libzci/flagged-browse';
   import type { CoreCatalogGroupBy } from '$lib/services/libzci/catalog-groups';
+  import type { CoreCatalogCollection, CoreCatalogSort } from '$lib/services/libzci/catalog-query';
 
   type RootsState =
     | { status: 'idle' }
@@ -78,10 +82,16 @@
   type CatalogState =
     | { status: 'idle' }
     | { status: 'loading' }
-    | { status: 'ready'; rows: { id: number; title: string; artist: string; favorite: boolean; rating: number | undefined; mediaKind: string }[] }
+    | { status: 'ready'; rows: { id: number; title: string; artist: string; favorite: boolean; rating: number | undefined; mediaKind: string; playCount: number }[]; total: number }
     | { status: 'error'; message: string };
 
   let catalog: CatalogState = { status: 'idle' };
+  let libSearch = '';
+  let libCollection: CoreCatalogCollection = 'library';
+  let libSort: CoreCatalogSort = 'title';
+  let libDescending = false;
+  let libOffset = 0;
+  const LIB_PAGE = 5;
 
   async function handleIngestFiles(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement | null;
@@ -252,6 +262,20 @@
   function handleToggleRestart(): Promise<void> {
     return runQueueAction(() => toggleFlaggedRestart());
   }
+  let replayGainMode = 'track';
+  let replayGainPreamp = '0';
+  let playCountThreshold = '30';
+  function handleSetReplayGain(): Promise<void> {
+    const preamp = Number(replayGainPreamp);
+    if (!Number.isFinite(preamp)) return Promise.resolve();
+    const mode = replayGainMode === 'track' || replayGainMode === 'album' ? replayGainMode : 'off';
+    return runQueueAction(() => setFlaggedReplayGain(mode, preamp));
+  }
+  function handleSetPlayCountThreshold(): Promise<void> {
+    const threshold = Math.round(Number(playCountThreshold));
+    if (!Number.isSafeInteger(threshold)) return Promise.resolve();
+    return runQueueAction(() => setFlaggedPlayCountThreshold(threshold));
+  }
   type GroupsState =
     | { status: 'idle' }
     | { status: 'loading'; by: CoreCatalogGroupBy }
@@ -290,6 +314,41 @@
     return runQueueAction(() => rateFlaggedMedia(media, rating).then(() => {
       catalog = { status: 'idle' };
     }));
+  }
+  function handleRemoveMedia(media: number): Promise<void> {
+    queueError = null;
+    return runQueueAction(() => removeFlaggedMedia([media]).then(() => {
+      catalog = { status: 'idle' };
+    }));
+  }
+  function refreshLibrary(offset: number): void {
+    libOffset = Math.max(0, offset);
+    catalog = { status: 'idle' };
+  }
+  function handleLibrarySearch(): void {
+    refreshLibrary(0);
+  }
+  function handleLibraryClearSearch(): void {
+    libSearch = '';
+    refreshLibrary(0);
+  }
+  function handleLibraryCollection(value: string): void {
+    if (value === 'library' || value === 'favorites' || value === 'all') libCollection = value;
+    refreshLibrary(0);
+  }
+  function handleLibrarySort(value: string): void {
+    if (value === 'title' || value === 'artist' || value === 'album' || value === 'rating' || value === 'play_count' || value === 'path') libSort = value;
+    refreshLibrary(0);
+  }
+  function handleLibraryDirection(): void {
+    libDescending = !libDescending;
+    refreshLibrary(0);
+  }
+  function handleLibraryPrev(): void {
+    refreshLibrary(libOffset - LIB_PAGE);
+  }
+  function handleLibraryNext(): void {
+    refreshLibrary(libOffset + LIB_PAGE);
   }
   type DetailsBookmark = { id: number; position: number; label: string };
   type DetailsState =
@@ -433,7 +492,7 @@
   }
   $: if (role !== 'off' && catalog.status === 'idle') {
     catalog = { status: 'loading' };
-    queryFlaggedCatalog({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 }).then(
+    queryFlaggedCatalog({ collection: libCollection, search: libSearch, sort: libSort, descending: libDescending, offset: libOffset, limit: LIB_PAGE }).then(
       (page) => {
         catalog = {
           status: 'ready',
@@ -443,8 +502,10 @@
             artist: row.metadata.artist,
             favorite: row.facts.favorite,
             rating: toSvelteRating(row.facts.rating),
-            mediaKind: row.kind
-          }))
+            mediaKind: row.kind,
+            playCount: Math.max(0, Math.trunc(row.facts.play_count))
+          })),
+          total: page.total
         };
       },
       (error) => {
@@ -622,6 +683,8 @@
     <div><dt>{$t('options.experimental.volumeLabel', { default: 'Volume' })}</dt><dd>{observation.queue?.settings?.volume}</dd></div>
     <div><dt>{$t('options.experimental.muteLabel', { default: 'Mute' })}</dt><dd>{observation.queue?.settings?.mute ? 'on' : 'off'}</dd></div>
     <div><dt>{$t('options.experimental.restartLabel', { default: 'Restart on Previous' })}</dt><dd>{(observation.queue?.settings?.previous_restart_seconds ?? 600) < 600 ? 'on' : 'off'}</dd></div>
+    <div><dt>{$t('options.experimental.replayGainLabel', { default: 'ReplayGain' })}</dt><dd>{observation.queue?.settings?.replay_gain.mode} ({observation.queue?.settings?.replay_gain.preamp_db} dB)</dd></div>
+    <div><dt>{$t('options.experimental.playCountThresholdLabel', { default: 'Play-count threshold' })}</dt><dd>{observation.queue?.settings?.play_counts.threshold_seconds}s</dd></div>
   </dl>
   <p class="folder-row">
     <label class="row-artist">{$t('options.experimental.volumeLabel', { default: 'Volume' })}
@@ -635,18 +698,71 @@
     <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleCycleRepeat()}>{$t('options.experimental.cycleRepeat', { default: 'Cycle repeat' })}</button>
     <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleToggleRestart()}>{$t('options.experimental.toggleRestart', { default: 'Toggle restart' })}</button>
   </p>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.replayGainLabel', { default: 'ReplayGain' })}
+      <select bind:value={replayGainMode} disabled={queueWorking || !observation.queue?.settings}>
+        <option value="off">{$t('options.experimental.replayGainOff', { default: 'Off' })}</option>
+        <option value="track">{$t('options.experimental.replayGainTrack', { default: 'Track' })}</option>
+        <option value="album">{$t('options.experimental.replayGainAlbum', { default: 'Album' })}</option>
+      </select>
+    </label>
+    <label class="row-artist">{$t('options.experimental.preampLabel', { default: 'Preamp (dB)' })}
+      <input type="number" min="-12" max="12" step="0.5" bind:value={replayGainPreamp} disabled={queueWorking || !observation.queue?.settings} />
+    </label>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleSetReplayGain()}>{$t('options.experimental.setReplayGain', { default: 'Set ReplayGain' })}</button>
+  </p>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.playCountThresholdLabel', { default: 'Play-count threshold' })}
+      <input type="number" min="1" max="3600" step="1" bind:value={playCountThreshold} disabled={queueWorking || !observation.queue?.settings} />
+    </label>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleSetPlayCountThreshold()}>{$t('options.experimental.setPlayCountThreshold', { default: 'Set threshold' })}</button>
+  </p>
   {:else}
   <p class="row-loading">{$t('options.experimental.settingsUnpublished', { default: 'Settings not published yet' })}</p>
   {/if}
   {#if catalog.status !== 'idle'}
   <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.librarySearch', { default: 'Search' })}
+      <input type="search" bind:value={libSearch} disabled={queueWorking} maxlength="1024" />
+    </label>
+    <button type="button" disabled={queueWorking} on:click={() => handleLibrarySearch()}>{$t('options.experimental.load', { default: 'Load' })}</button>
+    <button type="button" disabled={queueWorking} on:click={() => handleLibraryClearSearch()}>{$t('options.experimental.clearRating', { default: 'Clear' })}</button>
+  </p>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.libraryCollection', { default: 'Collection' })}
+      <select value={libCollection} disabled={queueWorking} on:change={(event) => handleLibraryCollection((event.currentTarget as HTMLSelectElement).value)}>
+        <option value="library">{$t('options.experimental.library', { default: 'Library' })}</option>
+        <option value="favorites">{$t('options.experimental.favoritesCollection', { default: 'Favorites' })}</option>
+        <option value="all">{$t('options.experimental.allCollection', { default: 'All' })}</option>
+      </select>
+    </label>
+    <label class="row-artist">{$t('options.experimental.librarySort', { default: 'Sort' })}
+      <select value={libSort} disabled={queueWorking} on:change={(event) => handleLibrarySort((event.currentTarget as HTMLSelectElement).value)}>
+        <option value="title">{$t('options.experimental.sortTitle', { default: 'Title' })}</option>
+        <option value="artist">{$t('options.experimental.sortArtist', { default: 'Artist' })}</option>
+        <option value="album">{$t('options.experimental.sortAlbum', { default: 'Album' })}</option>
+        <option value="rating">{$t('options.experimental.sortRating', { default: 'Rating' })}</option>
+        <option value="play_count">{$t('options.experimental.sortPlayCount', { default: 'Plays' })}</option>
+        <option value="path">{$t('options.experimental.sortPath', { default: 'Path' })}</option>
+      </select>
+    </label>
+    <button type="button" disabled={queueWorking} on:click={() => handleLibraryDirection()}>{libDescending ? '↓' : '↑'}</button>
+  </p>
     {#if catalog.status === 'ready'}
+  <p class="folder-row">
+    <span class="row-artist">{$t('options.experimental.libraryTotal', { default: '{total} entries', values: { total: catalog.total } })}</span>
+    <button type="button" disabled={queueWorking || libOffset === 0} on:click={() => handleLibraryPrev()}>{$t('options.experimental.previousTrack', { default: 'Previous' })}</button>
+    <button type="button" disabled={queueWorking || catalog.rows.length < LIB_PAGE} on:click={() => handleLibraryNext()}>{$t('options.experimental.nextTrack', { default: 'Next' })}</button>
+  </p>
   <ul class="library-rows">
       {#each catalog.rows as row}
     <li>
       <span class="row-title">{row.title}</span>{#if row.artist} <span class="row-artist">{row.artist}</span>{/if}
+      <span class="row-artist">{$t('options.experimental.playCountLabel', { default: '{count} plays', values: { count: row.playCount } })}</span>
       <button type="button" disabled={queueWorking} on:click={() => void handleFavorite(row.id, !row.favorite)}>{row.favorite ? $t('options.experimental.unfavorite', { default: 'Unfavorite' }) : $t('options.experimental.favorite', { default: 'Favorite' })}</button>
       <button type="button" disabled={queueWorking} on:click={() => void handleDetailsFromRow(row)}>{$t('options.experimental.details', { default: 'Details' })}</button>
+      <button type="button" disabled={queueWorking} on:click={() => void handleRemoveMedia(row.id)}>{$t('options.experimental.remove', { default: 'Remove' })}</button>
       <label class="row-artist">{$t('options.experimental.ratingLabel', { default: 'Rating' })}
         <select disabled={queueWorking} value={row.rating?.toString() ?? ''} on:change={(event) => void handleRate(row.id, (event.currentTarget as HTMLSelectElement).value)}>
           <option value="">{$t('options.experimental.clearRating', { default: 'Clear' })}</option>
