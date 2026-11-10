@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `d2ac9e03` (`Report core transport failures instead of stalling silently (A2)`); prior `3d2f2d7e` unloaded core-driven transport on core removal.
+- Implementation commit: `e14f0756` (`Restart core-driven transport on core position resets (A2)`); prior `d2ac9e03` reported core transport failures instead of stalling silently.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -57,7 +57,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   core navigation into the main transport (Play/Next/Previous from any realm materialize through the restore→adapter chain, ingest-selects stay silent) plus
   core Ended advance (legacy yields core-driven ids; loop/stop/advance owned per occurrence, repeat-one replays, exhaustion stops) plus
   removal unload (executed/in-flight occurrences vanishing from the queue unload idle-matched transport) plus
-  failure policy (restore/build/load failures report through the transport error channel and stay, hung loads time out),
+  failure policy (restore/build/load failures report through the transport error channel and stay, hung loads time out) plus
+  reset follow (core position resets to ~zero seek idle-matched transport; forward jumps stay local),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -67,20 +68,19 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-10 round, 189th slice: core transport failure policy):
-  `npm run check` 0/0, `npm test` 343 files / 2,075 passed,
+- Last evidence (2026-11-10 round, 190th slice: core position resets restart the transport):
+  `npm run check` 0/0, `npm test` 343 files / 2,077 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (178 precache entries, 19,664.97 KiB). Restore/build/load failures (hung
-  loads included) report instead of stalling silently and nothing advances
-  past them; the battery proves it headless — `failure-ingest`,
-  `failure-play (current → #4)`, `failure-report (load failure reported,
-  nothing advances)`, `failure-stays (current holds at #4)`, zero
-  page/console errors. Known gap: the error banner itself never renders for
-  these failures (verified down to the status store and on the pure legacy
-  path — pre-existing App-level issue, see the log). Worktree note: the
+  (178 precache entries, 19,665.30 KiB). Core position resets to ~zero on the
+  executed occurrence (Previous-policy restarts, manual checkpoints to zero)
+  seek idle-matched transport while forward jumps stay local; the battery
+  proves it headless — `queue-restart (transport back at 00:00)` — alongside
+  all earlier sections, zero page/console errors. Remaining transport-adjacent
+  gaps: forward position jumps, profile `sync_playback` (Rust-side), and the
+  error-banner render gap (pre-existing App-level, see the log). Worktree note: the
   pre-existing `:5199` preview was caught in a stray-server cleanup last
   round and restarted as an equivalent `vite preview` on the same port.
-  Earlier: core transport failure policy, core-driven transport unloads on removal, core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  Earlier: core position resets restart the transport, core transport failure policy, core-driven transport unloads on removal, core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
