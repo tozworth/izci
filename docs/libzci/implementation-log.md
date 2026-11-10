@@ -2,6 +2,41 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 playback-stall localization — stall is pre-worker, shell-side
+
+Status: **investigated; check/test/build/Helium smoke green**. No code,
+worker, transport, or default-behavior changes (docs-only diagnostic;
+scratch probe deleted after the run). This note does not close A2.
+
+- Followed up the round-31 boundary with a read-only diagnostic run:
+  same headless Helium setup, ingest a real 30 s Opus file, click play,
+  then watch 20 s for worker targets (`worker` events), WASM/resource
+  fetches, failed requests, and UI state.
+- Result: the UI acknowledges the click (`Play playback` → `Loading
+  track…`, button disabled, time frozen at 00:00) but nothing else ever
+  happens — zero new worker targets, zero WASM fetches, zero failed
+  requests, zero page/console errors. The stall sits in the Svelte
+  shell's load/materialization dispatch, *before* any decode worker
+  spawns or any engine/network activity — consistent with a
+  File-System-Access/permission or handle-restore hang in
+  materialization, i.e. the same FSA family as the managed-scan
+  boundary, not the audio stack (AudioContext itself was already
+  proven fine headless in round 31).
+- Standing result unchanged: headless Helium stays a shell/worker/OPFS
+  inspector; headed Helium remains the playback gate. No transport-side
+  reason to re-attempt headless UI playback was found; the diagnostic
+  narrows any future debugging to shell-side load/materialization.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,878 passed (unchanged, no src changes; one transient single-test failure on the first run, clean on two consecutive reruns).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium playback diagnostic: no worker/resource activity after
+  the acknowledged play click; UI holds `Loading track…`, zero errors.
+
 ## 2026-11-10: A2 headless-playback boundary — resolved-load playback stalls at track load
 
 Status: **investigated; check/test/build/Helium smoke green**. No code,
