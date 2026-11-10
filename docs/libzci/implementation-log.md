@@ -2,6 +2,36 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hygiene audit — log integrity plus leftover-file sweep
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only maintenance
+round; scratch smoke deleted after the run). This round does not close
+A2.
+
+- Audited the implementation log structurally: 64 dated entries each
+  with exactly one Evidence block (three historical header variants
+  counted), no duplicated entry titles, newest-first order intact —
+  no repairs needed. Grepped the Svelte tree and found no skipped
+  tests, TODOs, or FIXMEs (one false positive on a codec acronym).
+- Swept two of this session's own leftover temp files outside the repo
+  (`arch39.txt`, `testrun.txt` under `C:\Users\Toz\`): deleted; the repo
+  itself has zero scratch files and the worktree is clean.
+- Full standard matrix re-run on the unchanged tree alongside: `npm run
+  check` 0/0, `npm test` 319 files / 1,879 passed, `test:quality-tools`
+  11 passed, `quality:architecture` exit 0, `build` passes (182 precache
+  entries), plus the headless Helium re-smoke ×3 (title, Add files,
+  accept coverage, one alive worker, OPFS `izci-v1`, zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium re-smoke ×3: SMOKE PASS ×3, zero page/console errors.
+
 ## 2026-11-10: A2 pagehide-teardown live evidence — owner worker dies cleanly
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
