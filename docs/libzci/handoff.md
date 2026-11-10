@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `bc607de2` (`Pin normalization failure paths for A2`); prior `e0e5d116` pinned profile-binding failure paths.
+- Implementation commit: `1d0a386b` (`Pin play-counts failure paths for A2`); prior `bc607de2` pinned normalization failure paths.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,13 +61,13 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 154th slice: normalization failure paths):
-  `npm run check` 0/0, `npm test` 319 files / 1,889 pass,
+- Last evidence (2026-11-10 round, 155th slice: play-counts failure paths):
+  `npm run check` 0/0, `npm test` 319 files / 1,897 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). All six core gain origins validate; bogus
-  origins, gains, linear values, and clipping flags reject; non-off
-  origins flag active and display falls back to unity — the A2b
-  normalization-ownership item, Svelte side. Earlier: normalization failure
+  (182 precache entries). Core budgets hold; absent settings validate;
+  bad flags, thresholds, credit, and pending/overflow counts reject;
+  pending/skipped flags read as truth tables — the A2d play-count-sync
+  item, Svelte side. Earlier: play-counts failure paths, normalization failure
   paths, profile-binding failure paths, rendition-cache load invariants, foundation
   lifecycle, hygiene audit, pagehide-teardown live evidence, two-document election
   live evidence, settings-persistence live evidence, OPFS-reopen re-evidence,
