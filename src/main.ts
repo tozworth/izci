@@ -16,6 +16,7 @@ import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
 import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
+import { startTransportCheckpointSync } from '$lib/services/transport-checkpoint-sync';
 
 if (import.meta.env.PROD) {
   void registerAppServiceWorker().catch(error => console.error('Could not register service worker.', error));
@@ -38,6 +39,10 @@ setupFlaggedRealmBinding();
 // Legacy Svelte settings editors stay the live UI: while the flag-gated profile is live,
 // every legacy edit maps into the durable core settings row (A2f cutover, no boot push).
 startLegacySettingsSync();
+
+// Live transport position follows into the core queue load (checkpoint half of
+// the transport loop; the Ended advance stays with the legacy controller).
+startTransportCheckpointSync();
 
 mount(App, {
   target: document.getElementById('app')!

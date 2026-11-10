@@ -1100,6 +1100,7 @@
       "groupByKind": "Media kinds",
       "groupsEmpty": "No groups yet",
       "checkpoint": "Checkpoint",
+      "livePosition": "Live",
       "clearQueue": "Clear queue",
       "settingsConsole": "Settings console",
       "volumeLabel": "Volume",

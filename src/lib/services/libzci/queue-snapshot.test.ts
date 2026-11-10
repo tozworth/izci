@@ -47,10 +47,10 @@ describe('core queue snapshot probe', () => {
     expect(view.revision).toBe(7);
     expect(view.catalogRevision).toBe(4);
     expect(view.rows).toEqual([
-      { occurrenceId: 1, title: '/music/one.mp3', restorable: true, subsong: null, isCurrent: false },
-      { occurrenceId: 2, title: 'plain-file.ogg', restorable: false, subsong: 3, isCurrent: true },
+      { occurrenceId: 1, title: '/music/one.mp3', displayPath: '/music/one.mp3', restorable: true, subsong: null, isCurrent: false },
+      { occurrenceId: 2, title: 'plain-file.ogg', displayPath: 'plain-file.ogg', restorable: false, subsong: 3, isCurrent: true },
       // Unknown sources stay visible under their key instead of dropping.
-      { occurrenceId: 3, title: 'gone', restorable: false, subsong: null, isCurrent: false }
+      { occurrenceId: 3, title: 'gone', displayPath: 'gone', restorable: false, subsong: null, isCurrent: false }
     ]);
     expect(view.currentId).toBe(2);
     expect(view.upNext).toEqual([3]);

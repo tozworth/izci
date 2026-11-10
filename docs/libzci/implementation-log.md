@@ -2,6 +2,20 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-first slice — live transport position syncs into the core queue load
+
+Status: **implemented; full matrix + headless checkpoint evidence passed**. No transport, persistence-default, or audio change (additive flag-gated observer over the existing queue `checkpoint` channel; the Ended advance stays with the legacy controller and no legacy behavior changes when the flag is off). This slice starts the A2f transport cutover: the main-window transport now reports its timeline into the durable core position.
+
+- `queue-snapshot.ts` rows carry `displayPath` (core source path, else the source key) with mapper + facade expectation updates. New `src/lib/services/transport-checkpoint-sync.ts` (outside `libzci/` on purpose): subscribes the player-controller transport snapshot + current track, and while a flagged binding is live posts throttled (2 s, trailing-edge) `checkpoint` commands through `executeOwnerCommand`. Safety gates, all unit-pinned: transport must be `playing`/`paused` on a real track, the core current row's display path must equal the legacy track path (diverged queues stay silent instead of corrupting restore positions), positions must be finite, failures warn-and-skip, stop drops a pending push. 7 tests (off-noop, idle/missing skip, divergence skip, post+throttle, coalescing, subsong passthrough, invalid skip, pending-drop). Wired once in the main realm (options has no transport). The inspector queue console shows a live `Live: Ns` readout.
+- Headless evidence (scratch Helium script, deleted after; server reaped): main `?libzci-profile=1` boots, inspector ingests 2 fixtures (`Added 2`), the `Live:` readout renders `0s` and holds `0s` across 6 s idle with zero page/console errors — the gate stays silent with no playing transport, as designed. The post path itself is unit-proven (matched post, throttle windows, trailing coalescing, divergent-queue refusal). SMOKE PASS with the honest headless limit noted: audio cannot advance headless (pre-existing shell materialization boundary), so live position movement awaits headed proof. Probe note: the first attempt timed out on the ingest settle (environmental flake family), clean on re-run.
+- Full-matrix note: one run showed 7 failures in an unrelated network-sensitive integration test under parallel load (the boundary gate included); everything passes on the clean re-run with no code changed (338→339 files as the new suites landed).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5243):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 339 files / 2,038 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,656.96 KiB).
+- Headless Helium checkpoint probe: GATE PASS (wiring live, silent when idle, zero page/console errors).
 ## 2026-11-10: A2 hundred-eightieth slice — harden the legacy settings bridge (controller transport source + debounce)
 
 Status: **implemented; full matrix + headless bridge evidence passed**. No transport, persistence-default, or audio change (same flag-gated bridge, same channels; legacy behavior unchanged when the flag is off). This slice completes the 179th-slice bridge: mute now syncs, and slider drags no longer post per tick.

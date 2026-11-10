@@ -647,6 +647,7 @@
       <input type="number" min="0" step="0.1" bind:value={checkpointPosition} disabled={queueWorking || observation.queue === null} />
     </label>
     <button type="button" disabled={queueWorking || observation.queue === null} on:click={() => void handleCheckpoint()}>{$t('options.experimental.checkpoint', { default: 'Checkpoint' })}</button>
+    <span class="row-artist">{$t('options.experimental.livePosition', { default: 'Live' })}: {observation.queue === null ? '—' : `${Math.round(observation.queue.positionSeconds * 10) / 10}s`}</span>
   </p>
   {#if observation.queue === null}
   <p class="row-loading">{$t('options.experimental.none', { default: '—' })}</p>

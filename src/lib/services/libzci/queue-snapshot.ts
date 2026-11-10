@@ -35,6 +35,7 @@ export interface CoreProfileQueueState {
 export interface QueueSnapshotRow {
   occurrenceId: number;
   title: string;
+  displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
   restorable: boolean;
   subsong: number | null;
@@ -145,6 +146,7 @@ export function toQueueSnapshotView(state: CoreProfileQueueState): QueueSnapshot
       // Unknown sources must stay visible rather than crash the join; the
       // key is the only stable label core still guarantees for them.
       title: source?.display_path ?? item.source_key,
+      displayPath: source?.display_path ?? item.source_key,
       restorable: source?.kind === 'browser_handle',
       subsong: item.subsong,
       isCurrent: state.queue.current === item.id
