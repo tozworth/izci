@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `a3ac2e5d` (`Record A2 extended-gates sweep`); prior `e731d949` recorded collections/filters/output live evidence.
+- Implementation commit: `66870008` (`Record A2 image-sequence live evidence`); prior `a3ac2e5d` recorded the extended-gates sweep.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,15 +60,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, extended-gates sweep):
-  `npm run check` 0/0, `npm test` 319 files / 1,876 pass (unchanged)
-  plus `test:fixtures` 5 pass, quality-tools 11 pass,
-  `multiplayer:protocol:check` / `i18n:validate` / `desktop:verify`
-  (read-only) exit 0, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium re-smoke ×3 on production
-  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted):
-  title, Add files, accept coverage, one alive worker, OPFS `izci-v1`,
-  zero page/console errors. Earlier: reads probe, queue-mutation probe,
+- Last evidence (2026-11-10 round, image-sequence live probe):
+  `npm run check` 0/0, `npm test` 319 files / 1,876 pass (unchanged),
+  quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
+  (182 precache entries). Headless Helium drove the production worker
+  under a throwaway profile: ingest appends `[1, 2]`, `catalog add`
+  creates two image rows, kind filter returns both, and
+  `image_sequence` returns the captured order `[1, 2]` at revision 1;
+  zero worker/page/console errors. IMAGESEQ PASS on the first run.
+  Earlier: extended-gates sweep, reads probe, queue-mutation probe,
   replace-all composer, randomize composer, shared validator,
   artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
