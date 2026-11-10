@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `089e0cb9` (`Buffer pre-init worker requests and show the library (A2)`); prior `49a69359` ingested files into the live profile and restored them.
+- Implementation commit: `640bc07d` (`Complete the managed-folder lifecycle and refresh on scan completion (A2)`); prior `89407b6b` staged genuine folders as managed roots and scanned them.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -40,7 +40,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~129 pure Svelte seams plus the live profile-only worker pin the
+- ~131 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
@@ -48,7 +48,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
-  user-facts, managed-root, queue order-edit (single + shuffle + replace-all),
+  user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), queue order-edit (single + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle,
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
@@ -61,14 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 168th slice: early-boot reliability):
-  `npm run check` 0/0, `npm test` 327 files / 1,972 pass,
+- Last evidence (2026-11-10 round, 170th slice: managed-folder lifecycle and refresh):
+  `npm run check` 0/0, `npm test` 329 files / 1,982 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). Pre-init worker requests buffer and drain; the
-  inspector shows the library section; Helium phased smoke proves early
-  rows with zero init failures plus ingest/reload durability — the A2f
-  reliability item, Svelte side (popup deaths confirmed environmental).
-  Earlier: early-boot reliability, shell ingest to restore,
+  (183 precache entries). The inspector manages folders end to end (Add folder
+  via the platform picker, per-root Scan, Cancel via the kept token, Remove,
+  library + roots refresh on scan completion); Helium headless smoke proves the
+  main page (title, Add files, worker chunk once, OPFS `izci-v1`) and the
+  experimental options page (Managed folders + Add folder) with zero
+  page/console errors — the A2c folder-wiring item, Svelte side (options
+  navigation needs `domcontentloaded` + polled waits like the popup flakes).
+  Earlier: managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -102,8 +105,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   executor, two-document handoff, ingest/restore +
   OPFS reopen, offline launch;
   headed Helium played real `C:\Users\Toz\Music` tracks across
-  streams/OpenMPT/Hively. Still open: managed scans (genuine FSA
-  handles).
+  streams/OpenMPT/Hively. Still open: headed managed-scan proof with genuine
+  FSA handles (folder upload/scan wiring is done; the scan itself reconciling
+  only its root is the one item with no headless path).
 - Open: managed scans, persistence cutover, music-processing ownership,
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff, and
@@ -113,10 +117,11 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Next (do in this order)
 
 1. **Evidence the live worker (A2c foundation).** Ingest/restore, OPFS
-   reopen, offline launch, and owner handoff are now evidenced headless
-   (see Last evidence). Still to evidence with muted Helium
-   `?libzci-profile=1` runs: managed scans reconciling only their root
-   (needs genuine FSA handles — the one item with no headless path).
+   reopen, offline launch, owner handoff, and folder add/remove/scan wiring
+   are now evidenced headless (see Last evidence). Still to evidence with
+   muted Helium `?libzci-profile=1` runs: managed scans reconciling only
+   their root with genuine FSA handles — the one item with no headless
+   path (the inspector now has the Add/Scan/Cancel/Remove buttons for it).
    Log commands + results; this gates everything after it.
 2. **Cut over persistence and file access (A2c).** OPFS profile as truth
    (Svelte IDBs become migration sources/read caches); real `File`/FSA/native
