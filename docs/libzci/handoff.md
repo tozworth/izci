@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `8dfe3827` (`Pin scan-batch edge matrix for A2`); prior `21d39228` corrected the playback-observation adoption note.
+- Implementation commit: `15fcb377` (`Wire flag-gated profile observation to the Svelte shell (A2)`); prior `f2752286` exposed the flag-gated profile binding as a readable singleton.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,13 +61,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 161st slice: scan-batch edge matrix):
-  `npm run check` 0/0, `npm test` 319 files / 1,915 pass,
-  quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Batch and token budgets hold; envelopes,
-  payloads, and ceiling-division counts reject over-budget input;
-  every batch posts clean — the A2c scan-staging item, Svelte side.
-  Earlier: scan-batch edge matrix, playback-observation adoption
+- Last evidence (2026-11-10 round, 163rd slice: flagged-observation facade):
+  `npm run check` 0/0, focused vitest 14 pass, quality-tools 11 pass;
+  full matrix deferred per the round objective (flag-gated read path only,
+  no default/worker/transport/storage/audio change). The live binding is
+  now observable and mirrored as one Svelte readable (idle when the flag
+  is off; swaps re-subscribe; close resets to idle) — the first A2f
+  consumer seam, Svelte side.
+  Earlier: flagged-observation facade, flagged-binding singleton,
+  scan-batch edge matrix, playback-observation adoption
   note, source-reference edge matrix, typed engine-observation
   extraction, capability-keys edge matrix, transport-guard edge
   matrix, play-counts failure paths, normalization failure paths,
