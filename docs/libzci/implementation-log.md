@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-sixth slice — core settings surface plus live settings console
+
+Status: **implemented; full matrix + headless settings-toggle evidence passed**. No transport, persistence-default, or audio change (experiment-scoped settings observation plus inspector actions over the existing queue-channel paths; old stores stay the truth). This slice makes the durable core settings row visible and operable live.
+
+- 'queue-snapshot.ts' now carries the validated core settings row ('settings?: CoreQueueSettings' optional for backward compatibility; 'view.settings' is the row or 'null'), with 'validateCoreQueueSettings' reusing the 'coreQueueSettingsForInput' bounds. 'settings-mapping.ts' gains the reverse 'coreSettingsToSvelte' mapper (Previous-restart sentinel '600' = disabled, unknown repeats fall back to 'off') so live toggles carry volume/mute/ReplayGain/play-count through unchanged. New 'flagged-settings.ts' ('setFlaggedVolume' / 'setFlaggedMute' / 'toggleFlaggedMute' via 'output-level-map', 'toggleFlaggedShuffle' / 'cycleFlaggedRepeat' / 'toggleFlaggedRestart' via 'settings-toggle-map' against the live row) with 5 tests on faked bindings; 'queue-snapshot'/'settings-mapping' suites gain settings round-trip and rejection cases (3 + 2 new tests).
+- The inspector gains a Settings console (live Shuffle/Repeat/Volume/Mute/Restart-on-Previous rows, volume set plus mute/shuffle/repeat/restart actions, unpublished empty state) with 12 new 'en'/'tr' strings (parity kept, askew untouched). One libzci seam added, with its test; boundary gate green.
+- Headless evidence (scratch Helium script, deleted after; server reaped): main '?libzci-profile=1' boots (title 'izci', 'Add files'); 'options.html?view=experimental&libzci-profile=1' renders the Settings console with live 'Shuffle off, Repeat off, Volume 1, Mute off, Restart on'; 'Toggle shuffle' flips 'off' to 'on' via the 'settings' queue-channel command; zero page/console errors. SMOKE PASS.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production 'dist/', temp port 5231):
+
+- 'npm run check': 0 errors, 0 warnings; 'npm run i18n:validate' passes.
+- 'npm test': 333 files / 2,005 passed; 'npm run test:quality-tools': 11 passed; 'npm run quality:architecture' exit 0.
+- 'npm run build' passes (183 precache entries, 19,641.65 KiB).
+- Headless Helium settings probe: SETTINGS PASS (live rows read, shuffle toggle flips, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-fifth slice — checkpoint positions and queue clearing
 
 Status: **implemented; full matrix + headless position-durability evidence passed**. No transport, persistence-default, or audio change (experiment-scoped commands over existing channels; old stores stay the truth). This slice makes core queue positions durable and observable.

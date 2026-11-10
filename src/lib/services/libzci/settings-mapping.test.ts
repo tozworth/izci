@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { svelteSettingsToCore } from './settings-mapping';
+import { coreSettingsToSvelte, svelteSettingsToCore } from './settings-mapping';
+import { coreQueueSettingsForInput } from './queue-commands';
 
 describe('Svelte to core settings mapping', () => {
   it('maps queue/volume/replay/play-count snapshots to the core row', () => {
@@ -65,5 +66,50 @@ describe('Svelte to core settings mapping', () => {
         playCountThresholdSeconds: 0
       })
     ).toThrow();
+  });
+});
+
+describe('core to Svelte settings mapping', () => {
+  it('round-trips the live row without losing volume/mute/policy', () => {
+    const core = coreQueueSettingsForInput({
+      shuffle: true,
+      repeatMode: 'one',
+      previousRestartSeconds: 3,
+      volume: 0.65,
+      mute: true,
+      replayGainMode: 'album',
+      replayGainPreampDb: -2.5,
+      playCountEnabled: true,
+      playCountThresholdSeconds: 45
+    });
+    expect(coreSettingsToSvelte(core)).toEqual({
+      queuePlaybackOptions: { shuffle: true, repeatMode: 'one' },
+      restartCurrentTrackOnPrevious: true,
+      volume: 0.65,
+      mute: true,
+      replayGainMode: 'album',
+      replayGainPreampDb: -2.5,
+      playCountThresholdSeconds: 45
+    });
+  });
+
+  it('maps the disabled restart sentinel and unknown modes safely', () => {
+    const disabled = coreQueueSettingsForInput({
+      shuffle: false,
+      repeatMode: 'off',
+      previousRestartSeconds: 600,
+      volume: 1,
+      mute: false,
+      replayGainMode: 'off',
+      replayGainPreampDb: 0,
+      playCountEnabled: true,
+      playCountThresholdSeconds: 15
+    });
+    const snapshot = coreSettingsToSvelte(disabled);
+    expect(snapshot.restartCurrentTrackOnPrevious).toBe(false);
+    expect(snapshot.queuePlaybackOptions.repeatMode).toBe('off');
+    expect(coreSettingsToSvelte({ ...disabled, repeat: 'bogus' as never }).queuePlaybackOptions.repeatMode).toBe(
+      'off'
+    );
   });
 });

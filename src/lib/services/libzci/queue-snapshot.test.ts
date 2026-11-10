@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   isQueueSnapshotStale,
   toQueueSnapshotView,
+  validateCoreQueueSettings,
   validateQueueSnapshot,
   type CoreProfileQueueState
 } from './queue-snapshot';
+import { coreQueueSettingsForInput } from './queue-commands';
 
 const state: CoreProfileQueueState = {
   revision: 7,
@@ -24,6 +26,20 @@ const state: CoreProfileQueueState = {
   },
   position_seconds: 12.5
 };
+
+function settings() {
+  return coreQueueSettingsForInput({
+    shuffle: true,
+    repeatMode: 'all',
+    previousRestartSeconds: 3,
+    volume: 0.8,
+    mute: false,
+    replayGainMode: 'track',
+    replayGainPreampDb: 1.5,
+    playCountEnabled: true,
+    playCountThresholdSeconds: 30
+  });
+}
 
 describe('core queue snapshot probe', () => {
   it('joins occurrences with source references', () => {
@@ -57,5 +73,32 @@ describe('core queue snapshot probe', () => {
     ).toThrow('item id');
     expect(() => validateQueueSnapshot({ ...state, queue: { ...state.queue, current: 0 } })).toThrow('current');
     expect(() => validateQueueSnapshot({ ...state, position_seconds: Number.NaN })).toThrow('position');
+  });
+});
+
+describe('core queue settings observation', () => {
+  it('projects absent settings to null for backward compatibility', () => {
+    expect(toQueueSnapshotView(state).settings).toBeNull();
+    expect(() => validateQueueSnapshot(state)).not.toThrow();
+  });
+
+  it('projects present settings through validation', () => {
+    const withSettings = { ...state, settings: settings() };
+    expect(() => validateQueueSnapshot(withSettings)).not.toThrow();
+    const view = toQueueSnapshotView(withSettings);
+    expect(view.settings?.shuffle).toBe(true);
+    expect(view.settings?.repeat).toBe('all');
+    expect(view.settings?.volume).toBe(0.8);
+    expect(view.settings?.replay_gain.mode).toBe('track');
+    expect(view.settings?.play_counts.threshold_seconds).toBe(30);
+  });
+
+  it('rejects out-of-range settings rows before facades update', () => {
+    expect(() => validateCoreQueueSettings(settings())).not.toThrow();
+    expect(() => validateQueueSnapshot({ ...state, settings: { ...settings(), volume: 2 } })).toThrow('volume');
+    expect(() =>
+      validateQueueSnapshot({ ...state, settings: { ...settings(), previous_restart_seconds: -1 } })
+    ).toThrow('previous_restart_seconds');
+    expect(() => validateCoreQueueSettings('loud' as never)).toThrow('settings');
   });
 });

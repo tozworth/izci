@@ -55,3 +55,30 @@ export function svelteSettingsToCore(input: SvelteSettingsSnapshot): CoreQueueSe
     playCountThresholdSeconds: input.playCountThresholdSeconds
   });
 }
+
+/**
+ * Map a validated core settings row back to a Svelte snapshot.
+ *
+ * The core row is the durable authority; this is the reverse of
+ * svelteSettingsToCore for live toggle actions that must carry the
+ * current volume/mute/ReplayGain/play-count values through unchanged.
+ * Previous-restart maps by sentinel: 600 (disabled) vs anything below
+ * (enabled, normally 3). Unknown repeat modes fall back to off.
+ */
+export function coreSettingsToSvelte(settings: CoreQueueSettings): SvelteSettingsSnapshot {
+  const repeatMode: SvelteSettingsSnapshot['queuePlaybackOptions']['repeatMode'] =
+    settings.repeat === 'all' || settings.repeat === 'one' ? settings.repeat : 'off';
+  const replayGainMode: SvelteSettingsSnapshot['replayGainMode'] =
+    settings.replay_gain.mode === 'track' || settings.replay_gain.mode === 'album'
+      ? settings.replay_gain.mode
+      : 'off';
+  return {
+    queuePlaybackOptions: { shuffle: settings.shuffle === true, repeatMode },
+    restartCurrentTrackOnPrevious: settings.previous_restart_seconds < 600,
+    volume: settings.volume,
+    mute: settings.mute === true,
+    replayGainMode,
+    replayGainPreampDb: settings.replay_gain.preamp_db,
+    playCountThresholdSeconds: settings.play_counts.threshold_seconds
+  };
+}

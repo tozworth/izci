@@ -22,6 +22,13 @@
     reportFlaggedPosition,
     shuffleFlaggedQueue
   } from '$lib/services/libzci/flagged-queue';
+  import {
+    cycleFlaggedRepeat,
+    setFlaggedVolume,
+    toggleFlaggedMute,
+    toggleFlaggedRestart,
+    toggleFlaggedShuffle
+  } from '$lib/services/libzci/flagged-settings';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import { filesystem } from '$platform';
   import { toSvelteRating } from '$lib/services/libzci/catalog-snapshot';
@@ -200,6 +207,24 @@
   function handleClearAll(): Promise<void> {
     const order = observation.queue?.rows.map((row) => row.occurrenceId) ?? [];
     return runQueueAction(() => clearFlaggedQueueAll(order));
+  }
+  let settingsVolume = '0.8';
+  function handleSetVolume(): Promise<void> {
+    const volume = Number(settingsVolume);
+    if (!Number.isFinite(volume)) return Promise.resolve();
+    return runQueueAction(() => setFlaggedVolume(volume));
+  }
+  function handleToggleMute(): Promise<void> {
+    return runQueueAction(() => toggleFlaggedMute());
+  }
+  function handleToggleShuffle(): Promise<void> {
+    return runQueueAction(() => toggleFlaggedShuffle());
+  }
+  function handleCycleRepeat(): Promise<void> {
+    return runQueueAction(() => cycleFlaggedRepeat());
+  }
+  function handleToggleRestart(): Promise<void> {
+    return runQueueAction(() => toggleFlaggedRestart());
   }
   type GroupsState =
     | { status: 'idle' }
@@ -559,6 +584,30 @@
     <button type="button" disabled={queueWorking} on:click={() => void handleClearQueued()}>{$t('options.experimental.clearQueued', { default: 'Clear queued' })}</button>
   </p>
   {/if}
+  {/if}
+  <h2 class="inspector-title library-title">{$t('options.experimental.settingsConsole', { default: 'Settings console' })}</h2>
+  {#if observation.queue?.settings}
+  <dl class="inspector-facts">
+    <div><dt>{$t('options.experimental.shuffleLabel', { default: 'Shuffle' })}</dt><dd>{observation.queue?.settings?.shuffle ? 'on' : 'off'}</dd></div>
+    <div><dt>{$t('options.experimental.repeatLabel', { default: 'Repeat' })}</dt><dd>{observation.queue?.settings?.repeat}</dd></div>
+    <div><dt>{$t('options.experimental.volumeLabel', { default: 'Volume' })}</dt><dd>{observation.queue?.settings?.volume}</dd></div>
+    <div><dt>{$t('options.experimental.muteLabel', { default: 'Mute' })}</dt><dd>{observation.queue?.settings?.mute ? 'on' : 'off'}</dd></div>
+    <div><dt>{$t('options.experimental.restartLabel', { default: 'Restart on Previous' })}</dt><dd>{(observation.queue?.settings?.previous_restart_seconds ?? 600) < 600 ? 'on' : 'off'}</dd></div>
+  </dl>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.volumeLabel', { default: 'Volume' })}
+      <input type="number" min="0" max="1" step="0.05" bind:value={settingsVolume} disabled={queueWorking || !observation.queue?.settings} />
+    </label>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleSetVolume()}>{$t('options.experimental.setVolume', { default: 'Set volume' })}</button>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleToggleMute()}>{$t('options.experimental.toggleMute', { default: 'Toggle mute' })}</button>
+  </p>
+  <p class="folder-row">
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleToggleShuffle()}>{$t('options.experimental.toggleShuffle', { default: 'Toggle shuffle' })}</button>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleCycleRepeat()}>{$t('options.experimental.cycleRepeat', { default: 'Cycle repeat' })}</button>
+    <button type="button" disabled={queueWorking || !observation.queue?.settings} on:click={() => void handleToggleRestart()}>{$t('options.experimental.toggleRestart', { default: 'Toggle restart' })}</button>
+  </p>
+  {:else}
+  <p class="row-loading">{$t('options.experimental.settingsUnpublished', { default: 'Settings not published yet' })}</p>
   {/if}
   {#if catalog.status !== 'idle'}
   <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>

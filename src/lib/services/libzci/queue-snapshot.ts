@@ -7,6 +7,7 @@
  */
 
 import { validateSourceReference, type CoreSourceReference } from './source-reference';
+import { coreQueueSettingsForInput, type CoreQueueSettings } from './queue-commands';
 
 export type { CoreSourceKind, CoreSourceReference } from './source-reference';
 
@@ -27,6 +28,8 @@ export interface CoreProfileQueueState {
     up_next: number[];
   };
   position_seconds: number;
+  /** Durable core settings row (`WebProfile.snapshot().settings`). Optional for backward compatibility. */
+  settings?: CoreQueueSettings;
 }
 
 export interface QueueSnapshotRow {
@@ -45,6 +48,8 @@ export interface QueueSnapshotView {
   currentId: number | null;
   upNext: number[];
   positionSeconds: number;
+  /** Validated core settings row, or `null` when the snapshot predates settings publication. */
+  settings: CoreQueueSettings | null;
 }
 
 export const QUEUE_SNAPSHOT_MAX_ID = 9_007_199_254_740_991;
@@ -59,7 +64,21 @@ function isValidOccurrenceId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= QUEUE_SNAPSHOT_MAX_ID;
 }
 
-/** Validate a core queue/profile snapshot before feeding it to the facade. */
+/** Validate a core settings row before it feeds the facade (ranges mirror Rust `QueueSettings`). */
+export function validateCoreQueueSettings(settings: CoreQueueSettings): void {
+  if (typeof settings !== 'object' || settings === null) throw new Error('Invalid queue snapshot settings: expected an object');
+  coreQueueSettingsForInput({
+    shuffle: (settings as CoreQueueSettings).shuffle,
+    repeatMode: (settings as CoreQueueSettings).repeat,
+    previousRestartSeconds: (settings as CoreQueueSettings).previous_restart_seconds,
+    volume: (settings as CoreQueueSettings).volume,
+    mute: (settings as CoreQueueSettings).mute,
+    replayGainMode: (settings as CoreQueueSettings).replay_gain?.mode,
+    replayGainPreampDb: (settings as CoreQueueSettings).replay_gain?.preamp_db,
+    playCountEnabled: (settings as CoreQueueSettings).play_counts?.enabled,
+    playCountThresholdSeconds: (settings as CoreQueueSettings).play_counts?.threshold_seconds
+  });
+}
 export function validateQueueSnapshot(state: CoreProfileQueueState): void {
   if (typeof state !== 'object' || state === null) throw new Error('Invalid queue snapshot: expected an object');
   if (!isValidRevision(state.revision)) throw new Error(`Invalid queue snapshot revision: ${String(state.revision)}`);
@@ -102,6 +121,7 @@ export function validateQueueSnapshot(state: CoreProfileQueueState): void {
   ) {
     throw new Error(`Invalid queue snapshot position: ${String(state.position_seconds)}`);
   }
+  if (state.settings !== undefined && state.settings !== null) validateCoreQueueSettings(state.settings);
 }
 
 /**
@@ -136,6 +156,7 @@ export function toQueueSnapshotView(state: CoreProfileQueueState): QueueSnapshot
     rows,
     currentId: state.queue.current,
     upNext: [...state.queue.up_next],
-    positionSeconds: state.position_seconds
+    positionSeconds: state.position_seconds,
+    settings: state.settings ?? null
   };
 }
