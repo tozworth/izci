@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventieth slice — managed-folder lifecycle and scan-to-library refresh
+
+Status: **implemented; full matrix + Helium headless smoke passed**. No transport, persistence-default, or audio change (experiment-scoped folder/scan actions plus inspector refresh; old stores stay the truth). This slice does not close A2.
+
+- Managed-folder lifecycle is now complete in the inspector: new `removeFlaggedRoot(rootId)` posts the pinned `removeRoot` intent through `postRootCommand` (3 more tests: off-reject, catalog-channel post, invalid-id rejection before posting), and each root row gains a Remove button with per-row busy state.
+- Scan completion refreshes the visible state: the inspector tracks the previous scan state and, on any `scanning` → terminal transition, resets the catalog and roots sections to `idle` so they re-query (library rows + roots list update without reload); the kept cancel token clears and teardown resets while off. Previously the library section loaded once and stayed stale after a scan finished.
+- Boundary fix found by the full suite: the new Add-folder button called `window.showDirectoryPicker` directly, tripping the platform-ownership gate (`src/platform/boundaries.test.ts`). Folder picking now goes through the `$platform` filesystem (`filesystem.supportsFolderPicker()` / `filesystem.pickFolder()`), matching `import-controller.ts`; picker AbortErrors reset to idle instead of erroring, and no picker API text remains outside the platform boundary.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on temp port 5223):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 329 files / 1,982 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,605.33 KiB); new `Managed folders` / `removingFolder` / `add_root` strings confirmed in the bundle (2/2/3 chunks).
+- Headless Helium smoke (scratch script via the crude-pwa harness, deleted after; temp server reaped): main `?libzci-profile=1` boots — title `izci`, `Add files` renders, hidden file-input accept covers `opus`/`mod`, the `profile-owner.worker-*.js` chunk is requested once, OPFS root holds `izci-v1`, zero page/console errors; `options.html?view=experimental&libzci-profile=1` renders the Managed folders section with the Add folder button, zero page/console errors. SMOKE PASS. (First attempt hit `net::ERR_ABORTED` on the options navigation with default `load` waiting; `domcontentloaded` + `polling: 1000` function waits fixed it — same background-throttle family as the noted popup flakes.)
+
 ## 2026-11-10: A2 hundred-sixty-ninth slice — managed-root folder upload (add_root channel)
 
 Status: **implemented; focused verification passed, full matrix + Helium deferred**. No transport, persistence-default, or audio change (one handle-carrying worker channel plus experiment-scoped folder/scan actions; old stores stay the truth). This slice does not close A2.

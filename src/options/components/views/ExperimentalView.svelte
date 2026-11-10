@@ -8,8 +8,9 @@
   } from '$lib/services/libzci/flagged-observation';
   import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
-  import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan } from '$lib/services/libzci/flagged-scan';
+  import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from '$lib/services/libzci/flagged-scan';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
+  import { filesystem } from '$platform';
 
   type RootsState =
     | { status: 'idle' }
@@ -27,6 +28,8 @@
   let scanToken: string | null = null;
   let scanWorking = false;
   let scanError: string | null = null;
+  let removingId: number | null = null;
+  let prevScanState = 'idle';
 
   type IngestState =
     | { status: 'idle' }
@@ -60,19 +63,26 @@
 
   async function handleAddFolder(): Promise<void> {
     if (folder.status === 'working') return;
-    const picker = (window as unknown as { showDirectoryPicker?: () => Promise<unknown> }).showDirectoryPicker;
-    if (typeof picker !== 'function') {
+    if (!filesystem.supportsFolderPicker()) {
       folder = { status: 'error', message: 'Folder picker needs File System Access' };
       return;
     }
     folder = { status: 'working' };
     scanError = null;
     try {
-      const handle = await picker();
-      const outcome = await addFlaggedRoot(handle, { libraryMode: 'manual', verifyAddedFiles: false });
+      const picked = await filesystem.pickFolder();
+      if (!picked) {
+        folder = { status: 'idle' };
+        return;
+      }
+      const outcome = await addFlaggedRoot((picked as { handle: unknown }).handle, { libraryMode: 'manual', verifyAddedFiles: false });
       folder = { status: 'done', rootId: outcome.root };
       roots = { status: 'idle' };
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        folder = { status: 'idle' };
+        return;
+      }
       folder = { status: 'error', message: error instanceof Error ? error.message : String(error) };
     }
   }
@@ -102,6 +112,19 @@
       scanWorking = false;
     }
   }
+  async function handleRemoveRoot(rootId: number): Promise<void> {
+    if (removingId !== null) return;
+    removingId = rootId;
+    scanError = null;
+    try {
+      await removeFlaggedRoot(rootId);
+      roots = { status: 'idle' };
+    } catch (error) {
+      scanError = error instanceof Error ? error.message : String(error);
+    } finally {
+      removingId = null;
+    }
+  }
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
   $: restore = $flaggedRestore;
@@ -110,6 +133,10 @@
   }
   $: if (role === 'off' && catalog.status !== 'idle') {
     catalog = { status: 'idle' };
+  }
+  $: if (role === 'off' && (scanToken !== null || prevScanState !== 'idle')) {
+    scanToken = null;
+    prevScanState = 'idle';
   }
   $: if (role !== 'off' && catalog.status === 'idle') {
     catalog = { status: 'loading' };
@@ -140,6 +167,12 @@
     );
   }
 
+  $: if (role !== 'off' && prevScanState === 'scanning' && observation.scan.state !== 'scanning') {
+    catalog = { status: 'idle' };
+    roots = { status: 'idle' };
+    scanToken = null;
+  }
+  $: prevScanState = observation.scan.state;
   $: roleLabel =
     role === 'owner'
       ? $t('options.experimental.roleOwner', { default: 'Owner' })
@@ -223,7 +256,7 @@
   {#if roots.status === 'ready'}
   <ul class="library-rows">
       {#each roots.rows as root}
-    <li><span class="row-title">{root.displayPath}</span> <span class="row-artist">#{root.id}</span> <button type="button" disabled={scanWorking || observation.scan.state === 'scanning'} on:click={() => void handleBeginScan(root.id)}>{$t('options.experimental.beginScan', { default: 'Scan' })}</button></li>
+    <li><span class="row-title">{root.displayPath}</span> <span class="row-artist">#{root.id}</span> <button type="button" disabled={scanWorking || removingId !== null || observation.scan.state === 'scanning'} on:click={() => void handleBeginScan(root.id)}>{$t('options.experimental.beginScan', { default: 'Scan' })}</button> <button type="button" disabled={removingId !== null || scanWorking || observation.scan.state === 'scanning'} on:click={() => void handleRemoveRoot(root.id)}>{removingId === root.id ? $t('options.experimental.removingFolder', { default: 'Removing…' }) : $t('options.experimental.removeFolder', { default: 'Remove' })}</button></li>
       {/each}
       {#if roots.rows.length === 0}
     <li class="row-empty">{$t('options.experimental.noFolders', { default: 'No managed folders yet' })}</li>

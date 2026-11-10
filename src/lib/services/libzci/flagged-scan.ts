@@ -1,6 +1,7 @@
 import { getFlaggedProfileStore } from './flagged-binding';
 import { svelteFolderToScanSettings } from './scan-roots';
 import { planScanCall } from './scan-intent-map';
+import { postRootCommand } from './managed-root-map';
 import { executeOwnerCall } from './owner-call-dispatch';
 import type { CoreCatalogOutcome, CoreOwnerClient } from './owner-client';
 import type { CoreScanPlan } from './scan-roots';
@@ -22,7 +23,10 @@ import type { CoreScanPlan } from './scan-roots';
  *   executes through `owner-call-dispatch.ts` so scan buttons cannot drift
  *   from the pinned intent contract; returns the worker plan (callers keep
  *   the token for cancel);
- * - `cancelFlaggedScan(token)` plans and executes the cancel the same way.
+ * - `cancelFlaggedScan(token)` plans and executes the cancel the same way;
+ * - `removeFlaggedRoot(rootId)` posts the `removeRoot` managed-root intent
+ *   through the pinned posting consumer so folder buttons cannot drift
+ *   from the intent contract; returns the catalog outcome.
  *
  * Nothing here enumerates directories, probes files, or touches SQL; the
  * owner worker owns staging/scan execution. Results stay caller-local;
@@ -65,4 +69,10 @@ export async function cancelFlaggedScan(token: string): Promise<void> {
   const store = requireStore();
   const call = planScanCall({ action: 'cancelScan', token });
   await executeOwnerCall(store.client as CoreOwnerClient, call);
+}
+
+/** Remove one managed root by id; returns the catalog outcome. */
+export async function removeFlaggedRoot(rootId: number): Promise<CoreCatalogOutcome> {
+  const store = requireStore();
+  return postRootCommand(store.client as CoreOwnerClient, { action: 'removeRoot', rootId });
 }

@@ -1069,6 +1069,8 @@
       "noFolders": "Henüz yönetilen klasör yok",
       "beginScan": "Tara",
       "cancelScan": "Taramayı iptal et",
+      "removeFolder": "Kaldır",
+      "removingFolder": "Kaldırılıyor…",
       "library": "Kütüphane",
       "libraryEmpty": "Henüz kütüphane girdisi yok",
       "libraryLoading": "Kütüphane yükleniyor…"

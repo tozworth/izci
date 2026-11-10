@@ -5,7 +5,7 @@ import {
   setFlaggedBinding,
   type FlaggedBinding
 } from './flagged-binding';
-import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan } from './flagged-scan';
+import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from './flagged-scan';
 import type { CoreOwnerClient } from './owner-client';
 import type { CoreProfileStore } from './profile-store';
 
@@ -30,6 +30,7 @@ describe('flagged managed-scan actions', () => {
     await expect(addFlaggedRoot(handle)).rejects.toThrow('?libzci-profile=1');
     await expect(beginFlaggedScan(3)).rejects.toThrow('?libzci-profile=1');
     await expect(cancelFlaggedScan('scan-1-abc')).rejects.toThrow('?libzci-profile=1');
+    await expect(removeFlaggedRoot(3)).rejects.toThrow('?libzci-profile=1');
   });
 
   it('adds a picked folder through the owner addRoot', async () => {
@@ -54,5 +55,10 @@ describe('flagged managed-scan actions', () => {
     expect(cancelScan).toHaveBeenCalledWith('scan-1-abc');
     await expect(beginFlaggedScan(0)).rejects.toThrow();
     await expect(cancelFlaggedScan('')).rejects.toThrow();
+    const catalog = vi.fn(async () => ({ duplicate: false, revision: 9, media: [], bookmark: null, root: null, scan: null }));
+    publishFake(fakeClient({ catalog }));
+    await expect(removeFlaggedRoot(12)).resolves.toMatchObject({ revision: 9 });
+    expect(catalog).toHaveBeenCalledTimes(1);
+    await expect(removeFlaggedRoot(0)).rejects.toThrow();
   });
 });

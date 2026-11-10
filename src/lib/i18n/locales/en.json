@@ -1061,6 +1061,8 @@
       "noFolders": "No managed folders yet",
       "beginScan": "Scan",
       "cancelScan": "Cancel scan",
+      "removeFolder": "Remove",
+      "removingFolder": "Removing…",
       "library": "Library",
       "libraryEmpty": "No library entries yet",
       "libraryLoading": "Loading library…"
