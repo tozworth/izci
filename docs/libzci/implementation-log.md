@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-fifth slice — permanent headless smoke battery
+
+Status: **implemented; build + headless battery evidence passed**. No transport, persistence-default, or audio change (new `scripts/` gate only; no `src/`, Rust, or generated-WASM changes, so the check/test/quality matrix is unaffected — see evidence). This slice retires the throwaway scratch probes: one `npm run smoke:libzci-profile` now drives the whole flag-gated inspector plus the full transport→core loop headless.
+
+- New `scripts/smoke-libzci-profile.mjs` (plus the `smoke:libzci-profile` script in `package.json`): boots production `dist/` on a temp port with `?libzci-profile=1` (fresh temp profile, muted, autoplay-gesture lifted) and asserts boot, all six inspector consoles, a snapshot-readiness gate, catalog add (2 files) + search/sort/remove, details bookmarks, the artists group rollup, queue ingest/play/manual-checkpoint/single-move, settings shuffle/volume, the legacy-playback→core `Live` loop, and zero page/console errors across both documents.
+- Three real defects found while proving the battery itself: space-form CLI flags parsed as `PORT=1` (equals-form only), the snapshot-readiness race (the role publishes before the first queue/catalog facades arrive, so an immediate post lands in the error state — now gated on `rev \d+`), and empty-state waits matching the `.row-empty` placeholder (`Queue is empty` passed the ingest wait instantly — both queue waits and the groups wait are now scoped to `li:not(.row-empty)`).
+- Replaces the interrupted-round WIP (untracked, syntactically broken: a smashed Details line plus a duplicated add/remove block, completed here).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `node --check scripts/smoke-libzci-profile.mjs`: clean.
+- `npm run build` passes (177 precache entries, 19,658.10 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — boot, inspector, live, add-to-library, library-browse, library-remove, details, groups, queue-ingest (1 occurrence), queue-play (current), queue-checkpoint (Live 1s), queue-move (head pair flips), settings-shuffle (on), settings-volume (0.5), transport-loop (`Live 0s` → `1.9s` on real muted playback), console clean.
+- No `src/` changes, so `npm run check` / `npm test` / quality gates are unaffected by this slice (last full matrix: 339 files / 2,043 passed on the 184th slice).
+
 ## 2026-11-10: A2 hundred-eighty-fourth slice — checkpoint path fallback plus headless full-loop proof
 
 Status: **implemented; full matrix + headless full-loop evidence passed**. No transport, persistence-default, or audio change (one gate fix in the existing observer; old stores stay the truth). This slice unblocks transport verification headless: the same scratch run that proves the checkpoint loop also proves real files play headless (muted) when the autoplay gesture requirement is lifted.

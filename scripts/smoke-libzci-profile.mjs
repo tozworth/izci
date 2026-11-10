@@ -1,0 +1,403 @@
+// Headless Helium evidence battery for the flag-gated libzci profile (A2 gate).
+//
+// Boots the production build with `?libzci-profile=1` and drives the whole
+// inspector against the live owner worker: add-to-library, library browser
+// (search/sort/remove), details, groups, queue console (ingest/play/manual
+// checkpoint/single move), settings console (shuffle/volume), and the live
+// transport→core checkpoint loop with real muted playback.
+//
+// Headless playback needs `--autoplay-policy=no-user-gesture-required`
+// (otherwise Chromium suspends audio with no gesture and transport never
+// starts); `--mute-audio` keeps the run silent. That flag combination is
+// what makes transport evidence possible headless at all.
+//
+// Usage: npm run build && node scripts/smoke-libzci-profile.mjs [--port N]
+//   [--executable-path ...] [--fixtures dir] [--timeout ms]
+// Exit 0 when every section passes with zero page/console errors.
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const crudePkg = join(root, 'libzci/consumers/crude-pwa/package.json');
+
+function loadPlaywright() {
+  try {
+    return createRequire(join(root, 'package.json'))('playwright');
+  } catch {
+    return createRequire(crudePkg)('playwright');
+  }
+}
+
+const argv = process.argv.slice(2);
+function flag(name, fallback) {
+  const hit = argv.find((arg) => arg === name || arg.startsWith(`${name}=`));
+  if (!hit) return fallback;
+  const eq = hit.indexOf('=');
+  if (eq >= 0) return hit.slice(eq + 1); const next = argv[argv.indexOf(hit) + 1]; return next !== undefined && !next.startsWith('--') ? next : true;
+}
+
+const PORT = Number(flag('--port', '5246'));
+const EXECUTABLE = String(
+  flag('--executable-path', 'C:\\Program Files\\imput\\Helium\\Application\\chrome.exe')
+);
+const FIXTURES = String(flag('--fixtures', join(root, '.local/libzci/media/m3')));
+const STEP_TIMEOUT = Number(flag('--timeout', '60000'));
+const HELIUM_ARGS = [
+  '--mute-audio',
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
+  '--autoplay-policy=no-user-gesture-required'
+];
+const MEDIA = {
+  audio1: 'lyrics.mp3',
+  audio2: 'lyrics.ogg',
+  image: 'artwork.png'
+};
+
+const failures = [];
+const notes = [];
+function pass(step, detail = '') {
+  notes.push(`PASS ${step}${detail ? ` (${detail})` : ''}`);
+  console.log(`PASS ${step}${detail ? ` (${detail})` : ''}`);
+}
+function fail(step, detail) {
+  failures.push(`${step}: ${detail}`);
+  console.log(`FAIL ${step}: ${detail}`);
+}
+
+async function waitForPort(port, timeoutMs) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`);
+      if (response.ok) {
+        await response.body?.cancel().catch(() => {});
+        return;
+      }
+    } catch {
+      // Not up yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`preview server did not answer on ${port} within ${timeoutMs}ms`);
+}
+
+async function main() {
+  for (const name of Object.values(MEDIA)) {
+    if (!existsSync(join(FIXTURES, name))) {
+      console.error(`missing fixture: ${join(FIXTURES, name)} (run the media fixtures setup first)`);
+      process.exit(2);
+    }
+  }
+  if (!existsSync(join(root, 'dist', 'index.html'))) {
+    console.error('missing dist/index.html — run `npm run build` first');
+    process.exit(2);
+  }
+  const { chromium } = loadPlaywright();
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], {
+    cwd: root,
+    stdio: 'ignore',
+    shell: process.platform === 'win32'
+  });
+  const killServer = async () => {
+    try {
+      if (process.platform === 'win32') {
+        const { execFileSync } = await import('node:child_process');
+        try {
+          execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+        } catch {
+          // Fall through to plain kill.
+        }
+      }
+      server.kill();
+    } catch {
+      // Best effort.
+    }
+  };
+  let context = null;
+  const profileDir = mkdtempSync(join(tmpdir(), 'izci-profile-smoke-'));
+  try {
+    await waitForPort(PORT, 60000);
+    context = await chromium.launchPersistentContext(profileDir, {
+      executablePath: EXECUTABLE,
+      headless: true,
+      args: HELIUM_ARGS,
+      viewport: { width: 1280, height: 900 }
+    });
+    const errors = [];
+    const attach = (page, tag) => {
+      page.on('pageerror', (e) => errors.push(`${tag} pageerror: ${String(e?.message ?? e)}`));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(`${tag} console: ${m.text()}`);
+      });
+    };
+    const page = context.pages()[0] ?? (await context.newPage());
+    attach(page, 'main');
+    const waitFn = (p, fn, arg, timeout = STEP_TIMEOUT) =>
+      p.waitForFunction(fn, arg, { timeout, polling: 1000 });
+    const gotoRetry = async (p, url) => {
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        try {
+          await p.goto(url, { waitUntil: 'domcontentloaded' });
+          return;
+        } catch (error) {
+          if (attempt === 4) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+      }
+    };
+    const file = (name) => join(FIXTURES, name);
+
+    await gotoRetry(page, `http://127.0.0.1:${PORT}/?libzci-profile=1`);
+    await waitFn(page, () => document.title === 'izci', null);
+    await waitFn(page, () => document.body.textContent?.includes('Add files') ?? false, null);
+    pass('boot', 'title + Add files');
+
+    const options = await context.newPage();
+    attach(options, 'options');
+    await gotoRetry(options, `http://127.0.0.1:${PORT}/options.html?view=experimental&libzci-profile=1`);
+    await waitFn(options, () => document.body.textContent?.includes('Live profile (libzci)') ?? false, null);
+    for (const heading of [
+      'Queue console',
+      'Settings console',
+      'Library',
+      'Details',
+      'Groups',
+      'Add to library'
+    ]) {
+      await waitFn(options, (text) => document.body.textContent?.includes(text) ?? false, heading);
+    }
+    pass('inspector', 'all consoles render');
+
+    // Snapshots must be flowing before posting: the role publishes with the
+    // binding, but the first queue/catalog facades arrive a beat later, and
+    // an early post would land in the error state instead of completing.
+    await waitFn(options, () => /rev \d+/.test(document.body.textContent ?? ''), null);
+    pass('live', 'queue/catalog snapshots flowing');
+
+    const readQueueIds = () =>
+      options.evaluate(() => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const lib = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = lib?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return [];
+        return [...node.querySelectorAll(':scope > li')]
+          .map((li) => /#(\d+)/.exec(li.textContent ?? ''))
+          .filter(Boolean)
+          .map((match) => Number(match[1]));
+      });
+    const libraryTotal = () =>
+      options.evaluate(() => {
+        const text = document.body.textContent ?? '';
+        const match = text.match(/(\d+) entries/);
+        return match ? Number(match[1]) : -1;
+      });
+    const readLive = () =>
+      options.evaluate(() => {
+        const text = document.body.textContent ?? '';
+        const match = /Live:\s*([0-9.]+s|—)/.exec(text);
+        return match ? match[1] : '?';
+      });
+    const settingsFact = (label) =>
+      options.evaluate((name) => {
+        const dts = [...document.querySelectorAll('dl.inspector-facts dt')];
+        const dt = dts.find((d) => d.textContent?.trim() === name);
+        return dt?.nextElementSibling?.textContent?.trim() ?? '';
+      }, label);
+
+    // Add to library first: the browser needs catalog entries to browse.
+    const addInput = options.locator('h2:has-text("Add to library") + p input[type="file"]');
+    await addInput.setInputFiles([file(MEDIA.audio1), file(MEDIA.image)]);
+    await waitFn(options, () => document.body.textContent?.includes('Added 2 of 2') ?? false, null);
+    if ((await libraryTotal()) !== 2) throw new Error('library total is not 2 after add');
+    pass('add-to-library', 'Added 2 of 2');
+
+    // Library browser: search narrows, sort changes, remove drops the total.
+    await options.locator('h2:has-text("Library") + p input[type="search"]').fill('M1 marked');
+    await options.getByRole('button', { name: 'Load', exact: true }).first().click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('1 entries') ?? false, null);
+    const sort = options.locator('h2:has-text("Library") ~ p select').nth(1);
+    await sort.selectOption('play_count');
+    await waitFn(options, () => document.body.textContent?.includes('1 entries') ?? false, null);
+    await options.locator('h2:has-text("Library") + p input[type="search"]').fill('');
+    await options.getByRole('button', { name: 'Load', exact: true }).first().click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('2 entries') ?? false, null);
+    pass('library-browse', 'search narrows + sort holds');
+    await options
+      .locator('h2:has-text("Library") ~ ul.library-rows li button', { hasText: 'Remove' })
+      .first()
+      .click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('1 entries') ?? false, null);
+    if ((await libraryTotal()) !== 1) throw new Error('library total did not drop after remove');
+    pass('library-remove', 'total drops to 1');
+
+    // Details on the remaining entry: lyrics/artwork/rendition/bookmarks render.
+    await options
+      .locator('h2:has-text("Library") ~ ul.library-rows li button', { hasText: 'Details' })
+      .first()
+      .click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('Bookmarks') ?? false, null);
+    pass('details', 'bookmarks section renders');
+
+    // Groups: one rollup proves the selector mapping end to end.
+    await options.getByRole('button', { name: 'Artists' }).click({ timeout: 15000 });
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const g = h2s.find((h) => h.textContent?.trim() === 'Groups');
+        let node = g?.nextElementSibling;
+        while (node && !(node.tagName === 'UL' && node.classList.contains('library-rows'))) {
+          node = node.nextElementSibling;
+        }
+        return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length > 0;
+      },
+      null
+    );
+    pass('groups', 'artists rollup lists rows');
+
+    // Queue console: ingest one fixture into the core queue, then drive it.
+    const ingestInput = options.locator('article.view input[type="file"]').nth(0);
+    await ingestInput.setInputFiles([file(MEDIA.audio1)]);
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length > 0;
+      },
+      null,
+      90000
+    );
+    const ingested = await readQueueIds();
+    if (ingested.length === 0) throw new Error('core queue is empty after ingest');
+    pass('queue-ingest', `${ingested.length} occurrence(s)`);
+
+    // Core Play marks the row current (sets the checkpoint match target).
+    await options
+      .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Play' })
+      .first()
+      .click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('(current)') ?? false, null);
+    pass('queue-play', 'row marked current');
+
+    // Manual checkpoint posts the reported position into the core load.
+    await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');
+    await options.getByRole('button', { name: 'Checkpoint', exact: true }).click({ timeout: 15000 });
+    await waitFn(options, () => /Live:\s*1(\.0)?s/.test(document.body.textContent ?? ''), null);
+    pass('queue-checkpoint', 'Live shows 1s');
+
+    // Single move needs 2+ rows: ingest two more, then flip the head pair.
+    await ingestInput.setInputFiles([file(MEDIA.audio1), file(MEDIA.audio2)]);
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        return !!node && node.querySelectorAll(':scope > li').length >= 3;
+      },
+      null,
+      90000
+    );
+    const beforeMove = await readQueueIds();
+    await options
+      .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Move down' })
+      .first()
+      .click({ timeout: 15000 });
+    await waitFn(
+      options,
+      (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const ids = [...node.querySelectorAll(':scope > li')]
+          .map((li) => /#(\d+)/.exec(li.textContent ?? ''))
+          .filter(Boolean)
+          .map((m) => Number(m[1]));
+        return ids.length === prev.length && ids[0] === prev[1] && ids[1] === prev[0];
+      },
+      beforeMove
+    );
+    pass('queue-move', 'head pair flips live');
+
+    // Settings console: shuffle toggle flips the live core row.
+    if ((await settingsFact('Shuffle')) !== 'off') throw new Error('expected Shuffle off before toggle');
+    await options.getByRole('button', { name: 'Toggle shuffle' }).click({ timeout: 15000 });
+    await waitFn(
+      options,
+      () => {
+        const dts = [...document.querySelectorAll('dl.inspector-facts dt')];
+        const dt = dts.find((d) => d.textContent?.trim() === 'Shuffle');
+        return (dt?.nextElementSibling?.textContent?.trim() ?? '') === 'on';
+      },
+      null
+    );
+    pass('settings-shuffle', 'Shuffle on');
+
+    // Settings console: volume set lands on the live core row.
+    await options.locator('p.folder-row:has(button:has-text("Set volume")) input[type="number"]').fill('0.5');
+    await options.getByRole('button', { name: 'Set volume' }).click({ timeout: 15000 });
+    await waitFn(
+      options,
+      () => {
+        const dts = [...document.querySelectorAll('dl.inspector-facts dt')];
+        const dt = dts.find((d) => d.textContent?.trim() === 'Volume');
+        return (dt?.nextElementSibling?.textContent?.trim() ?? '') === '0.5';
+      },
+      null
+    );
+    pass('settings-volume', 'Volume 0.5');
+
+    // Transport loop: legacy playback of the same file moves the core position.
+    await page.locator('input[type="file"]').first().setInputFiles([file(MEDIA.audio1)]);
+    await waitFn(page, () => document.body.textContent?.includes('lyrics MP3') ?? false, null, 30000);
+    await page.getByRole('button', { name: /lyrics MP3/ }).first().click({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'Play playback', exact: true }).click({ timeout: 15000 });
+    const before = await readLive();
+    await options.waitForFunction(
+      (prev) => {
+        const text = document.body.textContent ?? '';
+        const match = /Live:\s*([0-9.]+s|—)/.exec(text);
+        return match !== null && match[1] !== prev && match[1] !== '0s';
+      },
+      before,
+      { timeout: 45000, polling: 1000 }
+    );
+    pass('transport-loop', `Live ${before} → ${await readLive()}`);
+
+    // Zero page/console errors across both documents.
+    if (errors.length > 0) throw new Error(`page/console errors: ${JSON.stringify(errors.slice(0, 5))}`);
+    pass('console', 'zero page/console errors');
+  } catch (error) {
+    fail(`battery@${notes.length ? notes[notes.length - 1] : 'start'}`, String(error?.message ?? error).slice(0, 400));
+  } finally {
+    await context?.close().catch(() => {});
+    rmSync(profileDir, { recursive: true, force: true });
+    killServer();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  console.log(notes.join('\n'));
+  if (failures.length > 0) {
+    console.log(failures.join('\n'));
+    process.exit(1);
+  }
+  console.log('SMOKE PASS');
+}
+
+await main().catch((error) => {
+  console.error(`battery crashed: ${String(error?.message ?? error).slice(0, 400)}`);
+  process.exit(1);
+});

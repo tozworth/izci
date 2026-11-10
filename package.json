@@ -27,6 +27,7 @@
     "multiplayer:protocol:check": "node scripts/sync-multiplayer-protocol.mjs --check",
     "multiplayer:protocol:sync": "node scripts/sync-multiplayer-protocol.mjs",
     "quality:architecture": "node scripts/quality/architecture/report.mjs",
+    "smoke:libzci-profile": "node scripts/smoke-libzci-profile.mjs",
     "fixtures:generate": "node fixtures/generate.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "hosting:preview": "npm run build && firebase hosting:channel:deploy preview --expires 7d --project izci-pwa",
