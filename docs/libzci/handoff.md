@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `d0533a78` (`Record A2 checkpoint/settings live
-  evidence`); prior `25bf719f` pinned the document tick run composer.
+- Implementation commit: `4bec60b1` (`Record A2 catalog-lifecycle live
+  evidence`); prior `d0533a78` recorded checkpoint/settings live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -58,16 +58,19 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, checkpoint/settings live probe):
+- Last evidence (2026-11-10 round, catalog-lifecycle live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,859 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: real-file ingest appends `[1]`, then
-  `checkpoint` (12.5 s) lands at queue revision 3 and a full `settings`
-  row at revision 4 with the snapshot echoing the row verbatim;
-  `restore` returns the occurrence-1 load at 12.5 s; zero worker/page/
-  console errors. CHECKPOINT PASS on the first run. Earlier: tick-run
-  composer, checkpoint posting, settings-sync posting,
+  under a throwaway profile: real-file ingest, `catalog add` (media 1),
+  then favorite/rate/bookmark/removeBookmark, root add/remove, and media
+  `remove` — revisions strictly increase 1–8, the bookmark label
+  round-trips, `remove` drops library membership (1 → 0) while the `all`
+  collection preserves the identity row per the designed core semantic;
+  zero worker/page/console errors. CATALOG PASS on the second run (the
+  first wrongly expected `remove` to delete the identity row). Earlier:
+  checkpoint/settings probe, tick-run composer, checkpoint posting,
+  settings-sync posting,
   settings-toggle posting, output-level posting, queue up-next
   posting, queue navigation posting, queue order-edit posting,
   managed-root posting, user-facts posting, catalog-add posting,
