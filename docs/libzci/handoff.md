@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `055c2330` (`Record A2 handoff tooling notes`); prior `2105df67` recorded steady-state verification.
+- Implementation commit: `708dd078` (`Record A2 live-binding evidence`); prior `055c2330` recorded handoff tooling notes.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -58,18 +58,20 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   the validated bare group-by selector to core (double-encoding fixed);
   `test:quality-tools` boundary gate keeps seams tested and legacy stores
   out). All
-  typechecked/unit-tested/built, worker chunk emitted but
-  flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, tooling-notes verification):
+  typechecked/unit-tested/built; the worker boots a live profile
+  behind `?libzci-profile=1` (spawn → profile-init → ready →
+  snapshot rev 0 witnessed live) — no default behavior change.
+- Last evidence (2026-11-10 round, live-binding evidence):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium re-smoke ×3 on production
-  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
-  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
-  zero page/console errors. The handoff gains the CRLF Editing
-  subsection; all gates re-verified green with zero changes. Earlier:
-  kind-groups probe, post-change sweep, ratings
-  probe, wire-encoding contract, playback-stall localization,
+  (182 precache entries). Headless Helium drove the production shell
+  with `?libzci-profile=1` (fresh temp profile, muted) under a
+  pre-boot Worker interceptor: the app spawns the worker chunk,
+  posts profile-init ('default'), and receives profile-ready plus a
+  rev-0 snapshot — 4 worker events, zero page/console errors.
+  BINDING PASS on the first run. Earlier: tooling notes,
+  kind-groups probe, post-change sweep, ratings probe,
+  wire-encoding contract, playback-stall localization,
   headless-playback boundary, shuffle model invariants, finish_scan
   contract, navigation probe, image-sequence probe, extended-gates
   sweep, reads probe, queue-mutation probe, replace-all composer,
