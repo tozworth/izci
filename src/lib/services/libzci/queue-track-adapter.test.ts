@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ResolvedQueuePlayback } from './queue-playback';
-import { buildTrackItemForPlayback } from './queue-track-adapter';
+import {
+  buildTrackItemForPlayback,
+  CORE_DRIVEN_TRACK_ID_PREFIX,
+  isCoreDrivenTrackId
+} from './queue-track-adapter';
 
 function resolved(overrides: Partial<ResolvedQueuePlayback> = {}): ResolvedQueuePlayback {
   return {
@@ -75,5 +79,14 @@ describe('queue-load to TrackItem playback adapter', () => {
   it('rejects invalid occurrences', () => {
     expect(() => buildTrackItemForPlayback(resolved({ occurrence: 0 }))).toThrow('occurrence');
     expect(() => buildTrackItemForPlayback(resolved({ occurrence: -4 }))).toThrow('occurrence');
+  });
+
+  it('identifies core-driven track ids by prefix', () => {
+    expect(CORE_DRIVEN_TRACK_ID_PREFIX).toBe('libzci-occurrence-');
+    expect(isCoreDrivenTrackId('libzci-occurrence-3')).toBe(true);
+    expect(isCoreDrivenTrackId('queue-track-3')).toBe(false);
+    expect(isCoreDrivenTrackId('')).toBe(false);
+    expect(isCoreDrivenTrackId(null)).toBe(false);
+    expect(isCoreDrivenTrackId(undefined)).toBe(false);
   });
 });

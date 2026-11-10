@@ -56,6 +56,20 @@ function isValidOccurrence(value: unknown): value is number {
 }
 
 /**
+ * Stable id prefix for tracks the core drove into the legacy transport
+ * (`libzci-occurrence-<id>`). The legacy Ended handler yields advancement to
+ * core for these ids (its queue cannot resolve them — unknown ids fall
+ * through to the first legacy track), and the Ended-advance bridge keys its
+ * once-per-occurrence guard on them.
+ */
+export const CORE_DRIVEN_TRACK_ID_PREFIX = 'libzci-occurrence-';
+
+/** True for transport tracks the core occurrence executor materialized. */
+export function isCoreDrivenTrackId(id: unknown): id is string {
+  return typeof id === 'string' && id.startsWith(CORE_DRIVEN_TRACK_ID_PREFIX);
+}
+
+/**
  * Build the `TrackItem` + load options for `playerController.load` from a
  * resolved queue load. Throws for unplayable kinds.
  */
@@ -78,7 +92,7 @@ export function buildTrackItemForPlayback(
   }
   const name = file.name || basename(resolved.displayPath) || `occurrence-${resolved.occurrence}`;
   const track: TrackItem = {
-    id: options.idFactory?.(resolved.occurrence) ?? `libzci-occurrence-${resolved.occurrence}`,
+    id: options.idFactory?.(resolved.occurrence) ?? `${CORE_DRIVEN_TRACK_ID_PREFIX}${resolved.occurrence}`,
     file,
     name,
     extension: resolved.extension,

@@ -4,7 +4,8 @@
 // inspector against the live owner worker: add-to-library, library browser
 // (search/sort/remove), details, groups, queue console (ingest/play/manual
 // checkpoint/single move), settings console (shuffle/volume), the core-play
-// →transport half (core loop), and the transport→core checkpoint loop.
+// →transport half (core loop), the Ended advance (core advance), and the
+// transport→core checkpoint loop.
 //
 // Headless playback needs `--autoplay-policy=no-user-gesture-required`
 // (otherwise Chromium suspends audio with no gesture and transport never
@@ -281,13 +282,52 @@ async function main() {
     if (ingested.length === 0) throw new Error('core queue is empty after ingest');
     pass('queue-ingest', `${ingested.length} occurrence(s)`);
 
-    // Core Play marks the row current (sets the checkpoint match target).
-    await options
-      .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Play' })
-      .first()
-      .click({ timeout: 15000 });
-    await waitFn(options, () => document.body.textContent?.includes('(current)') ?? false, null);
-    pass('queue-play', 'row marked current');
+    // Two more for move coverage and a guaranteed executor run below: the
+    // pair of Play clicks after this lands on row two whatever ingest-select
+    // holds, so the occurrence change (and the transport load) always fires.
+    await ingestInput.setInputFiles([file(MEDIA.audio1), file(MEDIA.audio2)]);
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 3;
+      },
+      null,
+      90000
+    );
+    pass('queue-ingest-more', '3 occurrences');
+
+    // Play the first two rows in turn and settle on row two: ingest-select
+    // may already hold either one, so the pair guarantees an occurrence
+    // change (and an executor run) with a known landing row.
+    const playButtons = options.locator(
+      'h2:has-text("Queue console") ~ ul.library-rows li button',
+      { hasText: 'Play' }
+    );
+    await playButtons.first().click({ timeout: 15000 });
+    await playButtons.nth(1).click({ timeout: 15000 });
+    const playedIds = await readQueueIds();
+    await waitFn(
+      options,
+      (ids) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node || ids.length < 2) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        if (!li) return false;
+        const match = /#(\d+)/.exec(li.textContent ?? '');
+        return match !== null && Number(match[1]) === ids[1];
+      },
+      playedIds
+    );
+    pass('queue-play', `current → #${playedIds[1]}`);
 
     // Core loop: the executor materialized the played occurrence into the
     // main transport, whose checkpoints move Live with zero legacy touches
@@ -304,26 +344,49 @@ async function main() {
     );
     pass('core-loop', `Live ${coreBefore} → ${await readLive()}`);
 
+    // Core advance: the played track ends on transport; legacy yields the
+    // core-driven id and core posts next(ended:true), so the (current)
+    // marker moves on with no legacy touches since the inspector Play above.
+    // Captured at the play assertion above (row two, before any audio ends).
+    const advancedFrom = playedIds[1];
+    await options.waitForFunction(
+      (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        if (!li) return false;
+        const match = /#(\d+)/.exec(li.textContent ?? '');
+        return match !== null && Number(match[1]) !== prev;
+      },
+      advancedFrom,
+      { timeout: 90000, polling: 1000 }
+    );
+    const advancedTo = await options.evaluate(() => {
+      const h2s = [...document.querySelectorAll('h2')];
+      const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+      let node = q?.nextElementSibling;
+      while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+      if (!node) return -1;
+      const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+        el.textContent?.includes('(current)')
+      );
+      const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+      return match ? Number(match[1]) : -1;
+    });
+    pass('core-advance', `current #${advancedFrom} → #${advancedTo}`);
+
     // Manual checkpoint posts the reported position into the core load.
     await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');
     await options.getByRole('button', { name: 'Checkpoint', exact: true }).click({ timeout: 15000 });
     await waitFn(options, () => /Live:\s*1(\.0)?s/.test(document.body.textContent ?? ''), null);
     pass('queue-checkpoint', 'Live shows 1s');
 
-    // Single move needs 2+ rows: ingest two more, then flip the head pair.
-    await ingestInput.setInputFiles([file(MEDIA.audio1), file(MEDIA.audio2)]);
-    await waitFn(
-      options,
-      () => {
-        const h2s = [...document.querySelectorAll('h2')];
-        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
-        let node = q?.nextElementSibling;
-        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
-        return !!node && node.querySelectorAll(':scope > li').length >= 3;
-      },
-      null,
-      90000
-    );
+    // Single move flips the head pair (order-only: the executor stays silent).
     const beforeMove = await readQueueIds();
     await options
       .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Move down' })

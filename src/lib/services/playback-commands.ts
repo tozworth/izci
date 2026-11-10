@@ -18,6 +18,8 @@ import {
   isVisualMediaFileName
 } from '$lib/utils/files';
 import { prepareImportedFiles } from '$lib/services/file-verification';
+import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
+import { isCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { videoSettings } from '$lib/stores/video-settings';
 import { imageSession } from './image-session';
 import type { AbLoopRange } from '$lib/services/ab-loop';
@@ -577,6 +579,20 @@ export function createPlaybackCommandsController({
 
   async function handleTrackEnded(): Promise<void> {
     if (manualTransitionCount > 0) return;
+
+    // Core-driven occurrences (`libzci-occurrence-*`, materialized by the
+    // flag-gated executor) are foreign to the legacy queue: resolving them
+    // here would fall through to the first legacy track and race the core
+    // Ended advance. The core bridge owns every Ended outcome for these
+    // (advance, A-B wrap, stop-after) while the flag is live; legacy-only
+    // playback never carries these ids, so default behavior is unchanged.
+    const endedTrack = getPlayingTrack();
+    if (endedTrack?.id && isCoreDrivenTrackId(endedTrack.id) && getFlaggedProfileStore() !== null) {
+      logInfo('playback', 'Track ended on a core-driven occurrence; core owns the advance', {
+        id: endedTrack.id
+      });
+      return;
+    }
 
     if (getStopAfterCurrentTrack()) {
       clearStopAfterCurrentTrack();

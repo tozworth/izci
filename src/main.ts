@@ -15,6 +15,7 @@ import './oda/oda.css';
 import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
+import { startCoreEndedAdvance } from '$lib/services/core-ended-advance';
 import { startCoreTransportPlayback } from '$lib/services/core-transport-playback';
 import { startIngestShareListener } from '$lib/services/ingest-share';
 import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
@@ -52,6 +53,10 @@ startTransportCheckpointSync();
 // them, then nudge a retry for snapshots that arrived before the files.
 const coreTransport = startCoreTransportPlayback();
 startIngestShareListener({ onRegistered: () => coreTransport.recheck() });
+
+// Core-driven Ended advances the core queue (legacy yields these tracks);
+// the executor above materializes the next occurrence back into transport.
+startCoreEndedAdvance();
 
 mount(App, {
   target: document.getElementById('app')!

@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-seventh slice — core owns the Ended advance
+
+Status: **implemented; full matrix + headless play-through evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; legacy-only playback is byte-identical — the yield keys on the new core-driven id form). This slice closes the advance half of the transport loop: a core-driven queue now plays through end to end headless with zero legacy touches.
+
+- Legacy `handleTrackEnded` yields core-driven Ended outcomes while the flag is live: tracks the executor materialized (`libzci-occurrence-*`, now a shared `CORE_DRIVEN_TRACK_ID_PREFIX` + `isCoreDrivenTrackId` helper in the track adapter) skip the legacy resolve-next path — which falls through to the first legacy track for unknown ids and would hijack playback into the wrong queue. Stop-after/loop/advance for these tracks belong to the new bridge; every other Ended path is untouched.
+- New `src/lib/services/core-ended-advance.ts` (main realm only): on transport `ended` for a core-driven track with the flag live, A-B loop wraps and stop-after-current pauses at zero with the flag cleared (both mirroring legacy, both unit-pinned), otherwise a single `next(ended:true)` advances the core queue once per occurrence behind the checkpoint display-path match gate. Repeat-one replays via seek + play (the executor stays silent on unchanged occurrences); an exhausted queue is a silent no-op that leaves transport ended; the guard re-arms off-`ended`. 8 tests.
+- Battery: new `core-advance` section plus deterministic play choreography (second ingest up front, paired Play clicks settling on row two, advance baseline pinned at the play assertion). The first version of the section timed out after 90s and the failure analysis is worth keeping: with ~2s fixtures the whole play-through (play → end → advance → replay → end → stop) completes in ~5s, so a baseline captured after the fact waits on an advance that already happened. No product bug — the same run's inspector showed the advanced marker with a frozen end-of-queue position.
+- Headless limits found while proving this (pre-existing, outside this slice): cold-start first-play stalls at `00:00` with the legacy queue emptying ~15s later (reproduced with and without the flag — a legacy warmup/eject path that deserves its own debugging session), and headless audio stalls pre-`Ended` on cold pipelines (the warm battery play-through reaches `Ended` fine).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 342 files / 2,062 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,663.99 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — `queue-play (current → #2)`, `core-loop (Live 0s → 1.4s)`, `core-advance (current #2 → #3)`, then checkpoint/move/settings, the legacy loop, and a clean console.
+
 ## 2026-11-10: A2 hundred-eighty-sixth slice — core navigation plays on the main transport
 
 Status: **implemented; full matrix + headless loop evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; old stores stay the truth, legacy behavior unchanged when the flag is off). This slice closes the play half of the transport loop: the inspector queue is now a working remote control — explicit core Play/Next/Previous materializes into audible main-window transport, and its checkpoints flow back into the core load.
