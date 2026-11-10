@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `e0e5d116` (`Pin profile-binding failure paths for A2`); prior `92ed87f2` pinned rendition-cache load invariants.
+- Implementation commit: `bc607de2` (`Pin normalization failure paths for A2`); prior `e0e5d116` pinned profile-binding failure paths.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,21 +61,21 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 153rd slice: profile-binding failure paths):
-  `npm run check` 0/0, `npm test` 319 files / 1,882 pass,
+- Last evidence (2026-11-10 round, 154th slice: normalization failure paths):
+  `npm run check` 0/0, `npm test` 319 files / 1,889 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Two hundred puts across four rounds through
-  an LRU plan hold budgets, keep the hot key, evict the coldest, and
-  account every hit/miss with zero failures — the A2d cache-behavior
-  item, Svelte side. Earlier: rendition-cache load invariants,
-  foundation lifecycle, hygiene audit, pagehide-teardown live evidence,
-  two-document election live evidence, settings-persistence live
-  evidence, OPFS-reopen re-evidence, rendition-cache live evidence,
-  offline-launch re-evidence, console audit, play-count routing note,
-  live-binding evidence, tooling notes, kind-groups probe, post-change
-  sweep, ratings probe, wire-encoding contract, playback-stall
-  localization, headless-playback boundary, shuffle model invariants,
-  finish_scan contract, navigation probe, image-sequence probe,
+  (182 precache entries). All six core gain origins validate; bogus
+  origins, gains, linear values, and clipping flags reject; non-off
+  origins flag active and display falls back to unity — the A2b
+  normalization-ownership item, Svelte side. Earlier: normalization failure
+  paths, profile-binding failure paths, rendition-cache load invariants, foundation
+  lifecycle, hygiene audit, pagehide-teardown live evidence, two-document election
+  live evidence, settings-persistence live evidence, OPFS-reopen re-evidence,
+  rendition-cache live evidence, offline-launch re-evidence, console audit,
+  play-count routing note, live-binding evidence, tooling notes, kind-groups
+  probe, post-change sweep, ratings probe, wire-encoding contract,
+  playback-stall localization, headless-playback boundary, shuffle model
+  invariants, finish_scan contract, navigation probe, image-sequence probe,
   extended-gates sweep, reads probe, queue-mutation probe,
   replace-all composer, randomize composer, shared validator,
   artwork probe, lyrics probe,
