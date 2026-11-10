@@ -469,6 +469,14 @@ async function main() {
     await waitFn(options, () => /Live:\s*1(\.0)?s/.test(document.body.textContent ?? ''), null);
     pass('queue-checkpoint', 'Live shows 1s');
 
+    // Restart follow: checkpointing the ended track to zero seeks the
+    // transport back there (stable ended-at-zero, so no race by
+    // construction — the same rule serves Previous-policy restarts).
+    await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('0');
+    await options.getByRole('button', { name: 'Checkpoint', exact: true }).click({ timeout: 15000 });
+    await waitFn(page, () => document.body.textContent?.includes('00:00') ?? false, null);
+    pass('queue-restart', 'transport back at 00:00');
+
     // Single move flips the head pair (order-only: the executor stays silent).
     const beforeMove = await readQueueIds();
     await options

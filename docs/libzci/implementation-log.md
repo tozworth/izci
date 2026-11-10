@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-ninetieth slice — core position resets restart the transport
+
+Status: **implemented; full matrix + headless restart evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; success paths untouched). This slice closes the last executor follow-through gap from the removal slice: a core position reset to ~zero on the executed occurrence (Previous-policy restarts, manual checkpoints to zero, restore-at-zero) now seeks the core-driven transport there, while forward jumps stay transport-local so the two checkpoint directions cannot fight.
+
+- Executor: the baseline tracks queue position; a strict core decrease to under `CORE_TRANSPORT_RESET_SECONDS` (0.5 s) on the executed occurrence with the core-driven track still on transport seeks it there. Smooth checkpoint-sync motion never decreases, fresh loads sit at zero, occurrence changes take the navigation path, and null currents skip — each pinned by tests (seeks on the reset edge; silence on rises, stable zeros, moved-on transport, null current, and navigation-takes-precedence).
+- Battery: new `queue-restart` section (checkpoint the ended advanced track to zero, assert main back at `00:00` — stable ended-at-zero, so no race by construction; also covers the Previous-restart rule, which shares the reset signature but cannot trigger on 2 s fixtures at the default 3 s threshold).
+- Deliberately out of scope: forward position jumps (transport-local; future work with longer fixtures), profile `sync_playback` (Rust-side), the error-banner render gap (pre-existing App-level, unchanged).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 343 files / 2,077 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,665.30 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-5 sections plus `queue-restart (transport back at 00:00)`, and a clean console.
+
 ## 2026-11-10: A2 hundred-eighty-ninth slice — core transport failure policy
 
 Status: **implemented; full matrix + headless failure evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; success paths byte-identical — only failure handling changed). This slice closes the transport feature's error UX: executor restore/build/load failures (including hung loads) now report on the transport instead of stalling silently, and nothing advances or unloads past a failure.

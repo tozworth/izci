@@ -39,6 +39,11 @@ import type { TrackItem } from '$lib/types';
  *   playing track). In-flight loads for removed occurrences drop before
  *   touching transport; removals that leave transport on other content stay
  *   silent;
+ * - resets restart: a core position reset to ~zero on the executed occurrence
+ *   (Previous policy restarts, manual checkpoints to zero, restore-at-zero)
+ *   seeks the transport there when it still holds that track. Forward jumps
+ *   stay transport-local by design, and checkpoint-sync's smooth motion never
+ *   triggers it (no decrease), so the two directions cannot fight;
  * - unresolvable stays silent: `wait`/`re-add`/`grant-and-retry`/
  *   `select-track` plans warn-and-skip instead of touching transport; a later
  *   share-listener nudge (`recheck`) retries the baselined current once its
@@ -68,15 +73,25 @@ export interface CoreTransportPlaybackDeps {
   readonly reportTransportError?: (message: string) => void;
   /** Load budget before a hung transport load reports instead of stalling. */
   readonly loadTimeoutMs?: number;
+  readonly seekTransport?: (seconds: number) => void;
 }
 
 /** Hung loads report instead of stalling the queue behind them. */
 export const CORE_TRANSPORT_LOAD_TIMEOUT_MS = 30_000;
 
+/**
+ * Core position resets at or below this restart the transport (Previous
+ * policy restarts, manual checkpoints to zero, restore-at-zero). Forward
+ * jumps stay transport-local: only resets follow, so smooth checkpoint-sync
+ * motion never fights back.
+ */
+export const CORE_TRANSPORT_RESET_SECONDS = 0.5;
+
 interface TransportBaseline {
   readonly current: number | null;
   readonly count: number;
   readonly ids: Set<number>;
+  readonly positionSeconds: number;
 }
 
 function currentOf(observation: CoreProfileObservation): TransportBaseline {
@@ -84,7 +99,8 @@ function currentOf(observation: CoreProfileObservation): TransportBaseline {
   return {
     current: rows.find((row) => row.isCurrent)?.occurrenceId ?? null,
     count: rows.length,
-    ids: new Set(rows.map((row) => row.occurrenceId))
+    ids: new Set(rows.map((row) => row.occurrenceId)),
+    positionSeconds: observation.queue?.positionSeconds ?? 0
   };
 }
 
@@ -113,6 +129,7 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
   const reportTransportError =
     deps.reportTransportError ?? ((message: string) => playerController.reportError(message));
   const loadTimeoutMs = deps.loadTimeoutMs ?? CORE_TRANSPORT_LOAD_TIMEOUT_MS;
+  const seekTransport = deps.seekTransport ?? ((seconds: number) => playerController.seek(seconds));
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -195,7 +212,27 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
     const removed = [...baseline.ids].filter((id) => !seen.ids.has(id));
     const navigated =
       seen.current !== null && seen.current !== baseline.current && seen.count === baseline.count;
+    const reset =
+      seen.current !== null &&
+      seen.current === baseline.current &&
+      seen.current === lastExecuted &&
+      baseline.positionSeconds > seen.positionSeconds &&
+      seen.positionSeconds < CORE_TRANSPORT_RESET_SECONDS;
     baseline = seen;
+    if (reset) {
+      // Core restart (Previous policy, manual checkpoint to zero,
+      // restore-at-zero): the transport holds this occurrence, so restart
+      // it there. Forward jumps stay transport-local by design, and the seek
+      // itself converges (no new core change, no re-fire).
+      const transportId = transportTrackOf()?.id;
+      if (transportId === executorTrackId(seen.current as number)) {
+        try {
+          seekTransport(seen.positionSeconds);
+        } catch (error) {
+          console.warn('[core-transport-playback] restart seek failed', String(error));
+        }
+      }
+    }
     if (removed.length > 0) {
       const victim =
         lastExecuted !== null && removed.includes(lastExecuted)

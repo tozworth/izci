@@ -26,7 +26,7 @@ function row(occurrenceId: number, isCurrent: boolean, displayPath = `track-${oc
   };
 }
 
-function observation(current: number | null, count: number): CoreProfileObservation {
+function observation(current: number | null, count: number, position = 0): CoreProfileObservation {
   const rows: QueueSnapshotRow[] = [];
   for (let id = 1; id <= count; id += 1) rows.push(row(id, id === current));
   return {
@@ -36,7 +36,7 @@ function observation(current: number | null, count: number): CoreProfileObservat
       rows,
       currentId: current,
       upNext: [],
-      positionSeconds: 0,
+      positionSeconds: position,
       settings: null
     },
     catalog: null,
@@ -63,6 +63,8 @@ interface Harness {
   loads: { track: TrackItem; options: { autoPlay: boolean; initialPosition: number } }[];
   transportTrack: ReturnType<typeof writable<TrackItem | null>>;
   unload: () => void;
+  seeks: number[];
+  seekTransport: (seconds: number) => void;
   reports: string[];
   reportError: (message: string) => void;
   currentLoad: QueueLoadLike | null;
@@ -80,6 +82,10 @@ function harness(): Harness {
     loads: [],
     transportTrack: writable<TrackItem | null>(null),
     unload: vi.fn(() => undefined),
+    seeks: [],
+    seekTransport: (seconds: number) => {
+      h.seeks.push(seconds);
+    },
     reports: [],
     reportError: (message: string) => {
       h.reports.push(message);
@@ -110,7 +116,8 @@ function depsOf(h: Harness) {
     loadTrack: h.loadTrack,
     unloadTransport: h.unload,
     transportTrackOf: () => get(h.transportTrack),
-    reportTransportError: h.reportError
+    reportTransportError: h.reportError,
+    seekTransport: h.seekTransport
   };
 }
 
@@ -373,6 +380,56 @@ describe('core transport playback', () => {
     h.observation.set(observation(null, 0));
     await settle();
     expect(h.unload).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('seeks transport on core position resets for the executed occurrence', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    h.transportTrack.set(coreTrack(2));
+    // Smooth motion never seeks back (rises are checkpoint-sync territory).
+    h.observation.set(observation(2, 2, 1.5));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    // Previous-restart / manual-checkpoint-to-zero resets do.
+    h.observation.set(observation(2, 2, 0));
+    await settle();
+    expect(h.seeks).toEqual([0]);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.unload).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('ignores resets for other content, moved-on transport, and null current', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    // Transport moved on to legacy content: core resets stay silent.
+    h.transportTrack.set({ id: 'legacy-track-9' } as TrackItem);
+    h.observation.set(observation(2, 2, 1.5));
+    await settle();
+    h.observation.set(observation(2, 2, 0));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    // Null current never seeks, even from a high watermark.
+    h.transportTrack.set(coreTrack(2));
+    h.observation.set(observation(null, 0));
+    await settle();
+    expect(h.seeks).toEqual([]);
     controller.stop();
   });
 });
