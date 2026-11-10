@@ -15,4 +15,29 @@ describe('core source reference leaf', () => {
     expect(() => validateSourceReference({ ...reference, display_path: 'has\0nul' })).toThrow();
     expect(() => validateSourceReference({ ...reference, kind: 'tape' as never })).toThrow('source kind');
   });
+
+  it('accepts every platform source kind', () => {
+    for (const kind of ['native_path', 'browser_handle', 'ephemeral'] as const) {
+      expect(() => validateSourceReference({ ...reference, kind })).not.toThrow();
+    }
+  });
+
+  it('rejects unknown source kinds', () => {
+    for (const kind of ['', 'tape', 'BROWSER_HANDLE', 'Ephemeral', 0, null, undefined] as unknown[]) {
+      expect(() => validateSourceReference({ ...reference, kind: kind as never })).toThrow('source kind');
+    }
+    // The valid fixture still validates after the rejection sweep.
+    expect(() => validateSourceReference(reference)).not.toThrow();
+  });
+
+  it('holds every text field to 1..8192 chars without NUL', () => {
+    for (const field of ['key', 'locator', 'display_path'] as const) {
+      expect(() => validateSourceReference({ ...reference, [field]: 'x'.repeat(8192) })).not.toThrow();
+      for (const value of ['', 'x'.repeat(8193), 'has\0nul', 7 as unknown, null as unknown, undefined as unknown] as unknown[]) {
+        expect(() => validateSourceReference({ ...reference, [field]: value })).toThrow('1..8192');
+      }
+    }
+    // The valid fixture still validates after the field sweep.
+    expect(() => validateSourceReference(reference)).not.toThrow();
+  });
 });
