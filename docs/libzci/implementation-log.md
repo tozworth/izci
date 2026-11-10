@@ -2,6 +2,45 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-fifty-fourth slice — normalization failure paths
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (test-only hardening of the
+normalization boundary; no src changes beyond the test). This slice does not
+close A2.
+
+- Pinned the untested Svelte-side failure paths in
+  `validateCoreNormalization`/`isNormalizationActive`/`effectiveLinearGain`:
+  every core gain origin (`off`, `missing`, `track`, `album`, `r128_track`,
+  `r128_album`) validates; bogus/empty/cased/null origins reject; NaN and
+  infinite `gain_db` reject while negative/zero/positive corrections pass;
+  NaN/infinite/negative `linear` values reject while unity and silence pass;
+  non-boolean `clipping_limited` values reject; `isNormalizationActive` is
+  true for every non-`off` origin; and `effectiveLinearGain` falls back to
+  unity on bad display input. The valid fixture still validates after the
+  rejection sweep, so the new guards cannot lock out good snapshots.
+- Seams stay at 99 files: this slice extends the normalization tests
+  only — no new seam, no production-code change.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`normalization`): 8 passed.
+- Full verification rerun 2026-11-10 (slice 154): `npm test` 319 files /
+  1889 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0. (First full run hit the known
+  flaky `multiplayer-server-integration` server-health timeout under load;
+  the suite passes in isolation and the full rerun is green.)
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-fifty-third slice — profile-binding failure paths
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
