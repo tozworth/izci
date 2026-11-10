@@ -50,7 +50,7 @@ export async function openProvider(kind:string,id:number,file:File,read:(offset:
       const cells:number[][]=[];for(let r=first;r<first+rows;r++)for(let ch=0;ch<channels;ch++)cells.push(Array.from({length:6},(_,cmd)=>c._zcm_cell(handle,r,ch,cmd)));
       return {provider:{id:kind==='hively'?'hivelytracker.replay':'org.openmpt.libopenmpt',name:kind==='hively'?'HivelyTracker':'libopenmpt',version:kind==='hively'?'hivelytracker-f393ca7/m1':'libopenmpt-0.8.4/m1'},rate:48000,channels:2,total:c._zcm_total(handle),
         comments:kind==='hively'?[['title',c.UTF8ToString(c._zcm_text(handle,0))]]:['title','type','tracker','artist','message'].map((k,i)=>[k,c.UTF8ToString(c._zcm_text(handle,i))] as [string,string]),
-        capabilities:{subsongs:fact(0),channels:fact(1),interpolation:true,channel_mute:Boolean(fact(9)),ramping:kind==='module',speed:Boolean(fact(7)),pitch:Boolean(fact(8)),loop_limit:kind==='module',patterns:true},
+        capabilities:{subsongs:fact(0),channels:fact(1),interpolation:true,channel_mute:Boolean(fact(9)),ramping:kind==='module',speed:Boolean(fact(7)),pitch:Boolean(fact(8)),loop_limit:kind==='module'||kind==='hively',patterns:true},
         module:{selected_subsong:fact(2),order:fact(3),pattern:fact(5),row,first_row:first,rows,channels,cells}};
     },
     position:()=>c._zcm_position(handle),

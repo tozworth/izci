@@ -11,7 +11,7 @@ struct Zcm {
   openmpt_module_ext *ext = nullptr; openmpt_module *mod = nullptr;
   openmpt_module_ext_interface_interactive interactive{};
   lz_hively_ctx *hvl = nullptr;
-  double position = 0, total = 0, speed = 1;
+  double position = 0, total = 0, single_total = 0, speed = 1;
   unsigned repeats = 0;
   char text[4097]{};
 };
@@ -43,27 +43,43 @@ int zcm_probe_step(Zcm *c) {
   if(!c) return -1; if(!c->hvl) return 1;
   unsigned rendered=0,duration=0;int ended=0;
   if(!lz_hively_probe_step(c->hvl,256,&rendered,&ended,&duration)) return -1;
-  if(ended) {c->total=double(duration)*lz_hively_frame_samples(c->hvl);return c->total>0?1:-1;}
+  if(ended) {c->total=double(duration)*lz_hively_frame_samples(c->hvl);c->single_total=c->total;c->total=c->single_total*(c->repeats+1);return c->total>0?1:-1;}
   return duration>=LZ_HIVELY_MAX_DURATION_FRAMES?-2:0;
 }
 double zcm_total(Zcm *c) {return c->total;}
 double zcm_position(Zcm *c) {return c->position;}
 int zcm_read(Zcm *c,float *out,unsigned frames) {
   frames=std::min(frames,4096u);
-  frames=std::min(frames,unsigned(std::max(0.0,c->total-c->position)));
-  if(!frames) return 0;
-  unsigned got=c->hvl?lz_hively_render_float(c->hvl,out,frames):openmpt_module_read_interleaved_float_stereo(c->mod,48000,frames,out);
-  c->position+=got;return int(got);
+  unsigned got_total=0;
+  while(got_total<frames) {
+    unsigned want=std::min(frames-got_total,unsigned(std::max(0.0,c->total-c->position)));
+    if(!want) break;
+    unsigned got=c->hvl?lz_hively_render_float(c->hvl,out+got_total*2,want):openmpt_module_read_interleaved_float_stereo(c->mod,48000,want,out+got_total*2);
+    c->position+=got;got_total+=got;
+    if(got_total>=frames) break;
+    // Hively loop boundary: the tune ended with repeats left — restart it
+    // and keep filling the same buffer. Anything else ends the stream;
+    // a content-free restart still terminates via the not-ended break.
+    if(!c->hvl||c->single_total<=0) break;
+    if(!lz_hively_ended(c->hvl)||unsigned(c->position/c->single_total)>c->repeats) break;
+    if(!lz_hively_restart_tune(c->hvl)) break;
+  }
+  return int(got_total);
 }
 int zcm_seek_step(Zcm *c,double target) {
   if(!std::isfinite(target)||target<0) return -1; target=std::min(target,c->total);
   if(c->hvl) {
+    // Loop-aware landing: the tune spans one play, so seeks resolve the
+    // intra-loop offset (loop base added back below). Without repeats this
+    // is identity with the previous behavior.
+    double base=0,intra=target;
+    if(c->repeats>0&&c->single_total>0) {base=target-std::fmod(target,c->single_total);intra=target-base;}
     unsigned step=lz_hively_frame_samples(c->hvl),p=0;
-    unsigned frame=unsigned(target)/step;
+    unsigned frame=unsigned(intra)/step;
     if(!lz_hively_seek_step(c->hvl,frame,256,&p)) return -1;
-    c->position=double(p)*step;
+    c->position=base+double(p)*step;
     if(p<frame) return 0;
-    unsigned remainder=unsigned(target)%step;
+    unsigned remainder=unsigned(intra)%step;
     if(remainder) {float scratch[1920];c->position+=lz_hively_render_float(c->hvl,scratch,remainder);}
   } else { c->position=std::round(openmpt_module_set_position_seconds(c->mod,target*c->speed/48000)*48000/c->speed); }
   return 1;
@@ -87,9 +103,11 @@ int zcm_control(Zcm *c,int kind,double value) {
       c->speed=value;c->total=std::round(openmpt_module_get_duration_seconds(c->mod)*48000*(c->repeats+1)/c->speed);return 1;
     case 4: return c->mod&&c->interactive.set_pitch_factor&&value>=0.25&&value<=4?c->interactive.set_pitch_factor(c->ext,value):-1;
     case 5:
-      if(!c->mod||value<0||value>16) return -1;
-      c->repeats=unsigned(value);openmpt_module_set_repeat_count(c->mod,int(value));
-      c->total=std::round(openmpt_module_get_duration_seconds(c->mod)*48000*(c->repeats+1)/c->speed);return 1;
+      if(value<0||value>16) return -1;
+      c->repeats=unsigned(value);
+      if(c->mod) {openmpt_module_set_repeat_count(c->mod,int(value));c->total=std::round(openmpt_module_get_duration_seconds(c->mod)*48000*(c->repeats+1)/c->speed);return 1;}
+      // A pre-probe control only records the count; probe completion scales.
+      if(c->single_total>0) c->total=c->single_total*(c->repeats+1);return 1;
     case 6: case 7:
       if(value<0) return -1;
       return c->hvl?lz_hively_set_channel_mute(c->hvl,unsigned(value),kind==6):

@@ -73,6 +73,13 @@ int lz_hively_pattern_cell(const lz_hively_ctx *ctx, uint32_t order, uint32_t ro
 int lz_hively_select_subsong(lz_hively_ctx *ctx, uint32_t subsong);
 
 /*
+ * Restart the live tune for provider-level repeats: re-initializes
+ * playback at the current subsong without touching the duration probe,
+ * mutes, or interpolation. Returns 1 on success, 0 on failure.
+ */
+int lz_hively_restart_tune(lz_hively_ctx *ctx);
+
+/*
  * Probe duration without disturbing playback: decode up to
  * `max_frames` Hively frames on the internal probe tune. Returns 1;
  * `out_rendered` counts this call's frames, `out_ended` reports song

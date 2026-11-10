@@ -94,7 +94,9 @@ const harness = vi.hoisted(() => {
         return vi.fn();
       }
     },
+    moduleSettings: { repeatCount: 3 },
     moduleStore: {
+      getSnapshot: () => harness.moduleSettings,
       subscribe: (listener: (value: Record<string, never>) => void) => {
         listener({});
         return vi.fn();
@@ -279,6 +281,15 @@ describe('player controller supersession characterization', () => {
     expect(prepared.instance.setChannelMutes.mock.invocationCallOrder[0])
       .toBeLessThan(prepared.instance.play.mock.invocationCallOrder[0]);
     expect(get(playerController.patternChannels.state).remembered).toBe(true);
+  });
+
+  it('applies live module settings to newly created bundles, including prepared ones', async () => {
+    const preparing = playerController.prepareNext(backendTrack('settings-prepared', 'module'));
+    await flushUntilPending('settings-prepared');
+    const prepared = resolvePending('settings-prepared');
+    await preparing;
+    expect(prepared.instance.applySettings).toHaveBeenCalledTimes(1);
+    expect(prepared.instance.applySettings).toHaveBeenCalledWith(harness.moduleSettings);
   });
 
   it.each(['stream', 'module', 'hively', 'video'] as const)('signals %s starts, same-track restarts and seamless switches, but not ordinary seeks', async (backend) => {

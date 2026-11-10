@@ -50,6 +50,8 @@ extern "C" {
     pub fn lz_hively_channel_mute(ctx: *const lz_hively_ctx, channel: u32) -> c_int;
     /// Select a subsong (resets position and duration probe).
     pub fn lz_hively_select_subsong(ctx: *mut lz_hively_ctx, subsong: u32) -> c_int;
+    /// Restart the live tune for repeats (probe, mutes, interpolation kept).
+    pub fn lz_hively_restart_tune(ctx: *mut lz_hively_ctx) -> c_int;
     /// Bounded duration probe on the internal probe tune.
     pub fn lz_hively_probe_step(
         ctx: *mut lz_hively_ctx,

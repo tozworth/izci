@@ -55,11 +55,6 @@ export const PLAYBACK_GAPS = [
     log: 'libzci Hively tempo/pitch is not adopted yet'
   },
   {
-    service: 'LibzciModulePlayerService',
-    setting: 'Hively repeatCount != 0',
-    log: 'libzci Hively repeat is not adopted yet'
-  },
-  {
     service: 'LibzciStreamPlayerService',
     setting: 'ReplayGain via shared bus local gain',
     log: 'shell bridge until metadata normalization moves into the queue/library slice'

@@ -234,6 +234,11 @@ function createPlayerController() {
     );
     bundle.stream.setPlaybackRate(playbackConfig.playbackRate, playbackConfig.trueSpeed);
     bundle.video.setPlaybackRate(playbackConfig.playbackRate, playbackConfig.trueSpeed);
+    // Module settings must land on every bundle at creation: prepared
+    // bundles are born after the settings subscription fired, so without
+    // this a prepared-then-committed module would play provider defaults
+    // (e.g. silently dropping a finite repeat) instead of the live row.
+    void bundle.module.applySettings(modulePlaybackSettings.getSnapshot());
     bundles.add(bundle);
     return bundle;
   }

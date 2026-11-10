@@ -436,6 +436,20 @@ int lz_hively_select_subsong(lz_hively_ctx *ctx, uint32_t subsong) {
   return 1;
 }
 
+int lz_hively_restart_tune(lz_hively_ctx *ctx) {
+  if (!ctx || !ctx->tune) {
+    return 0;
+  }
+  if (!hvl_InitSubsong(ctx->tune, ctx->subsong)) {
+    return 0;
+  }
+  ctx->current_frame = 0;
+  ctx->spill_frames = 0;
+  ctx->display_order = (uint32_t)ctx->tune->ht_PosNr;
+  ctx->display_row = (uint32_t)ctx->tune->ht_NoteNr;
+  return 1;
+}
+
 int lz_hively_probe_step(lz_hively_ctx *ctx, uint32_t max_frames,
                          uint32_t *out_rendered, int *out_ended,
                          uint32_t *out_duration) {

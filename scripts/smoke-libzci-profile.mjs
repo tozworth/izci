@@ -131,6 +131,11 @@ async function main() {
       args: HELIUM_ARGS,
       viewport: { width: 1280, height: 900 }
     });
+    // Hively repeat proof needs one finite repeat on every module load;
+    // streams are unaffected (no other module plays in this run).
+    await context.addInitScript(() => {
+      window.localStorage.setItem('izci.module-playback-settings.v1', JSON.stringify({ repeatCount: 1 }));
+    });
     const errors = [];
     const warnings = [];
     const attach = (page, tag) => {
@@ -607,6 +612,65 @@ async function main() {
       { timeout: 45000, polling: 1000 }
     );
     pass('transport-loop', `Live ${before} → ${await readLive()}`);
+
+    // Hively repeat: the seeded module repeatCount doubles the AHX total
+    // and playback renders past the single-play end (looped audio, not
+    // just a longer label). The paired Play clicks land on the fresh row
+    // whatever ingest-select holds, mirroring the queue-play pattern.
+    const ahxPath = join(root, '.local/libzci/media/m1/tone.ahx');
+    if (!existsSync(ahxPath)) throw new Error(`missing fixture: ${ahxPath} (m1 module fixtures)`);
+    await ingestInput.setInputFiles([ahxPath]);
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 3;
+      },
+      null,
+      90000
+    );
+    pass('hively-ingest', 'AHX occurrence staged');
+    const ahxIds = await readQueueIds();
+    const ahxPlayButtons = options.locator(
+      'h2:has-text("Queue console") ~ ul.library-rows li button',
+      { hasText: 'Play' }
+    );
+    // Settle each Play before the next: a click issued while queueWorking
+    // is still true is swallowed by the inspector guard.
+    const waitForCurrent = (id) =>
+      waitFn(
+        options,
+        (wanted) => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          if (!node) return false;
+          const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+            el.textContent?.includes('(current)')
+          );
+          if (!li) return false;
+          const match = /#(\d+)/.exec(li.textContent ?? '');
+          return match !== null && Number(match[1]) === wanted;
+        },
+        id
+      );
+    await ahxPlayButtons.nth(ahxIds.length - 2).click({ timeout: 15000 });
+    await waitForCurrent(ahxIds[ahxIds.length - 2]);
+    await ahxPlayButtons.last().click({ timeout: 15000 });
+    await waitForCurrent(ahxIds[ahxIds.length - 1]);
+    pass('hively-play', `current → #${ahxIds[ahxIds.length - 1]}`);
+    await waitFn(page, () => (document.body.textContent ?? '').includes(' 00:03'), null);
+    pass('hively-repeat-duration', 'transport shows the doubled total');
+    // Live stays silent here by design (checkpoint-sync refuses to post
+    // core-driven positions while the legacy queue holds a different
+    // track), so the looped rendering is proven on the player-bar clock
+    // instead: current time at/after 00:02 lies past the 1.92 s single end.
+    await waitFn(page, () => /00:0[23]\s+00:03/.test(document.body.textContent ?? ''), null, 90000);
+    pass('hively-repeat-live', 'player clock renders past the single end');
 
     // Failure policy: an undecodable file reports its load failure instead
     // of stalling silently, and nothing advances past it. (The error banner

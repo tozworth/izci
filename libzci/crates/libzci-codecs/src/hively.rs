@@ -103,6 +103,20 @@ pub struct HivelyInstance {
     /// seek-discarded and spilled samples).
     position_frames: u64,
     title: String,
+    /// Probed single-play duration in output frames (loop unit).
+    single_frames: u64,
+    /// Configured extra plays after the first (`LoopLimit` setting).
+    loop_limit: u32,
+    /// Completed extra plays (reset on explicit subsong changes).
+    loops_done: u32,
+}
+
+/// Total audible frames for a base duration with extra plays, or `None`
+/// past the duration cap (mirrors the OpenMPT 12 h bound: unbounded).
+fn loop_total_frames(single_frames: u64, loop_limit: u32) -> Option<u64> {
+    single_frames
+        .checked_mul(loop_limit as u64 + 1)
+        .filter(|&total| total <= 48_000 * 3_600 * 12)
 }
 
 // SAFETY: the context is owned by this instance and only touched
@@ -196,6 +210,9 @@ impl HivelyInstance {
             total_frames: None,
             position_frames: 0,
             title,
+            single_frames: 0,
+            loop_limit: 0,
+            loops_done: 0,
         };
         instance.probe_duration(cancel)?;
         // The upstream loader is lenient: magic-claiming garbage can
@@ -232,7 +249,8 @@ impl HivelyInstance {
                 });
             }
             if ended != 0 {
-                self.total_frames = Some(duration as u64 * self.frame_samples as u64);
+                self.single_frames = duration as u64 * self.frame_samples as u64;
+                self.total_frames = loop_total_frames(self.single_frames, self.loop_limit);
                 return Ok(());
             }
             if duration >= hively_ffi::MAX_DURATION_FRAMES {
@@ -278,11 +296,25 @@ impl HivelyInstance {
             });
         }
         self.position_frames = 0;
+        self.loops_done = 0;
         self.total_frames = None;
         self.probe_duration(cancel)?;
         Ok(clamped)
     }
 
+    /// Restart the live tune for one more play without touching the
+    /// duration probe (loop boundary; position keeps counting).
+    fn restart_for_loop(&mut self) -> Result<()> {
+        // SAFETY: owned context.
+        let ok = unsafe { hively_ffi::lz_hively_restart_tune(self.ctx) };
+        if ok != 1 {
+            return Err(LibzciError::DecoderFailure {
+                detail: "hively loop restart failed".into(),
+            });
+        }
+        self.loops_done += 1;
+        Ok(())
+    }
     /// Current order/row (pattern display).
     pub fn order_row(&self) -> (u32, u32) {
         // SAFETY: owned context.
@@ -328,6 +360,30 @@ impl HivelyInstance {
     pub fn ended(&self) -> bool {
         // SAFETY: owned context.
         unsafe { hively_ffi::lz_hively_ended(self.ctx) != 0 }
+    }
+
+    /// One bounded render pass against the extended total (no loop restarts).
+    fn render_once(&mut self, out: &mut [f32]) -> u32 {
+        let want_frames = (out.len() / 2).min(i32::MAX as usize) as u32;
+        if want_frames == 0 {
+            return 0;
+        }
+        // End-trim against a probed total.
+        let want_frames = match self.total_frames {
+            Some(total) => {
+                let remaining = total.saturating_sub(self.position_frames);
+                if remaining == 0 {
+                    return 0;
+                }
+                want_frames.min(remaining as u32)
+            }
+            None => want_frames,
+        };
+        // SAFETY: out sized for want_frames stereo; owned context.
+        let rendered =
+            unsafe { hively_ffi::lz_hively_render_float(self.ctx, out.as_mut_ptr(), want_frames) };
+        self.position_frames += rendered as u64;
+        rendered
     }
 }
 
@@ -377,6 +433,7 @@ impl DecoderInstance for HivelyInstance {
             channel_mute: true,
             channels: self.channels,
             patterns: true,
+            loop_limit: true,
             ..Default::default()
         }
     }
@@ -397,9 +454,13 @@ impl DecoderInstance for HivelyInstance {
             libzci::ModuleControl::ChannelMute { channel, mute } => {
                 self.set_channel_mute(channel, mute)?
             }
+            libzci::ModuleControl::LoopLimit(n) => {
+                self.loop_limit = n;
+                self.total_frames = loop_total_frames(self.single_frames, n);
+            }
             _ => {
                 return Err(LibzciError::Unsupported {
-                    detail: "Hively has no speed, pitch, ramping or repeat control".into(),
+                    detail: "Hively has no speed, pitch or ramping control".into(),
                 })
             }
         }
@@ -427,26 +488,24 @@ impl DecoderInstance for HivelyInstance {
         if out.len() < 2 {
             return Ok(0);
         }
-        let want_frames = (out.len() / 2).min(i32::MAX as usize) as u32;
-        if want_frames == 0 {
-            return Ok(0);
-        }
-        // End-trim against a probed total.
-        let want_frames = match self.total_frames {
-            Some(total) => {
-                let remaining = total.saturating_sub(self.position_frames);
-                if remaining == 0 {
-                    return Ok(0);
-                }
-                want_frames.min(remaining as u32)
+        let mut rendered_total = 0usize;
+        loop {
+            let rendered = self.render_once(&mut out[rendered_total * 2..]) as usize;
+            rendered_total += rendered;
+            if rendered_total >= out.len() / 2 {
+                break;
             }
-            None => want_frames,
-        };
-        // SAFETY: out sized for want_frames stereo; owned context.
-        let rendered =
-            unsafe { hively_ffi::lz_hively_render_float(self.ctx, out.as_mut_ptr(), want_frames) };
-        self.position_frames += rendered as u64;
-        Ok(rendered as usize * 2)
+            // Loop boundary: the live tune ended with repeats left and a
+            // known single duration — restart it and keep filling the same
+            // buffer. Anything else (including a degenerate zero-length
+            // single) ends the stream here; the restarted tune reports
+            // not-ended, so a content-free restart still terminates below.
+            if self.single_frames == 0 || self.loops_done >= self.loop_limit || !self.ended() {
+                break;
+            }
+            self.restart_for_loop()?;
+        }
+        Ok(rendered_total * 2)
     }
 
     fn seek_to_frame(&mut self, frame: u64, cancel: &CancelFlag) -> Result<u64> {
@@ -455,7 +514,20 @@ impl DecoderInstance for HivelyInstance {
             Some(total) => frame.min(total),
             None => frame,
         };
-        let target_hvl = (clamped / self.frame_samples as u64).min(u32::MAX as u64) as u32;
+        // Loop-aware target: the C tune only spans one play, so seeks land
+        // on the intra-loop offset and the loop index becomes the completed
+        // count. Without repeats (or a degenerate single) this is identity.
+        let intra = if self.loop_limit > 0 && self.single_frames > 0 {
+            let index = (clamped / self.single_frames).min(u32::MAX as u64) as u32;
+            if index != self.loops_done {
+                self.restart_for_loop()?;
+                self.loops_done = index;
+            }
+            clamped % self.single_frames
+        } else {
+            clamped
+        };
+        let target_hvl = (intra / self.frame_samples as u64).min(u32::MAX as u64) as u32;
         // Bounded forward steps with cancellation between batches.
         loop {
             cancel.check()?;
@@ -482,7 +554,7 @@ impl DecoderInstance for HivelyInstance {
             }
         }
         // Sub-frame remainder: render and drop (sample-exact landing).
-        let remainder = (clamped % self.frame_samples as u64) as usize;
+        let remainder = (intra % self.frame_samples as u64) as usize;
         if remainder > 0 {
             let mut scratch = vec![0.0f32; remainder * 2];
             // SAFETY: scratch sized; owned context.
@@ -612,6 +684,132 @@ mod tests {
         }
         assert!(saw_eof, "survivor reaches EOF after sibling dispose");
         assert!(b.set_channel_mute(99, true).is_err());
+    }
+
+    #[test]
+    fn loop_limit_scales_total_and_renders_repeats() {
+        for bytes in [blank_ahx(), blank_hvl()] {
+            let mut inst = open_bytes(bytes);
+            let single = inst.total_frames().expect("finite single duration");
+            assert!(single > 0);
+            assert!(inst.capabilities().loop_limit);
+            inst.module_control(libzci::ModuleControl::LoopLimit(2), &CancelFlag::default())
+                .expect("loop limit applies");
+            assert_eq!(
+                inst.total_frames(),
+                single.checked_mul(3),
+                "two repeats triple the duration"
+            );
+            let cancel = CancelFlag::default();
+            let mut buf = vec![0.0f32; 4096];
+            let mut rendered = 0u64;
+            loop {
+                let n = inst.decode_into(&mut buf, &cancel).unwrap();
+                if n == 0 {
+                    break;
+                }
+                assert!(buf[..n].iter().all(|s| s.is_finite()));
+                rendered += n as u64 / 2;
+            }
+            assert_eq!(rendered, single * 3, "all three passes render");
+            assert_eq!(inst.position_frames(), single * 3);
+            assert!(inst.ended());
+            // Play-after-end restarts from the top like the no-loop path.
+            inst.seek_to_frame(0, &cancel).unwrap();
+            assert_eq!(inst.position_frames(), 0);
+        }
+    }
+
+    #[test]
+    fn loop_control_rejects_out_of_range_but_advertises_support() {
+        let mut inst = open_bytes(blank_ahx());
+        assert!(inst.capabilities().loop_limit);
+        let cancel = CancelFlag::default();
+        assert!(inst
+            .module_control(libzci::ModuleControl::LoopLimit(17), &cancel)
+            .is_err());
+        // Speed/pitch stay unsupported on Hively.
+        assert!(inst
+            .module_control(libzci::ModuleControl::Speed(1.25), &cancel)
+            .is_err());
+        assert!(inst
+            .module_control(libzci::ModuleControl::Pitch(0.75), &cancel)
+            .is_err());
+        // A rejected control leaves the single duration alone.
+        let single = inst.total_frames().expect("finite duration");
+        assert!(single > 0);
+    }
+
+    #[test]
+    fn loop_seeks_map_into_repeat_passes() {
+        let mut inst = open_bytes(blank_ahx());
+        let single = inst.total_frames().expect("finite duration");
+        let cancel = CancelFlag::default();
+        inst.module_control(libzci::ModuleControl::LoopLimit(2), &cancel)
+            .expect("loop limit applies");
+        // Second pass offset lands exactly and keeps rendering through it.
+        let target = single + 1920;
+        inst.seek_to_frame(target, &cancel).unwrap();
+        assert_eq!(inst.position_frames(), target);
+        let mut buf = vec![0.0f32; 4096];
+        let mut rendered = 0u64;
+        loop {
+            let n = inst.decode_into(&mut buf, &cancel).unwrap();
+            if n == 0 {
+                break;
+            }
+            rendered += n as u64 / 2;
+        }
+        assert_eq!(rendered, single * 3 - target);
+        // Backward seek into the first pass lands exactly too.
+        inst.seek_to_frame(960, &cancel).unwrap();
+        assert_eq!(inst.position_frames(), 960);
+    }
+
+    #[test]
+    fn loop_limit_zero_mid_play_ends_at_single() {
+        let mut inst = open_bytes(blank_hvl());
+        let single = inst.total_frames().expect("finite duration");
+        let cancel = CancelFlag::default();
+        inst.module_control(libzci::ModuleControl::LoopLimit(3), &cancel)
+            .expect("loop limit applies");
+        assert_eq!(inst.total_frames(), single.checked_mul(4));
+        // Clearing the limit mid-play shrinks the total back to one pass.
+        inst.module_control(libzci::ModuleControl::LoopLimit(0), &cancel)
+            .expect("loop limit clears");
+        assert_eq!(inst.total_frames(), Some(single));
+        let mut buf = vec![0.0f32; 4096];
+        let mut rendered = 0u64;
+        loop {
+            let n = inst.decode_into(&mut buf, &cancel).unwrap();
+            if n == 0 {
+                break;
+            }
+            rendered += n as u64 / 2;
+        }
+        assert_eq!(rendered, single);
+    }
+
+    #[test]
+    fn loop_limit_survives_subsong_changes_with_fresh_count() {
+        let mut inst = open_bytes(blank_ahx());
+        let single = inst.total_frames().expect("finite duration");
+        let cancel = CancelFlag::default();
+        inst.module_control(libzci::ModuleControl::LoopLimit(1), &cancel)
+            .expect("loop limit applies");
+        inst.select_subsong(0, &cancel).expect("subsong reselects");
+        assert_eq!(inst.position_frames(), 0);
+        assert_eq!(inst.total_frames(), single.checked_mul(2));
+        let mut buf = vec![0.0f32; 4096];
+        let mut rendered = 0u64;
+        loop {
+            let n = inst.decode_into(&mut buf, &cancel).unwrap();
+            if n == 0 {
+                break;
+            }
+            rendered += n as u64 / 2;
+        }
+        assert_eq!(rendered, single * 2, "both passes render after reselect");
     }
 
     #[test]

@@ -112,7 +112,6 @@ export class LibzciModulePlayerService {
   #loggedSeparationGap = false;
   #loggedRepeatGap = false;
   #loggedHivelyRateGap = false;
-  #loggedHivelyRepeatGap = false;
 
   constructor(
     private readonly onSnapshot: SnapshotHandler,
@@ -228,9 +227,9 @@ export class LibzciModulePlayerService {
       commands.push(['interpolation', settings.interpolationFilter]);
     }
     if (this.#isHively) {
-      // The shared Hively provider supports interpolation, subsongs and
-      // channel mutes. Ramping, tempo/pitch factors and loop counts remain
-      // legacy-worklet behavior with no core equivalent in this slice.
+      // The shared Hively provider supports interpolation, subsongs,
+      // channel mutes and finite repeats. Ramping and tempo/pitch factors
+      // remain legacy-worklet behavior with no core equivalent in this slice.
       if (settings.tempoFactor !== 1 || settings.pitchFactor !== 1) {
         if (!this.#loggedHivelyRateGap) {
           this.#loggedHivelyRateGap = true;
@@ -242,10 +241,14 @@ export class LibzciModulePlayerService {
       }
       let loops = Math.trunc(settings.repeatCount);
       if (!Number.isFinite(loops)) loops = 0;
-      if (loops !== 0 && !this.#loggedHivelyRepeatGap) {
-        this.#loggedHivelyRepeatGap = true;
-        logWarning('playback', 'libzci Hively repeat is not adopted yet', { repeatCount: settings.repeatCount });
+      if (loops < 0) {
+        loops = 16;
+        if (!this.#loggedRepeatGap) {
+          this.#loggedRepeatGap = true;
+          logWarning('playback', 'libzci module infinite repeat mapped to 16 loops', { repeatCount: settings.repeatCount });
+        }
       }
+      commands.push(['loops', Math.min(Math.max(loops, 0), 16)]);
     } else {
       commands.push(['ramping', getOpenMptRampingStrength(settings.ramping)]);
       if (Number.isFinite(settings.tempoFactor)) commands.push(['speed', settings.tempoFactor]);

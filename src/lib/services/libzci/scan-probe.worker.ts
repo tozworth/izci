@@ -254,7 +254,7 @@ async function moduleFacts(id: number, file: File, kind: string): Promise<CoreFa
         ramping: kind === 'module',
         speed: Boolean(fact(7)),
         pitch: Boolean(fact(8)),
-        loop_limit: kind === 'module',
+        loop_limit: kind === 'module' || kind === 'hively',
         patterns: true
       },
       module: {
