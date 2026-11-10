@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `e700c35b` (`Pin finish_scan single-envelope contract for A2`); prior `d3da474c` recorded navigation live evidence.
+- Implementation commit: `13aef051` (`Pin shuffle model invariants for A2`); prior `e700c35b` pinned the finish_scan single-envelope contract.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,19 +60,20 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 149th slice: finish_scan contract):
-  `npm run check` 0/0, `npm test` 319 files / 1,877 pass,
+- Last evidence (2026-11-10 round, 150th slice: shuffle model invariants):
+  `npm run check` 0/0, `npm test` 319 files / 1,878 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke on production `dist/`
   with `?libzci-profile=1` (fresh temp profile, muted): title `izci`,
   `Add files` renders, file-input accept covers
   `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, `profile-owner.worker-*.js`
   requested with one alive worker target, OPFS root holds `izci-v1`;
-  zero page/console errors across three consecutive runs. The slice pins
-  routeFinishScan to the single core envelope (dead bare-shape branch removed).
-  Earlier: navigation probe, image-sequence probe, extended-gates sweep,
-  reads probe, queue-mutation probe, replace-all composer,
-  randomize composer, shared validator, artwork probe, lyrics probe,
+  zero page/console errors across three consecutive runs. The slice proves
+  shuffle moves against a core-faithful queue model (5 seeds × 7 sizes).
+  Earlier: finish_scan contract, navigation probe, image-sequence probe,
+  extended-gates sweep, reads probe, queue-mutation probe,
+  replace-all composer, randomize composer, shared validator,
+  artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
