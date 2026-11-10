@@ -28,7 +28,7 @@ describe('core queue facade', () => {
     expect(get(facade.revision)).toBe(4);
     expect(get(facade.view)?.catalogRevision).toBe(4);
     expect(get(facade.view)?.rows).toEqual([
-      { occurrenceId: 1, title: '/music/one.mp3', displayPath: '/music/one.mp3', restorable: true, subsong: null, isCurrent: true }
+      { occurrenceId: 1, title: '/music/one.mp3', displayPath: '/music/one.mp3', restorable: true, source: observation(4).sources[0], subsong: null, isCurrent: true }
     ]);
   });
 

@@ -36,6 +36,7 @@ function row(occurrenceId: number, displayPath: string, isCurrent: boolean): Que
     title: displayPath,
     displayPath,
     restorable: false,
+    source: null,
     subsong: null,
     isCurrent
   };

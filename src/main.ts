@@ -17,6 +17,7 @@ import { warmOptionsWindow } from '$lib/services/window-manager';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
 import { startCoreEndedAdvance } from '$lib/services/core-ended-advance';
 import { startCoreTransportPlayback } from '$lib/services/core-transport-playback';
+import { startCoreTransportPrep } from '$lib/services/core-transport-prep';
 import { startIngestShareListener } from '$lib/services/ingest-share';
 import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
 import { startTransportCheckpointSync } from '$lib/services/transport-checkpoint-sync';
@@ -48,11 +49,14 @@ startLegacySettingsSync();
 startTransportCheckpointSync();
 
 // Explicit core navigation (Play/Next/Previous from any realm) materializes
-// the new current occurrence into the main transport (play half of the loop).
+// the new current occurrence into the main transport (play half of the loop),
+// while the prep coordinator stages the following occurrence ahead of Ended
+// so the handoff can commit it instead of reloading.
 // Foreign ingest batches register locally first so the executor can resolve
 // them, then nudge a retry for snapshots that arrived before the files.
 const coreTransport = startCoreTransportPlayback();
-startIngestShareListener({ onRegistered: () => coreTransport.recheck() });
+const corePrep = startCoreTransportPrep();
+startIngestShareListener({ onRegistered: () => { coreTransport.recheck(); corePrep.recheck(); } });
 
 // Core-driven Ended advances the core queue (legacy yields these tracks);
 // the executor above materializes the next occurrence back into transport.

@@ -21,6 +21,7 @@ function row(occurrenceId: number, isCurrent: boolean, displayPath = `track-${oc
     title: displayPath,
     displayPath,
     restorable: false,
+    source: null,
     subsong: null,
     isCurrent
   };
@@ -170,6 +171,83 @@ describe('core transport playback', () => {
     expect(track.file).toBe(file);
     expect(track.name).toBe('two.mp3');
     expect(options).toEqual({ autoPlay: true, initialPosition: 4 });
+    controller.stop();
+  });
+
+  it('commits a prepared bundle instead of reloading at zero position', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const hasPreparedTrack = vi.fn((_id: string): boolean => false);
+    const commitPrepared = vi.fn(() => false);
+    const controller = startCoreTransportPlayback({ ...depsOf(h), hasPreparedTrack, commitPrepared });
+    await settle();
+    hasPreparedTrack.mockImplementation((id: string): boolean => id === 'libzci-occurrence-2');
+    commitPrepared.mockImplementation(() => true);
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(hasPreparedTrack).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('bypasses the prepared commit for restored positions', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3', 4);
+    h.observation.set(observation(1, 2));
+    const hasPreparedTrack = vi.fn(() => true);
+    const commitPrepared = vi.fn(() => true);
+    const controller = startCoreTransportPlayback({ ...depsOf(h), hasPreparedTrack, commitPrepared });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(hasPreparedTrack).not.toHaveBeenCalled();
+    expect(commitPrepared).not.toHaveBeenCalled();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('falls back to the load path when the prepared commit fails', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const hasPreparedTrack = vi.fn(() => true);
+    const commitPrepared = vi.fn(() => false);
+    const controller = startCoreTransportPlayback({ ...depsOf(h), hasPreparedTrack, commitPrepared });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('falls back to the load path when the prepared commit throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback({
+      ...depsOf(h),
+      hasPreparedTrack: () => true,
+      commitPrepared: () => {
+        throw new Error('commit exploded');
+      }
+    });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(warn).toHaveBeenCalled();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
     controller.stop();
   });
 

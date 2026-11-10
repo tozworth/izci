@@ -38,6 +38,8 @@ export interface QueueSnapshotRow {
   displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
   restorable: boolean;
+  /** Source reference for file resolution, or `null` for unknown sources. */
+  source: CoreSourceReference | null;
   subsong: number | null;
   isCurrent: boolean;
 }
@@ -148,6 +150,7 @@ export function toQueueSnapshotView(state: CoreProfileQueueState): QueueSnapshot
       title: source?.display_path ?? item.source_key,
       displayPath: source?.display_path ?? item.source_key,
       restorable: source?.kind === 'browser_handle',
+      source: source ?? null,
       subsong: item.subsong,
       isCurrent: state.queue.current === item.id
     } satisfies QueueSnapshotRow;

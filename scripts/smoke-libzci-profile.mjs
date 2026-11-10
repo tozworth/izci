@@ -765,6 +765,57 @@ async function main() {
         throw new Error('banner cleared before recovery');
       }
       pass('failure-banner-stays', 'banner persists while failed current holds');
+      // Prepared-source stability: rapid core navigation with preparation
+      // armed converges on the last selection and never disturbs the held
+      // transport error (deterministic chain: bar-next landed on the last
+      // row, so Previous/Next/Previous must alternate).
+      const prepStart = await readFailedCurrent();
+      await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Previous")').click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, prepStart);
+      const prepMid = await readFailedCurrent();
+      await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Next")').click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, prepMid);
+      const prepBack = await readFailedCurrent();
+      await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Previous")').click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, prepBack);
+      if ((await readFailedCurrent()) !== prepMid) throw new Error('rapid navigation did not converge on the last selection');
+      if (!(await page.evaluate(() => !!document.querySelector('aside.error-banner')))) {
+        throw new Error('preparation cleared the held transport error');
+      }
+      pass('prep-stability', `rapid Previous/Next/Previous converges at #${prepMid}, error holds`);
     } finally {
       if (garbagePath) rmSync(garbagePath, { force: true });
       if (garbagePath2) rmSync(garbagePath2, { force: true });

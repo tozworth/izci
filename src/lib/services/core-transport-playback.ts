@@ -75,6 +75,8 @@ export interface CoreTransportPlaybackDeps {
   readonly loadTimeoutMs?: number;
   readonly seekTransport?: (seconds: number) => void;
   readonly transportPositionOf?: () => number | null;
+  readonly hasPreparedTrack?: (trackId: string) => boolean;
+  readonly commitPrepared?: (trackId: string) => boolean;
 }
 
 /** Hung loads report instead of stalling the queue behind them. */
@@ -151,6 +153,10 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
         return null;
       }
     });
+  const hasPreparedTrack =
+    deps.hasPreparedTrack ?? ((trackId: string) => playerController.hasPreparedTrack(trackId));
+  const commitPrepared =
+    deps.commitPrepared ?? ((trackId: string) => playerController.commitPrepared(trackId));
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -215,6 +221,20 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
           return;
         }
         if (stopped || wanted !== occurrence) return;
+        if (load.initialPosition === 0) {
+          // Prepared-source handoff: the prep coordinator stages the next
+          // occurrence ahead of Ended, so committing it skips the reload
+          // cycle. Restored positions bypass (a prepared bundle starts at
+          // zero) and commit failures fall through to the load path.
+          try {
+            if (hasPreparedTrack(load.track.id) && commitPrepared(load.track.id)) {
+              if (!stopped && wanted === occurrence) lastExecuted = occurrence;
+              return;
+            }
+          } catch (error) {
+            console.warn('[core-transport-playback] prepared commit failed', String(error));
+          }
+        }
         try {
           await withTimeout(
             loadTrack(load.track, { autoPlay: true, initialPosition: load.initialPosition }),
