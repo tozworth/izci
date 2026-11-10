@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `56ad69fb` (`Play core navigation on the main transport (A2)`); prior `c3a709a9` promoted the headless battery to a permanent gate.
+- Implementation commit: `a57f6bac` (`Advance the core queue on core-driven Ended (A2)`); prior `56ad69fb` played core navigation on the main transport.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -54,7 +54,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
   legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts), live
   transport position checkpoints (path-matched progress + seek jumps + unload finals, main realm only, headless-proven) plus explicit
-  core navigation into the main transport (Play/Next/Previous from any realm materialize through the restore→adapter chain, ingest-selects stay silent),
+  core navigation into the main transport (Play/Next/Previous from any realm materialize through the restore→adapter chain, ingest-selects stay silent) plus
+  core Ended advance (legacy yields core-driven ids; loop/stop/advance owned per occurrence, repeat-one replays, exhaustion stops),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
   (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
@@ -64,16 +65,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-10 round, 186th slice: core navigation plays on the main transport):
-  `npm run check` 0/0, `npm test` 341 files / 2,053 passed,
+- Last evidence (2026-11-10 round, 187th slice: core owns the Ended advance):
+  `npm run check` 0/0, `npm test` 342 files / 2,062 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (178 precache entries, 19,662.57 KiB). Explicit core Play/Next/Previous
-  materialize into the main transport from any realm (ingest batches cross
-  realms over BroadcastChannel into the local registry); the battery proves
-  both halves headless — `core-loop (Live 0s → 1.9s)` with zero legacy touches,
-  then the legacy checkpoint loop, zero page/console errors. Removal of the
-  core-driven track and profile `sync_playback` stay open (documented limits).
-  Earlier: core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (178 precache entries, 19,663.99 KiB). Core-driven Ended advances the core
+  queue once per occurrence (loop wraps, stop-after pauses, repeat-one
+  replays, exhaustion stops); the battery play-through proves it headless —
+  `queue-play (current → #2)`, `core-loop (Live 0s → 1.4s)`, `core-advance
+  (current #2 → #3)`, then checkpoint/move/settings, the legacy loop, zero
+  page/console errors. Pre-existing headless limits noted in the log
+  (cold-start stall + queue purge, pre-Ended audio stall on cold pipelines).
+  Earlier: core owns the Ended advance, core navigation plays on the main transport, permanent headless smoke battery, checkpoint path fallback plus headless full-loop proof, checkpoint event edges (seek jumps, unload finals), last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
