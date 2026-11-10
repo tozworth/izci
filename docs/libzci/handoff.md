@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `d3da474c` (`Record A2 navigation live evidence`); prior `66870008` recorded image-sequence live evidence.
+- Implementation commit: `e700c35b` (`Pin finish_scan single-envelope contract for A2`); prior `d3da474c` recorded navigation live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,19 +60,19 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, navigation live probe):
-  `npm run check` 0/0, `npm test` 319 files / 1,876 pass (unchanged),
+- Last evidence (2026-11-10 round, 149th slice: finish_scan contract):
+  `npm run check` 0/0, `npm test` 319 files / 1,877 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: ingest appends `[1, 2, 3]`, then `play`,
-  manual `next`, and `previous` with zero position, reading back the
-  current occurrence via `restore` after each step: current goes
-  1 → 2 → 1 with revisions strictly increasing 2–4; zero
-  worker/page/console errors. NAV PASS on the first run.
-  Earlier: image-sequence probe, extended-gates sweep, reads probe,
-  queue-mutation probe, replace-all composer, randomize composer,
-  shared validator,
-  artwork probe, lyrics probe,
+  (182 precache entries). Headless Helium re-smoke on production `dist/`
+  with `?libzci-profile=1` (fresh temp profile, muted): title `izci`,
+  `Add files` renders, file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, `profile-owner.worker-*.js`
+  requested with one alive worker target, OPFS root holds `izci-v1`;
+  zero page/console errors across three consecutive runs. The slice pins
+  routeFinishScan to the single core envelope (dead bare-shape branch removed).
+  Earlier: navigation probe, image-sequence probe, extended-gates sweep,
+  reads probe, queue-mutation probe, replace-all composer,
+  randomize composer, shared validator, artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
