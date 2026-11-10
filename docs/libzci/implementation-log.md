@@ -2,6 +2,40 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 foundation lifecycle — bind, elect, teardown in one run
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probes deleted after the runs). This round is a milestone, not a
+slice: the full owner lifecycle re-confirmed end to end against the
+current build in a single headless session.
+
+- Drove the production shell with `?libzci-profile=1` in headless Helium
+  (fresh temp profile, muted) with a pre-boot Worker interceptor:
+  page A spawns the worker, sends `profile-init`, receives
+  `profile-ready` and a rev-0 snapshot; page B (same context) adds no
+  second worker — the elected binding defers the follower with zero
+  page/console errors; navigating both pages away drops the worker
+  count to zero (no orphaned lock-holder). FOUNDATION PASS on the
+  first run. This unifies the round-39 binding, round-47 election, and
+  round-48 teardown findings into one continuous run: the A2c one-owner
+  story holds from spawn through handoff to cleanup.
+- Full standard matrix alongside: `npm run check` 0/0, `npm test`
+  319 files / 1,879 passed, `test:quality-tools` 11 passed,
+  `quality:architecture` exit 0, `build` passes (182 precache entries),
+  plus the headless Helium re-smoke ×3 (title, Add files, accept
+  coverage, one alive worker, OPFS `izci-v1`, zero errors).
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium foundation probe: BINDING + ELECTION + TEARDOWN PASS
+  in one session, zero page/console errors; re-smoke ×3: SMOKE PASS ×3.
+
 ## 2026-11-10: A2 hygiene audit — log integrity plus leftover-file sweep
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
