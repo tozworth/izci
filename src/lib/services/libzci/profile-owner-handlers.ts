@@ -1,5 +1,4 @@
 import { serializeCatalogQuery } from './catalog-query';
-import { serializeCatalogGroupBy } from './catalog-groups';
 import { validateBookmarkTarget } from './bookmarks';
 import { validateImageSequence } from './image-sequence';
 import { validateScanSummary } from './scan-roots';
@@ -29,7 +28,7 @@ export interface OwnerWorkerCore {
   request(commandJson: string, request?: string | null): string;
   catalog_request(commandJson: string, request?: string | null): string;
   catalog_query(queryJson: string): string;
-  catalog_groups(byJson: string, queryJson: string): string;
+  catalog_groups(by: string, queryJson: string): string;
   bookmarks(media: bigint, subsong?: number | null): string;
   image_sequence(queryJson: string): string;
   managed_roots(): string;
@@ -115,11 +114,19 @@ export function routeCatalogQuery(core: OwnerWorkerCore, query: unknown): unknow
   return parseJson(core.catalog_query(JSON.stringify(query)), 'catalog page');
 }
 
-/** `catalog_groups` channel: validated group page. */
+/**
+ * `catalog_groups` channel: validated group page. The core binding
+ * JSON-wraps the selector itself (mirroring the crude's bare
+ * pass-through), so the worker must pass the validated bare variant —
+ * stringifying here would double-encode it and core would reject the
+ * quoted variant.
+ */
 export function routeCatalogGroups(core: OwnerWorkerCore, by: unknown, query: unknown): unknown {
-  serializeCatalogGroupBy(by as never);
   serializeCatalogQuery(query as never);
-  return parseJson(core.catalog_groups(JSON.stringify(by), JSON.stringify(query)), 'catalog groups');
+  if (by !== 'artist' && by !== 'album' && by !== 'genre' && by !== 'kind') {
+    throw new Error(`Invalid catalog group-by: ${String(by)}`);
+  }
+  return parseJson(core.catalog_groups(by, JSON.stringify(query)), 'catalog groups');
 }
 
 /** `bookmarks` channel: validated rows (sorting stays document-side). */

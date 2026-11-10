@@ -43,6 +43,57 @@ flag-gated smoke):
   OPFS root holds `izci-v1`, zero page/console errors across three
   consecutive SMOKE PASS runs.
 
+## 2026-11-10: A2 hundred-forty-fifth slice — catalog_groups encoding fix
+
+Status: **implemented; check/test/build/Helium evidence passed**. Worker
+encoding fix plus regression tests; no transport or default-behavior
+changes. This slice does not close A2.
+
+- A new catalog query-path live probe (ingest two files, add with distinct
+  genre/artist metadata, then groups/paging/search/favorites reads) failed
+  on its first run: every `catalog_groups` call rejected live with
+  `unknown variant '"genre"'`. Root cause at the worker→core boundary:
+  `routeCatalogGroups` passed `JSON.stringify(by)` to core, but the Rust
+  binding (`libzci-web`) already JSON-wraps the selector
+  (`serde_json::from_value(Value::String(by))`), so core received the
+  double-encoded `"genre"` and rejected the quoted variant. The crude
+  passes the selector bare and works — the Svelte worker was the odd one
+  out. Svelte unit tests could not catch this (they stub core and never
+  assert the wire encoding).
+- Fixed `routeCatalogGroups` to pass the validated bare variant (plus an
+  explicit allowlist rejection before touching core, and renamed the
+  misleading `byJson` interface param to `by`). Extended the handler test
+  to pin the bare pass-through (`toHaveBeenCalledWith('artist', …)` —
+  would have caught the bug) and rejection of unknown selectors without
+  core contact.
+- Re-ran the live probe against the fixed build: QUERY PASS — add rev 1
+  with media [1, 2]; genre rollup Jazz/Rock 1 each; artist rollup
+  Alpha/Beta 1 each; paging covers both rows distinctly; title search
+  narrows to 1 row; empty favorites collection reads 0 rows; zero worker,
+  page, and console errors. The scratch probe lived under the crude-pwa
+  harness and was deleted after the run.
+- Seams stay at ~129 files: this slice extends the owner-handlers seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke plus the live proof):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-owner-handlers`, `catalog-browse-map`): 9 passed.
+- Full verification rerun 2026-11-10 (slice 145): `npm test` 319 files /
+  1864 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.07 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium live query probe against production `dist/` with
+  `?libzci-profile=1` (fresh temp profile, muted): QUERY PASS —
+  groups/paging/search/favorites read paths, zero worker/page/console
+  errors.
+- Headless Helium re-smoke on the same build (fresh temp profile, muted,
+  60 s Node-side OPFS poll): page title `izci`, `Add files` renders,
+  hidden file-input accept covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`,
+  the `profile-owner.worker-*.js` chunk requested with one alive worker
+  target, OPFS root holds `izci-v1`, zero page/console errors.
+
 ## 2026-11-10: A2 scan-call live evidence — begin plan, FSA-boundary failure, cancel
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,

@@ -89,11 +89,23 @@ describe('owner worker request routing', () => {
     const query = { collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 10 };
     expect(routeCatalogQuery(core, query)).toMatchObject({ revision: 2 });
     expect(routeCatalogGroups(core, 'artist', query)).toMatchObject({ revision: 2 });
+    // The core binding JSON-wraps the selector itself: the worker must pass
+    // the bare variant, never a JSON-stringified one (double-encoding made
+    // core reject the quoted variant live).
+    expect(core.catalog_groups).toHaveBeenCalledWith('artist', expect.any(String));
     expect(routeBookmarks(core, 7, null)).toEqual([]);
     expect(core.bookmarks).toHaveBeenCalledWith(BigInt(7), undefined);
     expect(routeImageSequence(core, query)).toMatchObject({ revision: 1 });
     expect(routeRoots(core)).toEqual([]);
     expect(() => routeBookmarks(core, 0, null)).toThrow();
+  });
+
+  it('rejects unknown group-by selectors without touching core', () => {
+    const core = mockCore();
+    const query = { collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 10 };
+    expect(() => routeCatalogGroups(core, 'decade', query)).toThrow('group-by');
+    expect(() => routeCatalogGroups(core, 7, query)).toThrow('group-by');
+    expect(core.catalog_groups).not.toHaveBeenCalled();
   });
 
   it('routes scan lifecycle and restore', () => {
