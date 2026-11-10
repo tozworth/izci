@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `8489a8f2` (`Record A2 kind-groups live evidence`); prior `b0d985ab` recorded the post-change extended-gates sweep.
+- Implementation commit: `2105df67` (`Record A2 steady-state verification`); prior `8489a8f2` recorded kind-groups live evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,15 +60,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, kind-groups live probe):
-  `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
+- Last evidence (2026-11-10 round, steady-state verification):
+  `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged;
+  four consecutive clean runs),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium drove the production worker
-  under a throwaway profile: ingest appends `[1, 2]`, `catalog add`
-  creates two audio rows; kind groups return one audio group with
-  count 2; zero worker/page/console errors. KINDS PASS on the first
-  run, closing the last query variant. Earlier: post-change sweep,
-  ratings probe, wire-encoding contract, playback-stall localization,
+  (182 precache entries). Headless Helium re-smoke ×3 on production
+  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
+  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors. The round-32 transient failure did not
+  reproduce; the handoff Earlier chain audited clean against log
+  order. Earlier: kind-groups probe, post-change sweep, ratings
+  probe, wire-encoding contract, playback-stall localization,
   headless-playback boundary, shuffle model invariants, finish_scan
   contract, navigation probe, image-sequence probe, extended-gates
   sweep, reads probe, queue-mutation probe, replace-all composer,
