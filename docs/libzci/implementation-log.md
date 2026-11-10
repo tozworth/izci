@@ -2,6 +2,46 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 scan-call live evidence — begin plan, FSA-boundary failure, cancel
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `scanprobe<ts>` profile: spawned the worker as
+  `{ type: 'module' }` in-page, `catalog root`-added one manual managed
+  root (shape-validated `browser_handle` locator — no genuine FSA handle,
+  the one item with no headless path), then issued `begin_scan` and, after
+  the async run had room to report, `cancel_scan`.
+- Results: root add lands at catalog revision 1 with root id 1;
+  `begin_scan` issues a real plan (`scan-1-<uuid>`, root 1, max_batch
+  256); published scan states walk `idle → idle → scanning → failed →
+  `idle` — the worker engaged the run and failed cleanly at the directory
+  access boundary (no handle to restore), then the cancel returned it to
+  idle; `cancel_scan` acknowledges with null; `roots` still holds the 1
+  root. Zero worker, page, and console errors throughout. SCAN-CALL PASS
+  on the first run.
+- Limits: managed-scan *execution* (enumeration/probe/stage/reconcile
+  against genuine FSA directories) remains the one Next §1 item without a
+  headless path; owner takeover stays an explicit gap. This evidences the
+  slice 120/126 scan-call seams live (plan issuance, token validation,
+  cancel acknowledgement); only the FSA-boundary failure itself is new
+  behavior observed, and the worker already owns it.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,859 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium scan probe: SCAN-CALL PASS (root 1 + begin plan +
+  scanning→failed→idle + cancel null + roots preserved, zero
+  worker/page/console errors).
+
 ## 2026-11-10: A2 catalog-lifecycle live evidence — facts/roots/remove end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
