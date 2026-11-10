@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, type Mock } from 'vitest';
 import { get, readable, writable } from 'svelte/store';
 import {
   closeFlaggedBinding,
@@ -59,10 +59,12 @@ interface Harness {
   observation: ReturnType<typeof writable<CoreProfileObservation>>;
   registry: CoreSourceRegistry;
   restore: ReturnType<typeof vi.fn>;
-  loadTrack: (track: TrackItem, options: { autoPlay: boolean; initialPosition: number }) => Promise<void>;
+  loadTrack: Mock<(track: TrackItem, options: { autoPlay: boolean; initialPosition: number }) => Promise<void>>;
   loads: { track: TrackItem; options: { autoPlay: boolean; initialPosition: number } }[];
   transportTrack: ReturnType<typeof writable<TrackItem | null>>;
   unload: () => void;
+  reports: string[];
+  reportError: (message: string) => void;
   currentLoad: QueueLoadLike | null;
   failRestore: boolean;
 }
@@ -78,6 +80,10 @@ function harness(): Harness {
     loads: [],
     transportTrack: writable<TrackItem | null>(null),
     unload: vi.fn(() => undefined),
+    reports: [],
+    reportError: (message: string) => {
+      h.reports.push(message);
+    },
     currentLoad: null,
     failRestore: false
   };
@@ -103,7 +109,8 @@ function depsOf(h: Harness) {
   return {
     loadTrack: h.loadTrack,
     unloadTransport: h.unload,
-    transportTrackOf: () => get(h.transportTrack)
+    transportTrackOf: () => get(h.transportTrack),
+    reportTransportError: h.reportError
   };
 }
 
@@ -199,17 +206,63 @@ describe('core transport playback', () => {
     controller.stop();
   });
 
-  it('warns and skips owner restore failures', async () => {
+  it('reports owner restore failures without touching transport', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const h = harness();
     h.failRestore = true;
     h.observation.set(observation(1, 2));
-    const controller = startCoreTransportPlayback({ loadTrack: h.loadTrack });
+    const controller = startCoreTransportPlayback(depsOf(h));
     await settle();
     h.observation.set(observation(2, 2));
     await settle();
     expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(h.unload).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
+    expect(h.reports).toEqual([expect.stringContaining('Could not play occurrence #2')]);
+    controller.stop();
+  });
+
+  it('reports transport load failures with occurrence context and stays', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    h.loadTrack.mockRejectedValueOnce(new Error('decode exploded'));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.unload).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+    expect(h.reports).toEqual([expect.stringContaining('Could not play occurrence #2')]);
+    expect(h.reports[0]).toContain('decode exploded');
+    // A later navigation retries instead of staying stuck on the failure.
+    h.currentLoad = loadFor(1, 'req/0', 'one.mp3');
+    h.registry.register('req/0', new File(['audio'], 'one.mp3'));
+    h.observation.set(observation(1, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(2);
+    controller.stop();
+  });
+
+  it('times out hung loads instead of stalling the queue', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    h.loadTrack.mockImplementationOnce(() => new Promise(() => undefined));
+    const controller = startCoreTransportPlayback({ ...depsOf(h), loadTimeoutMs: 20 });
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    await settle();
+    expect(warn).toHaveBeenCalled();
+    expect(h.reports).toEqual([expect.stringContaining('timed out')]);
+    expect(h.reports[0]).toContain('#2');
     controller.stop();
   });
 

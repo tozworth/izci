@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-ninth slice — core transport failure policy
+
+Status: **implemented; full matrix + headless failure evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; success paths byte-identical — only failure handling changed). This slice closes the transport feature's error UX: executor restore/build/load failures (including hung loads) now report on the transport instead of stalling silently, and nothing advances or unloads past a failure.
+
+- New `src/lib/utils/async.ts` `withTimeout` (race with a clearing timer; late settlement stays handled so it never surfaces as unhandled rejection), with 5 tests.
+- Executor: every failure path reports `Could not play occurrence #N: <detail>` through an injected `reportTransportError` (default `playerController.reportError`, mirroring legacy playTrack) and stays — no auto-advance past bad files, no unload of a still-current occurrence; later navigation or share-nudges retry. Loads race a 30 s budget (`loadTimeoutMs`, injectable) so a hung engine link reports instead of wedging the tail forever. 3 new tests (restore/load/timeout reporting plus retry-after-failure).
+- Ended bridge: advance posts race the same 30 s budget warn-and-release (no report — the transport sits ended honestly and a report would loop against re-armed Ended snapshots). 1 new test.
+- Battery: new `failure-ingest` / `failure-play` / `failure-report` / `failure-stays` sections (ingest text bytes as `.mp3`, play the last row, assert the marker moved, the load-failure report fired, and the marker holds 5 s later). The engine rejects the file fast (`No provider claimed this File`); a hang would take the same path through the timeout.
+- Two findings kept for the record. (1) The error banner (`aside.error-banner`) never renders for these failures — verified down to the status store (which does carry the errors through the runtime forward) and on the pure legacy path with no flag involved, so it is a pre-existing App-level issue, not a transport/flag regression; the battery asserts the reporting path firing instead. (2) One battery run stalled early on worker warmup under a leaked preview server from earlier runs; reaped and green on re-run — `taskkill` cleanup of shell-spawned `npx` trees stays unreliable, so verify ports before heavy runs.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 343 files / 2,075 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,664.97 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-4 sections plus `failure-ingest`, `failure-play (current → #4)`, `failure-report (load failure reported, nothing advances)`, `failure-stays (current holds at #4)`, and a clean console.
+
 ## 2026-11-10: A2 hundred-eighty-eighth slice — core-driven transport unloads on removal
 
 Status: **implemented; full matrix + headless play-through evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; legacy-only playback untouched — the unload path only fires for core-driven transport content). This slice completes the membership story: ingest-selects stay silent, navigation plays, and now removal of the played occurrence stops the transport instead of leaving stale audio (or a stale pending load) behind.

@@ -7,6 +7,7 @@ import type { CoreProfileStore } from '$lib/services/libzci/profile-store';
 import { playerController } from '$lib/services/player-controller';
 import { abLoop, resolveAbLoopRange } from '$lib/services/ab-loop';
 import { playbackSettings } from '$lib/stores/playback-settings';
+import { withTimeout } from '$lib/utils/async';
 import type { PlaybackSnapshot, TrackItem } from '$lib/types';
 import { isCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 
@@ -35,7 +36,8 @@ import { isCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
  * - once per playback: the guard arms when transport leaves `ended` and
  *   consumes on advance/stop, so duplicate ended snapshots cannot double-
  *   advance and repeat-one loops correctly;
- * - unbind/close only stops future posts; failures warn-and-skip.
+ * - unbind/close only stops future posts; failures (including hung advance
+ *   posts past the timeout) warn-and-skip without touching transport.
  *
  * Lives outside `libzci/` on purpose: the boundary gate keeps legacy
  * transport/store imports out of the seams. Wired in the main realm only.
@@ -58,7 +60,12 @@ export interface CoreEndedAdvanceDeps {
   readonly stopAfter?: () => boolean;
   readonly clearStopAfter?: () => void;
   readonly loopStart?: () => number | null;
+  /** Advance-post budget before a hung worker unblocks the tail (warn-only). */
+  readonly advanceTimeoutMs?: number;
 }
+
+/** Hung advance posts warn-and-release instead of stalling the tail. */
+export const CORE_ENDED_ADVANCE_TIMEOUT_MS = 30_000;
 
 /**
  * Start advancing the core queue when core-driven transport ends. No-ops
@@ -76,6 +83,7 @@ export function startCoreEndedAdvance(
   const clearStopAfter =
     deps.clearStopAfter ?? (() => playbackSettings.update({ stopAfterTrack: false }));
   const loopStart = deps.loopStart ?? (() => resolveAbLoopRange(abLoop.getSnapshot())?.start ?? null);
+  const advanceTimeoutMs = deps.advanceTimeoutMs ?? CORE_ENDED_ADVANCE_TIMEOUT_MS;
   let stopped = false;
   let advancedKey: number | null = null;
   let tail: Promise<void> = Promise.resolve();
@@ -118,7 +126,11 @@ export function startCoreEndedAdvance(
         if (stopped) return;
         let outcome: unknown;
         try {
-          outcome = await executeOwnerCommand(client, buildNextCommand(true));
+          outcome = await withTimeout(
+            executeOwnerCommand(client, buildNextCommand(true)),
+            advanceTimeoutMs,
+            `advance from occurrence #${occurrence}`
+          );
         } catch (error) {
           console.warn('[core-ended-advance] advance post failed', String(error));
           return;

@@ -3,9 +3,10 @@
 // Boots the production build with `?libzci-profile=1` and drives the whole
 // inspector against the live owner worker: add-to-library, library browser
 // (search/sort/remove), details, groups, queue console (ingest/play/manual
-// checkpoint/single move), settings console (shuffle/volume), the core-play
-// →transport half (core loop), the Ended advance (core advance), and the
-// transport→core checkpoint loop.
+// checkpoint/single move/removal), settings console (shuffle/volume), the
+// core-play →transport half (core loop), the Ended advance (core advance),
+// the removal stop, and the failure policy (corrupt-file load reported),
+// plus the transport→core checkpoint loop.
 //
 // Headless playback needs `--autoplay-policy=no-user-gesture-required`
 // (otherwise Chromium suspends audio with no gesture and transport never
@@ -15,7 +16,7 @@
 // Usage: npm run build && node scripts/smoke-libzci-profile.mjs [--port N]
 //   [--executable-path ...] [--fixtures dir] [--timeout ms]
 // Exit 0 when every section passes with zero page/console errors.
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,10 +132,12 @@ async function main() {
       viewport: { width: 1280, height: 900 }
     });
     const errors = [];
+    const warnings = [];
     const attach = (page, tag) => {
       page.on('pageerror', (e) => errors.push(`${tag} pageerror: ${String(e?.message ?? e)}`));
       page.on('console', (m) => {
         if (m.type() === 'error') errors.push(`${tag} console: ${m.text()}`);
+        if (m.type() === 'warning') warnings.push(`${tag} console: ${m.text()}`);
       });
     };
     const page = context.pages()[0] ?? (await context.newPage());
@@ -535,6 +538,81 @@ async function main() {
       { timeout: 45000, polling: 1000 }
     );
     pass('transport-loop', `Live ${before} → ${await readLive()}`);
+
+    // Failure policy: an undecodable file reports its load failure instead
+    // of stalling silently, and nothing advances past it. (The error banner
+    // itself is pre-existing App behavior under investigation — see the
+    // implementation log — so this gate asserts the reporting path firing.)
+    let garbagePath = null;
+    try {
+      garbagePath = join(tmpdir(), 'izci-corrupt-probe.mp3');
+      writeFileSync(garbagePath, 'this is not audio\n'.repeat(200));
+      await ingestInput.setInputFiles([garbagePath]);
+      await waitFn(
+        options,
+        () => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 3;
+        },
+        null,
+        90000
+      );
+      pass('failure-ingest', 'corrupt file queues');
+      await options
+        .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Play' })
+        .last()
+        .click({ timeout: 15000 });
+      const failedIds = await readQueueIds();
+      await waitFn(
+        options,
+        (ids) => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          if (!node || ids.length < 1) return false;
+          const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+            el.textContent?.includes('(current)')
+          );
+          if (!li) return false;
+          const match = /#(\d+)/.exec(li.textContent ?? '');
+          return match !== null && Number(match[1]) === ids[ids.length - 1];
+        },
+        failedIds
+      );
+      pass('failure-play', `current → #${failedIds[failedIds.length - 1]}`);
+      let reported = false;
+      for (let i = 0; i < 18 && !reported; i += 1) {
+        await page.waitForTimeout(5000);
+        reported = warnings.some((w) => w.includes('transport load failed'));
+      }
+      if (!reported) throw new Error('transport load failure was never reported');
+      pass('failure-report', 'load failure reported, nothing advances');
+      const readFailedCurrent = () =>
+        options.evaluate(() => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          if (!node) return -1;
+          const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+            el.textContent?.includes('(current)')
+          );
+          const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+          return match ? Number(match[1]) : -1;
+        });
+      const failedAt = await readFailedCurrent();
+      await options.waitForTimeout(5000);
+      if ((await readFailedCurrent()) !== failedAt || failedAt < 0) {
+        throw new Error('core advanced past the failed load');
+      }
+      pass('failure-stays', `current holds at #${failedAt}`);
+    } finally {
+      if (garbagePath) rmSync(garbagePath, { force: true });
+    }
 
     // Zero page/console errors across both documents.
     if (errors.length > 0) throw new Error(`page/console errors: ${JSON.stringify(errors.slice(0, 5))}`);

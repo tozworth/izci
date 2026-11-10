@@ -85,31 +85,32 @@ interface Harness {
   stopAfter: boolean;
   stopCleared: boolean;
   loop: number | null;
+  queue: ReturnType<typeof vi.fn>;
   setLoad: (occurrence: number | null) => void;
 }
 
 function harness(rowDisplayPath = 'one.mp3'): Harness {
+  const posted: unknown[] = [];
+  let load: number | null = 2;
+  const queue = vi.fn(async (command: unknown) => {
+    posted.push(command);
+    return loadOutcome(load);
+  });
   const h: Harness = {
     // Baseline idle: subscribing never fires (only `ended` acts).
     snapshot: writable(snapshot({ state: 'playing', currentTime: 0 })),
     track: writable<TrackItem | null>(track('libzci-occurrence-1', 'one.mp3')),
-    posted: [],
+    posted,
     actions: [],
     stopAfter: false,
     stopCleared: false,
     loop: null,
-    setLoad: () => undefined
+    queue,
+    setLoad: (occurrence: number | null) => {
+      load = occurrence;
+    }
   };
-  let load: number | null = 2;
-  h.setLoad = (occurrence: number | null) => {
-    load = occurrence;
-  };
-  const client = {
-    queue: vi.fn(async (command: unknown) => {
-      h.posted.push(command);
-      return loadOutcome(load);
-    })
-  };
+  const client = { queue };
   const observation = writable(observationFor(1, rowDisplayPath));
   const store = {
     client,
@@ -121,7 +122,8 @@ function harness(rowDisplayPath = 'one.mp3'): Harness {
 
 function start(
   h: Harness,
-  sources?: { snapshot: typeof h.snapshot; track: typeof h.track }
+  sources?: { snapshot: typeof h.snapshot; track: typeof h.track },
+  deps?: { advanceTimeoutMs?: number }
 ) {
   return startCoreEndedAdvance(
     sources ?? { snapshot: h.snapshot, track: h.track },
@@ -140,7 +142,8 @@ function start(
         h.stopCleared = true;
         h.stopAfter = false;
       },
-      loopStart: () => h.loop
+      loopStart: () => h.loop,
+      ...deps
     }
   );
 }
@@ -264,6 +267,27 @@ describe('core ended advance', () => {
     await settle();
     expect(h.posted).toHaveLength(1);
     expect(h.actions).toEqual([]);
+    stop();
+  });
+
+  it('releases hung advance posts after the timeout', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    h.queue.mockImplementationOnce(() => new Promise(() => undefined));
+    const stop = start(h, undefined, { advanceTimeoutMs: 20 });
+    await settle();
+    h.snapshot.set(snapshot());
+    await settle();
+    await settle();
+    expect(h.queue).toHaveBeenCalledTimes(1);
+    expect(h.posted).toHaveLength(0);
+    expect(warn).toHaveBeenCalled();
+    // The tail is free for the next cycle instead of wedged behind the hang.
+    h.snapshot.set(snapshot({ state: 'playing', currentTime: 0 }));
+    await settle();
+    h.snapshot.set(snapshot());
+    await settle();
+    expect(h.posted).toHaveLength(1);
     stop();
   });
 });

@@ -11,6 +11,7 @@ import {
 import type { CoreProfileStore } from '$lib/services/libzci/profile-store';
 import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
 import { playerController } from '$lib/services/player-controller';
+import { withTimeout } from '$lib/utils/async';
 import type { TrackItem } from '$lib/types';
 
 /**
@@ -39,9 +40,14 @@ import type { TrackItem } from '$lib/types';
  *   touching transport; removals that leave transport on other content stay
  *   silent;
  * - unresolvable stays silent: `wait`/`re-add`/`grant-and-retry`/
- *   `select-track` plans and restore failures warn-and-skip instead of
- *   touching transport; a later share-listener nudge (`recheck`) retries
- *   the baselined current once its files land;
+ *   `select-track` plans warn-and-skip instead of touching transport; a later
+ *   share-listener nudge (`recheck`) retries the baselined current once its
+ *   files land;
+ * - failure reports and stays: restore/build/load failures (including hung
+ *   loads past the timeout) report through the transport error channel and
+ *   leave transport and core where they are — never auto-advance past the
+ *   failure and never unload. A later navigation or share-nudge retries
+ *   (banner rendering itself is pre-existing App behavior — see the log);
  * - one flight at a time: overlapping navigations serialize and a
  *   superseded run drops before loading, so rapid Next/Next/Previous ends
  *   on the last selection.
@@ -59,7 +65,13 @@ export interface CoreTransportPlaybackDeps {
   ) => Promise<unknown>;
   readonly unloadTransport?: () => void;
   readonly transportTrackOf?: () => TrackItem | null;
+  readonly reportTransportError?: (message: string) => void;
+  /** Load budget before a hung transport load reports instead of stalling. */
+  readonly loadTimeoutMs?: number;
 }
+
+/** Hung loads report instead of stalling the queue behind them. */
+export const CORE_TRANSPORT_LOAD_TIMEOUT_MS = 30_000;
 
 interface TransportBaseline {
   readonly current: number | null;
@@ -98,6 +110,9 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
     deps.loadTrack ?? ((track, options) => playerController.load(track, options));
   const unloadTransport = deps.unloadTransport ?? (() => playerController.unload());
   const transportTrackOf = deps.transportTrackOf ?? (() => get(playerController.currentTrack));
+  const reportTransportError =
+    deps.reportTransportError ?? ((message: string) => playerController.reportError(message));
+  const loadTimeoutMs = deps.loadTimeoutMs ?? CORE_TRANSPORT_LOAD_TIMEOUT_MS;
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -112,11 +127,25 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
         if (stopped || wanted !== occurrence) return;
         const store = storeOf();
         if (!store) return;
+        const fail = (stage: string, error: unknown): void => {
+          // Failure policy (mirrors legacy playTrack): report through the
+          // transport error channel and stay — never auto-advance past the
+          // failure (cascades through bad files) and never unload (the
+          // occurrence is still current). A later navigation or share-nudge
+          // retries (banner rendering itself is pre-existing App behavior).
+          const message = `Could not play occurrence #${occurrence}: ${String(error)}`;
+          console.warn(`[core-transport-playback] ${stage} failed`, String(error));
+          try {
+            reportTransportError(message);
+          } catch (reportError) {
+            console.warn('[core-transport-playback] error report failed', String(reportError));
+          }
+        };
         let plan;
         try {
           plan = await runRestoreFlow(store.client, store.registry, get(store.access));
         } catch (error) {
-          console.warn('[core-transport-playback] restore failed', String(error));
+          fail('restore', error);
           return;
         }
         if (stopped || wanted !== occurrence) return;
@@ -135,14 +164,18 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
             kind: plan.kind
           });
         } catch (error) {
-          console.warn('[core-transport-playback] track build failed', String(error));
+          fail('track build', error);
           return;
         }
         if (stopped || wanted !== occurrence) return;
         try {
-          await loadTrack(load.track, { autoPlay: true, initialPosition: load.initialPosition });
+          await withTimeout(
+            loadTrack(load.track, { autoPlay: true, initialPosition: load.initialPosition }),
+            loadTimeoutMs,
+            `load occurrence #${occurrence}`
+          );
         } catch (error) {
-          console.warn('[core-transport-playback] transport load failed', String(error));
+          fail('transport load', error);
           return;
         }
         if (!stopped && wanted === occurrence) lastExecuted = occurrence;
