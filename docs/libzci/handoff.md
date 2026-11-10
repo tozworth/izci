@@ -175,3 +175,15 @@ only; Rust/WASM/native rebuilds still need their own request):
 - Allowed: `?libzci-profile=1` ingest/restore/scans/OPFS reopen/owner
   loss/handoff/jobs, resolved-load playback (muted), console/page-error and
   OPFS/IDB inspection. Don't edit generated WASM or browser source mid-run.
+
+### Editing (Windows CRLF working copy)
+
+- Working-copy text files are CRLF. The file-edit tool cannot match
+  multi-line spans: use single-line anchors, and verify every change
+  with `git diff` as ground truth — the read tool occasionally serves
+  stale views, and edit confirmations alone are not evidence.
+- Scripted edits must preserve CRLF and no-BOM UTF-8, and re-verify
+  anchor text immediately before use (earlier deletions shift later
+  hand-computed indices). Review `git diff` before every commit; for
+  the handoff in particular, never let the Earlier list drop or
+  duplicate items.
