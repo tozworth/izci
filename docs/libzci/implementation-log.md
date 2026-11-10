@@ -2,6 +2,48 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-third slice — flag-gated profile observation facade
+
+Status: **implemented; check/focused-test/gate evidence passed; full matrix deferred**. No worker,
+transport, or default-behavior change (flag-gated Svelte read path only; the
+worker still boots behind `?libzci-profile=1` with old stores as truth). This slice does not
+close A2.
+
+- The 162nd slice (unlogged `f2752286`) made the flag-gated binding readable
+  (`getFlaggedProfileStore()`), but nothing subscribed to it: the binding stayed
+  effectively write-only for the shell, which is exactly the blocker the flag-flip
+  scoping note names ("no UI subscribes to its store ... The blocker is A2f
+  consumers, not the gate"). This slice adds the first A2f consumer seam:
+  - `flagged-binding.ts` is now observable: `onFlaggedBindingChange` notifies
+    on publish/clear (listener errors isolated so a bad facade cannot break
+    `main.ts` publishing); `closeFlaggedBinding` notifies on state change.
+  - New `flagged-observation.ts` exposes `flaggedProfileObservation`, one Svelte
+    readable mirroring the live store unified observation (queue/catalog facades
+    + access + scan) for either binding shape, and the idle observation
+    (`queue`/`catalog` null, `access` `''`, idle scan) when the flag is off.
+    Swaps re-subscribe (old-store updates stop flowing); close resets to idle;
+    the live-store subscription exists only while facade subscribers exist.
+  - New `flagged-observation.test.ts` (7 tests): idle-off, listener
+    notify/throw-isolation/unsubscribe, direct-binding snapshot + catalog
+    propagation, elected owner, elected follower (no worker), swap
+    re-subscription, unsubscribed-reader silence. This slice adds one seam with
+    its test (boundary gate `every libzci seam has a unit test` stays green);
+    no legacy-store imports.
+- No production consumer subscribes yet: components/facade stores adopt this
+  readable in the next cutover slice. `main.ts` needs no change (its existing
+  `setFlaggedBinding` calls now notify).
+
+Evidence on Windows x64 (no device), proportionate per the round objective
+(full matrix deferred to the next behavior-mandating slice):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`flagged-observation`, `flagged-binding`,
+  `profile-observation`, `profile-store`): 14 passed.
+- `npm run test:quality-tools`: 11 passed (seam-test and legacy-decoupling gates green).
+- Deferred this round: full `npm test`, `npm run build`, `quality:architecture`,
+  Helium re-smoke — no default behavior, worker, transport, storage, or audio
+  change warrants them yet; the next subscribing/cutover slice re-runs the matrix.
+
 ## 2026-11-10: A2 hundred-sixty-first slice — scan-batch edge matrix
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
