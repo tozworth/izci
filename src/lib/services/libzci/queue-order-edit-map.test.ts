@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   planOrderEditCommand,
   planRandomizeMoves,
+  planReplaceAllCommands,
   postOrderEditCommand,
-  postRandomizeMoves
+  postRandomizeMoves,
+  postReplaceAll
 } from './queue-order-edit-map';
+import type { TrackItem } from '$lib/types';
 import type { CoreCatalogCommand } from './catalog-commands';
 import type { CoreOwnerClient } from './owner-client';
 import type { CoreQueueCommand } from './queue-commands';
@@ -149,5 +152,60 @@ describe('queue randomize posting step', () => {
       'owner move failed'
     );
     expect(posted).toHaveLength(2);
+  });
+});
+
+function track(id: string): TrackItem {
+  return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 100, lastModified: 1 };
+}
+
+describe('queue replace-all composer', () => {
+  it('plans removes in order then append batches in order', () => {
+    const commands = planReplaceAllCommands([3, 1], [track('a'), track('b')], 'req');
+    expect(commands).toHaveLength(3);
+    expect(commands[0]).toEqual({ kind: 'remove', id: 3 });
+    expect(commands[1]).toEqual({ kind: 'remove', id: 1 });
+    const append = commands[2];
+    if (append?.kind !== 'append') throw new Error('expected append');
+    expect(append.sources.map((source) => source.key)).toEqual(['req/0/0', 'req/0/1']);
+  });
+
+  it('plans empty tracks to removes only and empty inputs to nothing', () => {
+    expect(planReplaceAllCommands([4, 2], [])).toEqual([
+      { kind: 'remove', id: 4 },
+      { kind: 'remove', id: 2 }
+    ]);
+    expect(planReplaceAllCommands([], [])).toEqual([]);
+  });
+
+  it('rejects invalid occurrences, duplicates, and non-arrays', () => {
+    expect(() => planReplaceAllCommands([0], [track('a')])).toThrow('replace-all occurrence');
+    expect(() => planReplaceAllCommands([5, 5], [track('a')])).toThrow('duplicate id');
+    expect(() => planReplaceAllCommands('nope' as never, [track('a')])).toThrow('expected an array');
+    expect(() => planReplaceAllCommands([1], 'nope' as never)).toThrow('expected an array');
+  });
+});
+
+describe('queue replace-all posting step', () => {
+  it('posts removes then appends in order and collects outcomes', async () => {
+    const { client, posted } = stubClient();
+    const outcomes = await postReplaceAll(client, [3, 1], [track('a'), track('b')], 'req');
+    expect(posted).toHaveLength(3);
+    expect(posted[0]).toEqual({ kind: 'remove', id: 3 });
+    expect(posted[1]).toEqual({ kind: 'remove', id: 1 });
+    expect(posted[2]?.kind).toBe('append');
+    expect(outcomes).toEqual([{ revision: 1 }, { revision: 2 }, { revision: 3 }]);
+  });
+
+  it('resolves empty replacements without touching the client', async () => {
+    const { client, posted } = stubClient();
+    await expect(postReplaceAll(client, [], [])).resolves.toEqual([]);
+    expect(posted).toEqual([]);
+  });
+
+  it('propagates failures after earlier commands landed', async () => {
+    const { client, posted } = failingClient(1);
+    await expect(postReplaceAll(client, [3, 1], [track('a')])).rejects.toThrow('owner move failed');
+    expect(posted).toHaveLength(1);
   });
 });
