@@ -21,6 +21,15 @@
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import { filesystem } from '$platform';
   import { toSvelteRating } from '$lib/services/libzci/catalog-snapshot';
+  import {
+    addFlaggedBookmark,
+    queryFlaggedArtwork,
+    queryFlaggedBookmarks,
+    queryFlaggedImageSequence,
+    queryFlaggedLyrics,
+    queryFlaggedRendition,
+    removeFlaggedBookmark
+  } from '$lib/services/libzci/flagged-details';
 
   type RootsState =
     | { status: 'idle' }
@@ -54,7 +63,7 @@
   type CatalogState =
     | { status: 'idle' }
     | { status: 'loading' }
-    | { status: 'ready'; rows: { id: number; title: string; artist: string; favorite: boolean; rating: number | undefined }[] }
+    | { status: 'ready'; rows: { id: number; title: string; artist: string; favorite: boolean; rating: number | undefined; mediaKind: string }[] }
     | { status: 'error'; message: string };
 
   let catalog: CatalogState = { status: 'idle' };
@@ -180,6 +189,121 @@
       catalog = { status: 'idle' };
     }));
   }
+  type DetailsBookmark = { id: number; position: number; label: string };
+  type DetailsState =
+    | { status: 'idle' }
+    | { status: 'loading'; media: number }
+    | {
+      status: 'ready';
+      media: number;
+      lyrics: string[];
+      lyricsError: string | null;
+      artworkUrl: string | null;
+      artworkError: string | null;
+      renditionUrl: string | null;
+      renditionCache: string | null;
+      renditionError: string | null;
+      bookmarks: DetailsBookmark[];
+      sequenceTotal: number | null;
+      sequenceError: string | null;
+    }
+    | { status: 'error'; media: number | null; message: string };
+  let details: DetailsState = { status: 'idle' };
+  let detailsMediaInput = '';
+  let detailsKind = 'audio';
+  let bookmarkPosition = '0';
+  let bookmarkLabel = '';
+  function revokeDetailsUrls(): void {
+    if (details.status !== 'ready') return;
+    if (details.artworkUrl) URL.revokeObjectURL(details.artworkUrl);
+    if (details.renditionUrl) URL.revokeObjectURL(details.renditionUrl);
+  }
+  async function handleLoadDetails(media: number, mediaKind: string): Promise<void> {
+    if (!Number.isSafeInteger(media) || media <= 0) return;
+    if (details.status === 'loading') return;
+    revokeDetailsUrls();
+    detailsKind = mediaKind;
+    details = { status: 'loading', media };
+    try {
+      const [lyrics, artwork, bookmarks] = await Promise.all([
+        queryFlaggedLyrics(media),
+        queryFlaggedArtwork(media),
+        queryFlaggedBookmarks(media)
+      ]);
+      let renditionUrl: string | null = null;
+      let renditionCache: string | null = null;
+      let renditionError: string | null = null;
+      try {
+        const rendition = await queryFlaggedRendition(media, mediaKind === 'image' ? 'image' : 'artwork', 256);
+        renditionUrl = URL.createObjectURL(new Blob([rendition.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+        renditionCache = rendition.cache ?? null;
+      } catch (error) {
+        renditionError = error instanceof Error ? error.message : String(error);
+      }
+      let sequenceTotal: number | null = null;
+      let sequenceError: string | null = null;
+      try {
+        const sequence = await queryFlaggedImageSequence({ collection: 'all' });
+        sequenceTotal = sequence.media.length;
+      } catch (error) {
+        sequenceError = error instanceof Error ? error.message : String(error);
+      }
+      const artworkUrl = artwork
+        ? URL.createObjectURL(new Blob([artwork.bytes as Uint8Array<ArrayBuffer>], { type: artwork.info.mime }))
+        : null;
+      details = {
+        status: 'ready',
+        media,
+        lyrics: lyrics?.lines.map((line) => line.text) ?? [],
+        lyricsError: null,
+        artworkUrl,
+        artworkError: null,
+        renditionUrl,
+        renditionCache,
+        renditionError,
+        bookmarks: bookmarks.map((entry) => ({ id: entry.id, position: entry.position_seconds, label: entry.label })),
+        sequenceTotal,
+        sequenceError
+      };
+    } catch (error) {
+      details = { status: 'error', media, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  function handleLoadDetailsInput(): Promise<void> {
+    const media = Number(detailsMediaInput);
+    if (!Number.isSafeInteger(media) || media <= 0) return Promise.resolve();
+    return handleLoadDetails(media, 'audio');
+  }
+  function handleDetailsFromRow(row: { id: number; mediaKind: string }): Promise<void> {
+    detailsMediaInput = String(row.id);
+    return handleLoadDetails(row.id, row.mediaKind);
+  }
+  async function handleAddBookmark(): Promise<void> {
+    if (details.status !== 'ready' && details.status !== 'error') return;
+    const media = details.media;
+    if (media === null || media <= 0) return;
+    const position = Number(bookmarkPosition);
+    if (!Number.isFinite(position) || position < 0) return;
+    try {
+      await addFlaggedBookmark(media, position, bookmarkLabel);
+      bookmarkLabel = '';
+      catalog = { status: 'idle' };
+      await handleLoadDetails(media, detailsKind);
+    } catch (error) {
+      queueError = error instanceof Error ? error.message : String(error);
+    }
+  }
+  async function handleRemoveBookmark(id: number): Promise<void> {
+    if (details.status !== 'ready') return;
+    const media = details.media;
+    try {
+      await removeFlaggedBookmark(id);
+      catalog = { status: 'idle' };
+      await handleLoadDetails(media, detailsKind);
+    } catch (error) {
+      queueError = error instanceof Error ? error.message : String(error);
+    }
+  }
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
   $: restore = $flaggedRestore;
@@ -193,6 +317,12 @@
     scanToken = null;
     prevScanState = 'idle';
   }
+  $: if (role === 'off' && details.status !== 'idle') {
+    revokeDetailsUrls();
+    details = { status: 'idle' };
+    detailsMediaInput = '';
+    bookmarkLabel = '';
+  }
   $: if (role !== 'off' && catalog.status === 'idle') {
     catalog = { status: 'loading' };
     queryFlaggedCatalog({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 }).then(
@@ -204,7 +334,8 @@
             title: row.metadata.title.trim() || row.source.display_path || `media #${row.id}`,
             artist: row.metadata.artist,
             favorite: row.facts.favorite,
-            rating: toSvelteRating(row.facts.rating)
+            rating: toSvelteRating(row.facts.rating),
+            mediaKind: row.kind
           }))
         };
       },
@@ -361,6 +492,7 @@
     <li>
       <span class="row-title">{row.title}</span>{#if row.artist} <span class="row-artist">{row.artist}</span>{/if}
       <button type="button" disabled={queueWorking} on:click={() => void handleFavorite(row.id, !row.favorite)}>{row.favorite ? $t('options.experimental.unfavorite', { default: 'Unfavorite' }) : $t('options.experimental.favorite', { default: 'Favorite' })}</button>
+      <button type="button" disabled={queueWorking} on:click={() => void handleDetailsFromRow(row)}>{$t('options.experimental.details', { default: 'Details' })}</button>
       <label class="row-artist">{$t('options.experimental.ratingLabel', { default: 'Rating' })}
         <select disabled={queueWorking} value={row.rating?.toString() ?? ''} on:change={(event) => void handleRate(row.id, (event.currentTarget as HTMLSelectElement).value)}>
           <option value="">{$t('options.experimental.clearRating', { default: 'Clear' })}</option>
@@ -387,6 +519,44 @@
     {:else}
   <p class="row-loading">{$t('options.experimental.libraryLoading', { default: 'Loading library…' })}</p>
     {/if}
+  {/if}
+  <h2 class="inspector-title library-title">{$t('options.experimental.detailsConsole', { default: 'Details' })}</h2>
+  <p class="folder-row">
+    <label class="row-artist">{$t('options.experimental.mediaId', { default: 'Media ID' })}
+      <input type="number" min="1" step="1" bind:value={detailsMediaInput} disabled={details.status === 'loading'} />
+    </label>
+    <button type="button" disabled={details.status === 'loading'} on:click={() => void handleLoadDetailsInput()}>{$t('options.experimental.load', { default: 'Load' })}</button>
+  </p>
+  {#if details.status === 'ready'}
+  <dl class="inspector-facts">
+    <div><dt>{$t('options.experimental.lyrics', { default: 'Lyrics' })}</dt><dd>{#if details.lyrics.length === 0}{$t('options.experimental.noLyrics', { default: 'No lyrics' })}{:else}{#each details.lyrics as line}<span>{line}</span><br />{/each}{/if}</dd></div>
+    <div><dt>{$t('options.experimental.artwork', { default: 'Artwork' })}</dt><dd>{#if details.artworkUrl}<img class="details-img" src={details.artworkUrl} alt="" />{:else}{$t('options.experimental.noArtwork', { default: 'No artwork' })}{/if}</dd></div>
+    <div><dt>{$t('options.experimental.rendition', { default: 'Rendition' })}</dt><dd>{#if details.renditionUrl}<img class="details-img" src={details.renditionUrl} alt="" />{#if details.renditionCache}<span class="row-artist">({details.renditionCache})</span>{/if}{:else if details.renditionError}<span class="row-error">{details.renditionError}</span>{:else}<span class="row-loading">{$t('options.experimental.none', { default: '—' })}</span>{/if}</dd></div>
+    <div><dt>{$t('options.experimental.bookmarks', { default: 'Bookmarks' })}</dt><dd>
+      {#if details.bookmarks.length === 0}{$t('options.experimental.noBookmarks', { default: 'No bookmarks' })}
+      {:else}
+      <ul class="library-rows">
+          {#each details.bookmarks as bookmark}
+        <li><span class="row-title">{bookmark.label || `t=${bookmark.position}`}</span> <span class="row-artist">{bookmark.position}s</span> <button type="button" disabled={queueWorking} on:click={() => void handleRemoveBookmark(bookmark.id)}>{$t('options.experimental.remove', { default: 'Remove' })}</button></li>
+          {/each}
+      </ul>
+      {/if}
+      <span class="folder-row">
+        <label class="row-artist">{$t('options.experimental.bookmarkPosition', { default: 'Position (s)' })}
+          <input type="number" min="0" step="0.1" bind:value={bookmarkPosition} disabled={queueWorking} />
+        </label>
+        <label class="row-artist">{$t('options.experimental.bookmarkLabel', { default: 'Label' })}
+          <input type="text" bind:value={bookmarkLabel} disabled={queueWorking} maxlength="120" />
+        </label>
+        <button type="button" disabled={queueWorking} on:click={() => void handleAddBookmark()}>{$t('options.experimental.addBookmark', { default: 'Add bookmark' })}</button>
+      </span>
+    </dd></div>
+    <div><dt>{$t('options.experimental.imageSequence', { default: 'Image sequence' })}</dt><dd>{#if details.sequenceTotal === null}<span class="row-error">{details.sequenceError}</span>{:else}{details.sequenceTotal}{/if}</dd></div>
+  </dl>
+  {:else if details.status === 'loading'}
+  <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
+  {:else if details.status === 'error'}
+  <p class="row-error" role="alert">{details.message}</p>
   {/if}
 </article>
 {/if}
@@ -445,5 +615,10 @@
     gap: 0.5rem;
     align-items: baseline;
     margin: 0.5rem 0;
+  }
+  .details-img {
+    display: block;
+    max-width: 256px;
+    margin: 0.25rem 0;
   }
 </style>

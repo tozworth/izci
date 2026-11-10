@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-third slice — details reads end to end in the inspector
+
+Status: **implemented; full matrix + headless details evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over existing channels; old stores stay the truth). This slice wires the A2d details shell and proves every read.
+
+- New `flagged-details.ts` (`queryFlaggedLyrics` / `queryFlaggedArtwork` / `queryFlaggedRendition(media, kind, maxEdge)` via the details-query composer, `queryFlaggedBookmarks` / `queryFlaggedImageSequence` via the entry-reads composer, `addFlaggedBookmark` / `removeFlaggedBookmark` completing the user-facts poster) with 4 tests on channel fakes. The last "not wired" read maps now have live callers.
+- The inspector gains a Details section (media-ID input plus per-library-row shortcut; lyrics lines, artwork and rendition images via caller-owned object URLs, bookmark list with add form and remove buttons, image-sequence count) with 15 new `en`/`tr` strings (parity green, askew untouched). Library rows carry media kind so renditions pick the `image`/`artwork` path.
+- Headless details evidence via the m3 artwork fixtures scanned from OPFS (throwaway profile, scratch Helium script, deleted after; server reaped): scan `2 added`; lyrics first line `with art`; artwork `image/png` type 3 with all 153,161 bytes equal to the source PNG; rendition 256 → 256×256 and image rendition 128 → 128×128; bookmark add → queried back (`chorus` @ 1.5 s) → removed → empty; image sequence `[png]`. Zero page/console errors.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5226):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 331 files / 1,991 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,624.82 KiB).
+- Headless Helium details probe: DETAILS PASS (scan, lyrics, artwork bytes, both renditions, bookmark lifecycle, sequence, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-second slice — scan probe handoff fix plus headless managed-scan evidence
 
 Status: **implemented; full matrix + headless scan evidence passed**. No transport, persistence-default, or audio change (one worker message field, one pool guard, one regression test; old stores stay the truth). This slice closes the A2c scan-execution gap headless.
