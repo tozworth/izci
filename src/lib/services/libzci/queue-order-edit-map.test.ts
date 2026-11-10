@@ -155,6 +155,74 @@ describe('queue randomize posting step', () => {
   });
 });
 
+/** Deterministic PRNG for shuffle invariant cases. */
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Reference Fisher-Yates, independent of the seam under test. */
+function referenceShuffle(ids: number[], draws: number[]): number[] {
+  const order = [...ids];
+  let cursor = 0;
+  for (let index = order.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(draws[cursor++]! * (index + 1));
+    const upper = order[index]!;
+    order[index] = order[swapIndex]!;
+    order[swapIndex] = upper;
+  }
+  return order;
+}
+
+/**
+ * Core-faithful queue model: remove-then-insert at the target index with
+ * the pre-remove length bound (mirrors `profile.rs` `Move`, which the
+ * Svelte seam must agree with for shuffles to land).
+ */
+function applyCoreMove(model: number[], id: number, index: number): void {
+  const at = model.indexOf(id);
+  if (at === -1) throw new Error(`unknown occurrence ${String(id)}`);
+  if (index >= model.length) throw new Error('move index out of range');
+  model.splice(at, 1);
+  model.splice(index, 0, id);
+}
+
+describe('queue randomize model invariants', () => {
+  it('lands the Fisher-Yates order through posted moves for many seeds and sizes', async () => {
+    for (const seed of [1, 7, 42, 1234, 99999]) {
+      for (const size of [0, 1, 2, 3, 5, 10, 40]) {
+        const ids = Array.from({ length: size }, (_, index) => index + 1);
+        const draws: number[] = [];
+        const source = mulberry32(seed);
+        for (let draw = 0; draw < Math.max(size, 1); draw += 1) draws.push(source());
+        let cursor = 0;
+        const posted: CoreQueueCommand[] = [];
+        const model = [...ids];
+        const client = {
+          queue: (command: CoreQueueCommand) => {
+            posted.push(command);
+            if (command.kind !== 'move') throw new Error('expected only move commands');
+            applyCoreMove(model, command.id, command.index);
+            return Promise.resolve({ revision: posted.length });
+          },
+          catalog: (_command: CoreCatalogCommand) => {
+            throw new Error('order edits post queue-channel only');
+          }
+        } as unknown as CoreOwnerClient;
+        const outcomes = await postRandomizeMoves(client, ids, () => draws[cursor++]!);
+        expect(model).toEqual(referenceShuffle(ids, draws));
+        expect(outcomes).toHaveLength(posted.length);
+      }
+    }
+  });
+});
+
 function track(id: string): TrackItem {
   return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 100, lastModified: 1 };
 }

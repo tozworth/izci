@@ -2,6 +2,46 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-fiftieth slice — shuffle model invariants
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or production-behavior changes (test-only hardening of the
+slice-147 shuffle composer against the real core move semantics; no src
+changes). This slice does not close A2.
+
+- Verified the Svelte shuffle composition against the actual Rust core
+  (`profile.rs` `Move`: require id, bounds-check `index` against the
+  pre-remove length, remove-then-insert at index) — exactly the
+  remove-then-insert simulation the composer relies on, so posted `move`
+  batches land the Fisher-Yates order with no drift between the Svelte
+  and core meanings of an absolute index.
+- Added a model-based invariant test: a core-faithful queue model applies
+  every posted command, and across 5 seeds × 7 sizes (0–40 occurrences)
+  the model always equals an independently computed reference shuffle
+  with matching outcome counts — covering the composition end to end
+  rather than one pinned example. This also closes the one untested
+  seam-adjacent question left open: randomize no longer has any
+  example-only coverage.
+- Seams stay at ~129 files; no new seam, no production-code change.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-order-edit-map`): 19 passed.
+- Full verification rerun 2026-11-10 (slice 150): `npm test` 319 files /
+  1878 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.14 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-forty-ninth slice — finish_scan single-envelope contract
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
