@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `c13e469c` (`Pin transport-guard edge matrix for A2`); prior `1d0a386b` pinned play-counts failure paths.
+- Implementation commit: `d8950e89` (`Pin capability-keys edge matrix for A2`); prior `c13e469c` pinned transport-guard edge matrix.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,28 +61,28 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 156th slice: transport-guard edge matrix):
-  `npm run check` 0/0, `npm test` 319 files / 1,902 pass,
+- Last evidence (2026-11-10 round, 157th slice: capability-keys edge matrix):
+  `npm run check` 0/0, `npm test` 319 files / 1,908 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Every command passes when granted; bypasses stay
-  unconditional; play restores first and controls deny otherwise, with the
-  access detail as reason — the A2f transport-gating item, Svelte side.
-  Earlier: transport-guard edge matrix, play-counts
-  failure paths, normalization failure paths, profile-binding failure paths,
-  rendition-cache load invariants, foundation lifecycle, hygiene audit,
-  pagehide-teardown live evidence, two-document election live evidence,
-  settings-persistence live evidence, OPFS-reopen re-evidence, rendition-cache
-  live evidence, offline-launch re-evidence, console audit, play-count routing
-  note, live-binding evidence, tooling notes, kind-groups probe,
-  post-change sweep, ratings probe, wire-encoding contract, playback-stall
+  (182 precache entries). Key and request budgets hold; indices,
+  requests, digests, and composed scan keys reject over-budget input;
+  key spaces stay disjoint — the A2c file-access item, Svelte side.
+  Earlier: capability-keys edge matrix, transport-guard edge
+  matrix, play-counts failure paths, normalization failure paths,
+  profile-binding failure paths, rendition-cache load invariants,
+  foundation lifecycle, hygiene audit, pagehide-teardown live evidence,
+  two-document election live evidence, settings-persistence live
+  evidence, OPFS-reopen re-evidence, rendition-cache live evidence,
+  offline-launch re-evidence, console audit, play-count routing note,
+  live-binding evidence, tooling notes, kind-groups probe, post-change
+  sweep, ratings probe, wire-encoding contract, playback-stall
   localization, headless-playback boundary, shuffle model invariants,
-  finish_scan contract, navigation probe, image-sequence probe, extended-gates
-  sweep, reads probe, queue-mutation probe, replace-all composer,
-  randomize composer, shared validator, artwork probe, lyrics probe,
-  groups fix + live proof, restore-flow composer,
-  scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
-  tick-run composer, checkpoint posting,
-  settings-sync posting,
+  finish_scan contract, navigation probe, image-sequence probe,
+  extended-gates sweep, reads probe, queue-mutation probe, replace-all
+  composer, randomize composer, shared validator, artwork probe, lyrics
+  probe, groups fix + live proof, restore-flow composer, scan-call probe,
+  catalog-lifecycle probe, checkpoint/settings probe, tick-run composer,
+  checkpoint posting, settings-sync posting,
   settings-toggle posting, output-level posting, queue up-next
   posting, queue navigation posting, queue order-edit posting,
   managed-root posting, user-facts posting, catalog-add posting,
