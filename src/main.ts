@@ -15,9 +15,9 @@ import './oda/oda.css';
 import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
 import { createProfileBinding, isProfileBindingEnabled } from '$lib/services/libzci/profile-binding';
-import { createElectedProfileBinding, type ElectedBinding } from '$lib/services/libzci/elected-binding';
+import { createElectedProfileBinding } from '$lib/services/libzci/elected-binding';
 import { spawnProfileOwnerWorker } from '$lib/services/libzci/profile-owner';
-import type { ProfileBinding } from '$lib/services/libzci/profile-binding';
+import { closeFlaggedBinding, setFlaggedBinding } from '$lib/services/libzci/flagged-binding';
 
 if (import.meta.env.PROD) {
   void registerAppServiceWorker().catch(error => console.error('Could not register service worker.', error));
@@ -34,10 +34,8 @@ initLogging();
 // persistence yet. Old queue/library stores remain the truth until cutover.
 // Behind the flag, the elected binding holds one Web Lock per profile so two
 // documents cannot split-brain OPFS/SQLite; only the elected owner spawns the
-// worker, followers fail fast until request forwarding lands. When election
+// worker, followers forward through the election channel. When election
 // APIs are unavailable, fall back to the direct binding (today's behavior).
-type FlaggedBinding = ElectedBinding | ProfileBinding | null;
-let flaggedBinding: FlaggedBinding = null;
 if (isProfileBindingEnabled()) {
   const locks = (navigator as Navigator & { locks?: { request: (...args: never[]) => Promise<void> } }).locks;
   const channelAvailable = typeof BroadcastChannel !== 'undefined';
@@ -59,19 +57,19 @@ if (isProfileBindingEnabled()) {
       onError: (error) => console.error('libzci profile binding failed.', error)
     })
       .then((binding) => {
-        flaggedBinding = binding;
+        setFlaggedBinding(binding);
       })
       .catch((error) => {
         console.error('libzci elected binding failed; falling back to direct binding.', error);
         try {
-          flaggedBinding = createProfileBinding('default');
+          setFlaggedBinding(createProfileBinding('default'));
         } catch (fallbackError) {
           console.error('libzci profile binding failed.', fallbackError);
         }
       });
   } else {
     try {
-      flaggedBinding = createProfileBinding('default');
+      setFlaggedBinding(createProfileBinding('default'));
     } catch (error) {
       console.error('libzci profile binding failed.', error);
     }
@@ -80,7 +78,7 @@ if (isProfileBindingEnabled()) {
     'pagehide',
     () => {
       try {
-        flaggedBinding?.close();
+        closeFlaggedBinding();
       } catch {
         // Best effort: terminating below still releases local requests.
       }
