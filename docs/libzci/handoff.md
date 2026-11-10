@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `a0ea71b5` (`Fix catalog_groups double-encoding
-  for A2`); prior `1c095851` pinned the restore-flow execution composer.
+- Implementation commit: `008a6baf` (`Record A2 lyrics positive-path live
+  evidence`); prior `a0ea71b5` fixed the catalog_groups double-encoding.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,7 +60,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 145th slice: groups fix + live proof):
+- Last evidence (2026-11-10 round, lyrics positive-path live probe):
   `npm run check` 0/0, `npm test` 319 files / 1,864 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke on production `dist/`
@@ -68,9 +68,13 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `Add files` renders, file-input accept covers
   `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, `profile-owner.worker-*.js`
   requested with one alive worker target, OPFS root holds `izci-v1`;
-  zero page/console errors across three consecutive runs — plus a live
-  query probe proving the fix (genre/artist rollups, paging, title
-  search, empty favorites, zero errors). Earlier: restore-flow composer,
+  zero page/console errors across three consecutive runs. Separately,
+  headless Helium drove the production worker under a throwaway profile
+  with an ffmpeg-tagged Opus: ingest `[1]`, `catalog add` (media 1), then
+  the `lyrics` job returns 2 timestamped lines from the embedded tags —
+  the positive path (coverless fixtures only showed null); zero
+  worker/page/console errors. LYRICS PASS on the first run. Earlier:
+  groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
   settings-sync posting,
