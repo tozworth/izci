@@ -2,6 +2,48 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 ratings/album-groups live evidence — rate/clear echo end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `rateprobe<ts>` profile: ingested two real files, `catalog
+  add`ed two audio rows with distinct albums, then ran the remaining
+  unevidenced paths — `catalog_groups` with `by: 'album'`, the `rate`
+  catalog command, and a facts re-read via `catalog_query` after each
+  mutation.
+- Results: add at catalog revision 1 with media `[1, 2]`; album groups
+  return two groups with keys naming both albums and one row each; `rate`
+  (8) lands at catalog revision 2 with the re-queried row facts echoing
+  `rating: 8`; `rate` (0) lands at revision 3 with facts back at
+  `rating: 0` (the 0-clears semantic holds live). Zero worker, page, and
+  console errors throughout. RATE PASS on the first run. This closes the
+  last headless-reachable catalog read/write paths: every catalog command
+  (`add`, `favorite`, `rate`, `bookmark`, `remove_bookmark`, `remove`,
+  `remove_root`, `root`, `begin_scan`, `cancel_scan`) and every query
+  shape (all/library/favorites/search/paging, artist/genre/album/kind
+  filters, artist/genre/album groups, collections, image rows, captured
+  sequences) is now live-evidenced. The probe script lived under the
+  crude-pwa harness and was deleted after the run.
+- Limits: `finish_scan` still needs scan-staged rows (genuine FSA
+  handles); managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium rates probe: RATE PASS (album groups name both albums
+  with one row each, rate 8 echoes, rate 0 clears, zero worker/page/
+  console errors).
+
 ## 2026-11-10: A2 hundred-fifty-first slice — worker→core wire-encoding contract
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
