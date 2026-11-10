@@ -186,6 +186,79 @@ describe('transport checkpoint sync', () => {
     stop();
   });
 
+  it('bypasses the throttle on same-track seek jumps', async () => {
+    const posted: unknown[] = [];
+    fakes('/music/one.mp3', posted);
+    const fake = {
+      snapshot: writable(snapshot({ currentTime: 10 })),
+      track: writable<TrackItem | null>(track('/music/one.mp3'))
+    };
+    const stop = startTransportCheckpointSync(fake, THROTTLE_MS);
+    await settle();
+    expect(posted).toHaveLength(1);
+    // A small step inside the window stays throttled; the synchronous jump
+    // past it bypasses the fresh window and posts at once.
+    fake.snapshot.set(snapshot({ currentTime: 11 }));
+    fake.snapshot.set(snapshot({ currentTime: 60 }));
+    await settle();
+    expect(posted).toHaveLength(3);
+    expect(posted[1]).toMatchObject({ kind: 'checkpoint', position_seconds: 11 });
+    expect(posted[2]).toMatchObject({ kind: 'checkpoint', position_seconds: 60 });
+    stop();
+  });
+
+  it('posts one final checkpoint when the track unloads', async () => {
+    const posted: unknown[] = [];
+    fakes('/music/one.mp3', posted);
+    const fake = {
+      snapshot: writable(snapshot({ currentTime: 10 })),
+      track: writable<TrackItem | null>(track('/music/one.mp3'))
+    };
+    const stop = startTransportCheckpointSync(fake, THROTTLE_MS);
+    await settle();
+    expect(posted).toHaveLength(1);
+    fake.snapshot.set(snapshot({ currentTime: 14 }));
+    await settle();
+    expect(posted).toHaveLength(2);
+    // Unload inside a fresh window still reports the last known position
+    // once, on the next snapshot; further idle snapshots stay silent.
+    fake.track.set(null);
+    fake.snapshot.set(snapshot({ state: 'idle', currentTime: 14 }));
+    await settle();
+    expect(posted).toHaveLength(3);
+    expect(posted[2]).toMatchObject({ kind: 'checkpoint', position_seconds: 14 });
+    fake.snapshot.set(snapshot({ state: 'idle', currentTime: 14 }));
+    await settle();
+    expect(posted).toHaveLength(3);
+    stop();
+  });
+
+  it('posts the outgoing track on switches and skips diverged finals', async () => {
+    const posted: unknown[] = [];
+    fakes('/music/one.mp3', posted);
+    const fake = {
+      snapshot: writable(snapshot({ currentTime: 10 })),
+      track: writable<TrackItem | null>(track('/music/one.mp3'))
+    };
+    const stop = startTransportCheckpointSync(fake, 10_000);
+    await settle();
+    expect(posted).toHaveLength(1);
+    // Core still points at the old track: its tail position is reported.
+    fake.track.set(track('/music/two.mp3'));
+    fake.snapshot.set(snapshot({ currentTime: 1 }));
+    await settle();
+    expect(posted).toHaveLength(2);
+    expect(posted[1]).toMatchObject({ kind: 'checkpoint', position_seconds: 10 });
+    // While diverged, nothing posts for the new track.
+    fake.snapshot.set(snapshot({ currentTime: 5 }));
+    await settle();
+    expect(posted).toHaveLength(2);
+    stop();
+    // A diverged unload reports nothing (no corruption, no spam).
+    const postedAfterStop = posted.length;
+    expect(postedAfterStop).toBe(2);
+  });
+
   it('drops a pending trailing push on stop', async () => {
     const posted: unknown[] = [];
     fakes('/music/one.mp3', posted);

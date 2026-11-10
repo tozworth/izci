@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-third slice — checkpoint event edges (seek jumps, unload finals)
+
+Status: **implemented; full matrix + headless edge evidence passed**. No transport, persistence-default, or audio change (same flag-gated observer, same queue channel; the Ended advance stays with legacy). This slice completes the checkpoint half of the transport loop: seeks no longer wait out the throttle, and unloads no longer drop the tail position.
+
+- `transport-checkpoint-sync.ts` gains same-track seek-jump bypasses (>5 s jumps post at once) and one-shot unload/track-switch finals (last known position posts when the core current still matches it, then is forgotten; diverged finals stay silent). 3 new tests (bypass, unload final + one-shot silence, switch final + divergence silence). No entry-point, UI, or i18n changes.
+- Headless evidence (scratch Helium script, deleted after; server reaped): ingest 2 fixtures, `Live: 0s` holds across 6 s idle with zero page/console errors — the gate stays silent with no transport, as designed; the post path (progress, bypass, finals) is unit-proven. SMOKE PASS with the same headless limit as the 181st slice (no audio → no motion; headed proof of live movement remains open).
+- Full-matrix note: one unrelated network-sensitive integration test failed under parallel load; green on the clean re-run with no code changed.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5245):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 339 files / 2,042 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,658.10 KiB).
+- Headless Helium checkpoint-edge probe: EDGE PASS (silent when idle, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-eighty-second slice — queue reorder completes the queue command set
 
 Status: **implemented; full matrix + headless reorder evidence passed**. No transport, persistence-default, or audio change (one experiment-scoped order action over the existing queue channel; old stores stay the truth). This slice wires the last unwired queue command: single-occurrence `move` now has a live caller, so every `QueueCommand` kind has a pinned posting path.
@@ -17,6 +32,7 @@ Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, 
 - `npm run build` passes (177 precache entries, 19,657.81 KiB).
 - Headless Helium reorder probe: MOVE PASS (order flips live, zero page/console errors).
 ## 2026-11-10: A2 hundred-eighty-first slice — live transport position syncs into the core queue load
+
 
 Status: **implemented; full matrix + headless checkpoint evidence passed**. No transport, persistence-default, or audio change (additive flag-gated observer over the existing queue `checkpoint` channel; the Ended advance stays with the legacy controller and no legacy behavior changes when the flag is off). This slice starts the A2f transport cutover: the main-window transport now reports its timeline into the durable core position.
 
