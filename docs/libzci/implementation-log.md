@@ -2,6 +2,36 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 two-document election live evidence — single owner, no split-brain
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probes deleted after the runs). This note does not close A2.
+
+- Opened two pages in the same browser context (shared storage
+  partition and BroadcastChannel scope) with `?libzci-profile=1` in
+  headless Helium and counted live `profile-owner.worker` targets via
+  CDP: one alive worker after the first page, still exactly one after
+  the second page loads — the elected binding makes the second
+  document defer instead of spawning a rival owner. Zero page/console
+  errors on both documents. ELECTION PASS on the first run. This
+  directly evidences the A2c one-profile-owner requirement live: no
+  split-brain workers, no OPFS write contention surface, no follower
+  crash. The earlier two-document handoff evidence stands, now
+  re-confirmed against the current build. The probe scripts lived under
+  the crude-pwa harness and were deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium election probe (two same-context documents): 1 owner
+  worker after page A, still 1 after page A+B; zero page/console
+  errors. Standard re-smoke ×3: SMOKE PASS ×3.
+
 ## 2026-11-10: A2 flag-flip scoping — the gate is one function, consumers are the blocker
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
