@@ -1,5 +1,8 @@
 import type { RepeatMode } from '$lib/types';
-import type { SvelteSettingsSnapshot } from './settings-mapping';
+import { buildSettingsCommand } from './queue-commands';
+import { executeOwnerCommand } from './owner-command-dispatch';
+import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
+import { svelteSettingsToCore, type SvelteSettingsSnapshot } from './settings-mapping';
 
 /**
  * Settings-toggle intent dispatcher for the A2 Svelte adoption.
@@ -17,10 +20,18 @@ import type { SvelteSettingsSnapshot } from './settings-mapping';
  * - `toggleRestartOnPrevious` (current flag) → flipped flag (the row mapper
  *   turns enabled into 3 s and disabled into 600 s).
  *
- * Pure: no stores, no posting, no rows. `applySettingsToggle` folds the
- * result into a snapshot so the existing chain (`svelteSettingsToCore` →
- * `buildSettingsCommand` → `SettingsSync`) carries it; not wired into
- * production yet.
+ * Pure planning: no stores, no posting, no rows — except the posting step
+ * below. `applySettingsToggle` folds the result into a snapshot so the
+ * existing chain (`svelteSettingsToCore` → `buildSettingsCommand` →
+ * `SettingsSync`) carries it. Not wired into production yet.
+ *
+ * The posting step (`postSettingsToggle`) runs the full toggle → snapshot
+ * → row → command path and posts the single `settings` command through
+ * `executeOwnerCommand` — the complete intent → outcome path in one call
+ * so future playback UI cannot bypass validation, skip the row mapping,
+ * or hand-route the channel (`settings` is queue-channel per the router).
+ * Planning validation throws before anything posts; the caller's snapshot
+ * is never mutated.
  */
 
 export type SettingsToggleIntent =
@@ -37,6 +48,22 @@ function checkFlag(value: boolean, field: string): void {
   if (typeof value !== 'boolean') {
     throw new Error(`Invalid settings toggle ${field}: expected boolean, got ${String(value)}`);
   }
+}
+
+/**
+ * Plan one settings-toggle intent against a snapshot and post the resulting
+ * `settings` command through the owner client, returning the owner outcome.
+ * Planning validation throws before anything posts; the snapshot is copied,
+ * never mutated.
+ */
+export async function postSettingsToggle(
+  client: CoreOwnerClient,
+  snapshot: SvelteSettingsSnapshot,
+  intent: SettingsToggleIntent
+): Promise<CoreProfileOutcome> {
+  const toggled = applySettingsToggle(snapshot, planSettingsToggle(intent));
+  const command = buildSettingsCommand(svelteSettingsToCore(toggled));
+  return (await executeOwnerCommand(client, command)) as CoreProfileOutcome;
 }
 
 /**

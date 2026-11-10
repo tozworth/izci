@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildSettingsCommand } from './queue-commands';
-import { applySettingsToggle, planSettingsToggle } from './settings-toggle-map';
+import { buildSettingsCommand, type CoreQueueCommand } from './queue-commands';
+import type { CoreCatalogCommand } from './catalog-commands';
+import type { CoreOwnerClient } from './owner-client';
+import { applySettingsToggle, planSettingsToggle, postSettingsToggle } from './settings-toggle-map';
 import { svelteSettingsToCore, type SvelteSettingsSnapshot } from './settings-mapping';
 
 function snapshot(): SvelteSettingsSnapshot {
@@ -93,5 +95,52 @@ describe('settings-toggle snapshot applier', () => {
 
   it('rejects unknown toggle results', () => {
     expect(() => applySettingsToggle(snapshot(), { setting: 'volume' } as never)).toThrow('toggle result');
+  });
+});
+
+/** Stub owner client: records queue commands, refuses the catalog channel. */
+function stubClient() {
+  const posted: CoreQueueCommand[] = [];
+  const client = {
+    queue: (command: CoreQueueCommand) => {
+      posted.push(command);
+      return Promise.resolve({ revision: posted.length });
+    },
+    catalog: (_command: CoreCatalogCommand) => {
+      throw new Error('settings post queue-channel only');
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('settings-toggle posting step', () => {
+  it('posts shuffle and repeat toggles as queue-channel settings commands', async () => {
+    const { client, posted } = stubClient();
+    const before = snapshot();
+    const shuffleOutcome = await postSettingsToggle(client, before, { action: 'toggleShuffle', shuffle: false });
+    const repeatOutcome = await postSettingsToggle(client, before, { action: 'cycleRepeat', repeatMode: 'off' });
+    expect(posted).toHaveLength(2);
+    const first = posted[0];
+    const second = posted[1];
+    if (first?.kind !== 'settings' || second?.kind !== 'settings') throw new Error('expected settings');
+    expect(first.settings.shuffle).toBe(true);
+    expect(first.settings.repeat).toBe('off');
+    expect(second.settings.shuffle).toBe(false);
+    expect(second.settings.repeat).toBe('all');
+    expect(shuffleOutcome).toEqual({ revision: 1 });
+    expect(repeatOutcome).toEqual({ revision: 2 });
+    // The caller's snapshot is never mutated by posting.
+    expect(before.queuePlaybackOptions).toEqual({ shuffle: false, repeatMode: 'off' });
+  });
+
+  it('validates before posting anything', async () => {
+    const { client, posted } = stubClient();
+    await expect(
+      postSettingsToggle(client, snapshot(), { action: 'toggleShuffle', shuffle: 1 as never })
+    ).rejects.toThrow('shuffle');
+    await expect(postSettingsToggle(client, snapshot(), { action: 'resetAll' } as never)).rejects.toThrow(
+      'settings-toggle intent'
+    );
+    expect(posted).toEqual([]);
   });
 });
