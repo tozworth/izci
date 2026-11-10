@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `dd2cfabd` (`Pin shared group-by validator
-  for A2`); prior `2fa2f878` recorded artwork positive-path live evidence.
+- Implementation commit: `2317afff` (`Pin randomize shuffle composer
+  for A2`); prior `dd2cfabd` pinned the shared group-by validator.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -49,8 +49,9 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   toggle→snapshot→row→command chain, the tick→dispatch→post chain, and
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
-  user-facts, managed-root, queue order-edit, queue navigation, and
-  queue up-next (single + batch), output-level, settings-toggle,
+  user-facts, managed-root, queue order-edit (single + shuffle),
+  queue navigation, queue up-next (single + batch), output-level,
+  settings-toggle,
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
@@ -60,8 +61,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 146th slice: shared validator):
-  `npm run check` 0/0, `npm test` 319 files / 1,864 pass,
+- Last evidence (2026-11-10 round, 147th slice: randomize composer):
+  `npm run check` 0/0, `npm test` 319 files / 1,870 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke on production `dist/`
   with `?libzci-profile=1` (fresh temp profile, muted): title `izci`,
@@ -72,7 +73,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   replaces the no-op group-by serializer (whose output every caller
   discarded) with a shared allowlist validator at all six Svelte/forward/
   protocol/worker boundaries, with bare pass-through and no-core-contact
-  rejection pinned in tests. Earlier: artwork probe, lyrics probe,
+  rejection pinned in tests. Earlier: shared validator, artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
