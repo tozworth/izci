@@ -10,8 +10,8 @@ import { validatePlayCountSnapshot, type CorePlayCountSnapshot } from './play-co
  * (`WebEngine.snapshot()` carries `normalization`, `normalization_revision` and
  * `play_counts`; see the crude `protocol.ts` `Snapshot` and
  * `engine-worker.ts` gain-schedule key). The Svelte `CoreSnapshot` transport type
- * historically dropped those fields, so play-count/normalization sync from
- * observations had no typed contract.
+ * now carries them as optional typed fields (older snapshots/tests omit
+ * them); present values are validated below before reaching stores/bridges.
  *
  * This module pins the document-side extraction without owning policy:
  *
@@ -51,22 +51,22 @@ export function extractEngineObservation(snapshot: CoreSnapshot): CoreEngineObse
   let normalizationRevision: number | null = null;
   let playCounts: CorePlayCountSnapshot | null = null;
 
-  const rawNormalization = (snapshot as { normalization?: unknown }).normalization;
+  const rawNormalization = snapshot.normalization;
   if (rawNormalization !== undefined && rawNormalization !== null) {
-    validateCoreNormalization(rawNormalization as CoreNormalization);
-    normalization = rawNormalization as CoreNormalization;
+    validateCoreNormalization(rawNormalization);
+    normalization = rawNormalization;
   }
 
-  const rawRevision = (snapshot as { normalization_revision?: unknown }).normalization_revision;
+  const rawRevision = snapshot.normalization_revision;
   if (rawRevision !== undefined && rawRevision !== null) {
     validateNormalizationRevision(rawRevision);
-    normalizationRevision = rawRevision as number;
+    normalizationRevision = rawRevision;
   }
 
-  const rawCounts = (snapshot as { play_counts?: unknown }).play_counts;
+  const rawCounts = snapshot.play_counts;
   if (rawCounts !== undefined && rawCounts !== null) {
-    validatePlayCountSnapshot(rawCounts as CorePlayCountSnapshot);
-    playCounts = rawCounts as CorePlayCountSnapshot;
+    validatePlayCountSnapshot(rawCounts);
+    playCounts = rawCounts;
   }
 
   return { normalization, normalizationRevision, playCounts };
