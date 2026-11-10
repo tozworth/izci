@@ -2,6 +2,49 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 checkpoint/settings live evidence — queue commands end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `checkpointprobe<ts>` profile: spawned the worker in-page,
+  ingested a real `stereo.opus` fixture (ephemeral source, live File kept
+  in the worker map), then posted a `checkpoint` queue command
+  (`position_seconds` 12.5) and a full `settings` queue command row
+  (shuffle, `all` repeat, 3 s restart, 0.5 volume, track RG +1.5 dB, 45 s
+  play-count threshold).
+- Results: ingest appended `[1]`; checkpoint outcome at queue revision 3;
+  settings outcome at queue revision 4 with the published snapshot echoing
+  the full row verbatim; `restore` returns the occurrence-1 load with
+  `position_seconds` 12.5 (the checkpoint position carried into the
+  reported load) and `autoplay` false. Zero worker, page, and console
+  errors throughout. CHECKPOINT PASS on the first run.
+- Probe-side lessons (no app behavior involved): the chunk must be spawned
+  as `{ type: 'module' }` (classic construction fails on its ESM syntax —
+  the app does the same), and a first-load service-worker takeover can
+  reload the page mid-probe, so the script settles after load and retries
+  the atomic in-page run on navigation errors with a fresh profile name.
+  The probe script lived under the crude-pwa harness and was deleted after
+  the run.
+- Limits: managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap. This evidences the slice 140/142 posting seams
+  live; unit-level posting coverage is in their slices.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,859 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium checkpoint probe: CHECKPOINT PASS (ingest [1] +
+  checkpoint rev 3 + settings rev 4 with verbatim row echo + restore
+  occurrence 1 at 12.5 s, zero worker/page/console errors).
+
 ## 2026-11-10: A2 hundred-forty-third slice — document tick run composer
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
