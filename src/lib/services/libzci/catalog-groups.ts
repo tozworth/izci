@@ -9,8 +9,8 @@ import type { LibraryGroupViewId } from '$lib/types';
  * to core groupings. Svelte-only groupings (years, folders) have no core
  * equivalent and stay shell-side; `formats` maps to core `kind`.
  *
- * Wire shapes mirror the Rust `#[serde(rename_all = "snake_case")]`
- * `CatalogGroupBy` and `CatalogGroupPage`.
+ * Wire values mirror the Rust `#[serde(rename_all = "snake_case")]`
+ * `CatalogGroupBy`; page shapes mirror `CatalogGroupPage`.
  */
 
 export type CoreCatalogGroupBy = 'artist' | 'album' | 'genre' | 'kind';
@@ -88,7 +88,14 @@ export function validateCatalogGroupPage(page: CoreCatalogGroupPage): void {
   }
 }
 
-/** Serialize the group-by selector for the owner-worker `catalog_groups` channel. */
-export function serializeCatalogGroupBy(by: CoreCatalogGroupBy): string {
-  return JSON.stringify(by);
+/**
+ * Validate a group-by selector against the core allowlist. The owner
+ * channels carry the bare variant on the wire (the core binding JSON-wraps
+ * it itself) — this gate, not a serializer, is what keeps typo'd selectors
+ * from reaching the worker or core.
+ */
+export function validateCatalogGroupBy(by: unknown): asserts by is CoreCatalogGroupBy {
+  if (by !== 'artist' && by !== 'album' && by !== 'genre' && by !== 'kind') {
+    throw new Error(`Invalid catalog group-by: ${String(by)}`);
+  }
 }

@@ -1,7 +1,7 @@
 import { serializeQueueCommand, validateQueueRequestId } from './queue-commands';
 import { serializeCatalogCommand } from './catalog-commands';
 import { serializeCatalogQuery } from './catalog-query';
-import { serializeCatalogGroupBy } from './catalog-groups';
+import { validateCatalogGroupBy } from './catalog-groups';
 import { validateBookmarkTarget } from './bookmarks';
 import { validateScanPlan, validateManagedRoot, SCAN_MAX_ID, SCAN_MAX_TOKEN } from './scan-roots';
 import { validateImageSequence } from './image-sequence';
@@ -132,7 +132,7 @@ export function validateDocumentMessage(message: { type: string; [key: string]: 
       checkRequest(message.request);
       break;
     case 'catalog_groups':
-      serializeCatalogGroupBy(message.by as never);
+      validateCatalogGroupBy(message.by);
       serializeCatalogQuery(message.query as never);
       checkRequest(message.request);
       break;

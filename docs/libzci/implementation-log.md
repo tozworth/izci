@@ -43,6 +43,48 @@ flag-gated smoke):
   OPFS root holds `izci-v1`, zero page/console errors across three
   consecutive SMOKE PASS runs.
 
+## 2026-11-10: A2 hundred-forty-sixth slice — shared group-by validator
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (validation hardening across six
+seams; bindings untouched). This slice does not close A2.
+
+- Audited the group-by validation chain after the slice-145 encoding fix:
+  the worker now passes the bare variant, but the Svelte-side
+  `serializeCatalogGroupBy` helper it replaced never validated anything —
+  and five call sites (browse-map, owner-client, forwarded-request,
+  profile-protocol, and the old worker route) invoked it as if it did.
+  The real allowlist lived only in `planCatalogBrowse` plus (since 145)
+  the worker route, so a typo'd selector from any other caller would
+  travel to the request table and fail only at core.
+- Replaced the misleading serializer with `validateCatalogGroupBy`
+  (single allowlist, same `Invalid catalog group-by` message so existing
+  tests hold) in `catalog-groups.ts`; removed the now-unused export and
+  its JSON-output test. Swapped all five call sites to the validator —
+  including the worker route, replacing the slice-145 inline check — and
+  pinned the bare pass-through plus rejection-without-core-contact in the
+  handler tests and an owner-client no-post rejection case.
+- Seams stay at ~129 files; the export count drops by one (no new seam).
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (groups, browse, owner-client, forwarded-request,
+  profile-protocol, owner-handlers): 42 passed.
+- Full verification rerun 2026-11-10 (slice 146): `npm test` 319 files /
+  1864 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.14 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 artwork positive-path live evidence — embedded cover end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,

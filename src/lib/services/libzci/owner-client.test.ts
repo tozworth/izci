@@ -384,9 +384,18 @@ describe('core owner client', () => {
     );
     expect(posted).toHaveLength(1);
     expect(posted[0].type).toBe('catalog_groups');
+    expect((posted[0] as { by: unknown }).by).toBe('artist');
     const page = { revision: 41, total: 1, groups: [{ key: ['Artist A'], count: 12 }] };
     client.handleMessage({ type: 'result', request: (posted[0] as { request: string }).request, value: page });
     await expect(pending).resolves.toEqual(page);
+    await expect(
+      client.queryGroups(
+        'decade' as never,
+        { collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 100 },
+        'bad-by'
+      )
+    ).rejects.toThrow('group-by');
+    expect(posted).toHaveLength(1);
 
     const invalid = client.queryGroups(
       'album',

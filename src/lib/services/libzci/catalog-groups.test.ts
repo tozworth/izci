@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   coreGroupByForLibraryView,
   isCatalogGroupPageStale,
-  serializeCatalogGroupBy,
+  validateCatalogGroupBy,
   validateCatalogGroupPage,
   type CoreCatalogGroupPage
 } from './catalog-groups';
@@ -27,8 +27,13 @@ describe('core catalog groups boundary', () => {
     expect(coreGroupByForLibraryView('folders')).toBeNull();
   });
 
-  it('pins the wire value and validates pages', () => {
-    expect(JSON.parse(serializeCatalogGroupBy('artist'))).toBe('artist');
+  it('validates group-by selectors against the core allowlist', () => {
+    for (const by of ['artist', 'album', 'genre', 'kind']) {
+      expect(() => validateCatalogGroupBy(by)).not.toThrow();
+    }
+    expect(() => validateCatalogGroupBy('decade')).toThrow('group-by');
+    expect(() => validateCatalogGroupBy('')).toThrow('group-by');
+    expect(() => validateCatalogGroupBy(7)).toThrow('group-by');
     expect(() => validateCatalogGroupPage(page)).not.toThrow();
     expect(isCatalogGroupPageStale(null, page)).toBe(true);
     expect(isCatalogGroupPageStale(31, page)).toBe(false);

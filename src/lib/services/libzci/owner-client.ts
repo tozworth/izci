@@ -10,7 +10,7 @@ import { validateQueueLoad, type QueueLoadLike } from './source-registry';
 import { serializeCatalogCommand, type CoreCatalogCommand } from './catalog-commands';
 import { serializeCatalogQuery, type CoreCatalogQuery } from './catalog-query';
 import {
-  serializeCatalogGroupBy,
+  validateCatalogGroupBy,
   validateCatalogGroupPage,
   type CoreCatalogGroupBy,
   type CoreCatalogGroupPage
@@ -683,7 +683,7 @@ export class CoreOwnerClient {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
     const request = this.#newRequest(scope);
-    serializeCatalogGroupBy(by);
+    validateCatalogGroupBy(by);
     serializeCatalogQuery(query);
     this.#post({ type: 'catalog_groups', by, query, request });
     const pending = new Promise<CoreCatalogGroupPage>((resolve, reject) => {

@@ -1,4 +1,5 @@
 import { serializeCatalogQuery } from './catalog-query';
+import { validateCatalogGroupBy } from './catalog-groups';
 import { validateBookmarkTarget } from './bookmarks';
 import { validateImageSequence } from './image-sequence';
 import { validateScanSummary } from './scan-roots';
@@ -122,10 +123,8 @@ export function routeCatalogQuery(core: OwnerWorkerCore, query: unknown): unknow
  * quoted variant.
  */
 export function routeCatalogGroups(core: OwnerWorkerCore, by: unknown, query: unknown): unknown {
+  validateCatalogGroupBy(by);
   serializeCatalogQuery(query as never);
-  if (by !== 'artist' && by !== 'album' && by !== 'genre' && by !== 'kind') {
-    throw new Error(`Invalid catalog group-by: ${String(by)}`);
-  }
   return parseJson(core.catalog_groups(by, JSON.stringify(query)), 'catalog groups');
 }
 

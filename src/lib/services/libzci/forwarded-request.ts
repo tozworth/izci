@@ -3,7 +3,7 @@ import {
   type CoreCatalogCommand
 } from './catalog-commands';
 import {
-  serializeCatalogGroupBy,
+  validateCatalogGroupBy,
   type CoreCatalogGroupBy
 } from './catalog-groups';
 import { serializeCatalogQuery, type CoreCatalogQuery } from './catalog-query';
@@ -169,7 +169,7 @@ function validateForwardedBody(type: ForwardableOwnerType, body: Record<string, 
       serializeCatalogQuery(body.query as CoreCatalogQuery);
       break;
     case 'catalog_groups':
-      serializeCatalogGroupBy(body.by as CoreCatalogGroupBy);
+      validateCatalogGroupBy(body.by);
       serializeCatalogQuery(body.query as CoreCatalogQuery);
       break;
     case 'bookmarks':
