@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `13aef051` (`Pin shuffle model invariants for A2`); prior `e700c35b` pinned the finish_scan single-envelope contract.
+- Implementation commit: `2fa3bd58` (`Record A2 headless-playback boundary`); prior `13aef051` pinned the shuffle model invariants.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -60,18 +60,18 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 150th slice: shuffle model invariants):
-  `npm run check` 0/0, `npm test` 319 files / 1,878 pass,
+- Last evidence (2026-11-10 round, headless-playback boundary probe):
+  `npm run check` 0/0, `npm test` 319 files / 1,878 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium re-smoke on production `dist/`
-  with `?libzci-profile=1` (fresh temp profile, muted): title `izci`,
-  `Add files` renders, file-input accept covers
-  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, `profile-owner.worker-*.js`
-  requested with one alive worker target, OPFS root holds `izci-v1`;
-  zero page/console errors across three consecutive runs. The slice proves
-  shuffle moves against a core-faithful queue model (5 seeds × 7 sizes).
-  Earlier: finish_scan contract, navigation probe, image-sequence probe,
-  extended-gates sweep, reads probe, queue-mutation probe,
+  (182 precache entries). Headless Helium re-smoke ×3 on production
+  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
+  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors across three consecutive runs. Separately,
+  resolved-load playback stalls at `Loading track…` headless with zero
+  errors (AudioContext itself runs); headed Helium remains the playback
+  gate. BOUNDARY documented, no behavior change. Earlier: shuffle model
+  invariants, finish_scan contract, navigation probe, image-sequence
+  probe, extended-gates sweep, reads probe, queue-mutation probe,
   replace-all composer, randomize composer, shared validator,
   artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
