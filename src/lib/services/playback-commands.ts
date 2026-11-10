@@ -20,6 +20,7 @@ import {
 import { prepareImportedFiles } from '$lib/services/file-verification';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
 import { isCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { nextFlaggedTrack, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
 import { videoSettings } from '$lib/stores/video-settings';
 import { imageSession } from './image-session';
 import type { AbLoopRange } from '$lib/services/ab-loop';
@@ -410,13 +411,11 @@ export function createPlaybackCommandsController({
 
   async function play(): Promise<void> {
     void playerController.resumeAudio();
-    const playingTrack = getPlayingTrack();
-
-    if (playingTrack) {
-      playerController.play();
-      return;
-    }
-
+    // Core-driven transport wins over stale legacy queue state: if the
+    // controller holds a core-driven track, resume it instead of starting
+    // the legacy queue (legacy playingTrack can linger after the transport
+    // switches to core-driven content). No flag check needed: core-driven
+    // ids only exist while the flag-gated executor runs.
     try {
       const transportTrack = get(playerController.currentTrack);
       if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
@@ -424,7 +423,13 @@ export function createPlaybackCommandsController({
         return;
       }
     } catch {
-      // Best effort: fall through to legacy queue resolution below.
+      // Best effort: fall through to legacy handling below.
+    }
+    const playingTrack = getPlayingTrack();
+
+    if (playingTrack) {
+      playerController.play();
+      return;
     }
 
     const queuedTrack = resolveQueuedTrack();
@@ -452,13 +457,18 @@ export function createPlaybackCommandsController({
   }
 
   function pause(): void {
-    if (!getPlayingTrack()) {
-      try {
-        const transportTrack = get(playerController.currentTrack);
-        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
-      } catch {
+    try {
+      const transportTrack = get(playerController.currentTrack);
+      if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
+        logDebug('playback', 'Pause command (core-driven)');
+        playerController.pause();
         return;
       }
+    } catch {
+      // Best effort: fall through to legacy handling below.
+    }
+    if (!getPlayingTrack()) {
+      return;
     }
 
     logDebug('playback', 'Pause command');
@@ -466,13 +476,19 @@ export function createPlaybackCommandsController({
   }
 
   function stop(): void {
-    if (!getPlayingTrack()) {
-      try {
-        const transportTrack = get(playerController.currentTrack);
-        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
-      } catch {
+    try {
+      const transportTrack = get(playerController.currentTrack);
+      if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
+        logInfo('playback', 'Stop command (core-driven)');
+        playerController.pause();
+        playerController.seek(0);
         return;
       }
+    } catch {
+      // Best effort: fall through to legacy handling below.
+    }
+    if (!getPlayingTrack()) {
+      return;
     }
 
     logInfo('playback', 'Stop command');
@@ -481,13 +497,18 @@ export function createPlaybackCommandsController({
   }
 
   function seek(seconds: number): void {
-    if (!getPlayingTrack()) {
-      try {
-        const transportTrack = get(playerController.currentTrack);
-        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
-      } catch {
+    try {
+      const transportTrack = get(playerController.currentTrack);
+      if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
+        logDebug('playback', 'Seek command (core-driven)', { seconds });
+        playerController.seek(seconds);
         return;
       }
+    } catch {
+      // Best effort: fall through to legacy handling below.
+    }
+    if (!getPlayingTrack()) {
+      return;
     }
 
     logDebug('playback', 'Seek command', { seconds });
@@ -504,6 +525,23 @@ export function createPlaybackCommandsController({
   }
 
   async function stepTrack(direction: -1 | 1): Promise<void> {
+    // Core-driven transport wins over stale legacy queue state (same reason
+    // as pause/play/stop/seek above): if the controller holds a core-driven
+    // track, route to core Previous/Next even when legacy still thinks
+    // something is playing (e.g. after the transport switched to core).
+    if (getFlaggedProfileStore() !== null) {
+      try {
+        const transportTrack = get(playerController.currentTrack);
+        if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
+          logDebug('playback', 'Core-driven step command', { direction });
+          if (direction < 0) await previousFlaggedTrack(getPlaybackCurrentTime());
+          else await nextFlaggedTrack();
+          return;
+        }
+      } catch {
+        // Best effort: fall through to legacy resolution below.
+      }
+    }
     if (shouldRestartForPrevious(
       direction,
       shouldRestartCurrentTrackOnPrevious(),

@@ -613,10 +613,13 @@ async function main() {
     // itself is pre-existing App behavior under investigation — see the
     // implementation log — so this gate asserts the reporting path firing.)
     let garbagePath = null;
+    let garbagePath2 = null;
     try {
       garbagePath = join(tmpdir(), 'izci-corrupt-probe.mp3');
       writeFileSync(garbagePath, 'this is not audio\n'.repeat(200));
-      await ingestInput.setInputFiles([garbagePath]);
+      garbagePath2 = join(tmpdir(), 'izci-corrupt-probe-b.mp3');
+      writeFileSync(garbagePath2, 'this is still not audio\n'.repeat(200));
+      await ingestInput.setInputFiles([garbagePath, garbagePath2]);
       await waitFn(
         options,
         () => {
@@ -624,12 +627,12 @@ async function main() {
           const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
           let node = q?.nextElementSibling;
           while (node && node.tagName !== 'UL') node = node.nextElementSibling;
-          return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 3;
+          return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 4;
         },
         null,
         90000
       );
-      pass('failure-ingest', 'corrupt file queues');
+      pass('failure-ingest', 'corrupt files queue');
       await options
         .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Play' })
         .last()
@@ -653,6 +656,81 @@ async function main() {
         failedIds
       );
       pass('failure-play', `current → #${failedIds[failedIds.length - 1]}`);
+      // Previous/Next between two corrupt occurrences: marker moves while transport stays in error (no Ended auto-advance to race).
+      const readFailCurrent = () =>
+        options.evaluate(() => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          if (!node) return -1;
+          const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+            el.textContent?.includes('(current)')
+          );
+          const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+          return match ? Number(match[1]) : -1;
+        });
+      const beforePrev = await readFailCurrent();
+      await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Previous")').click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, beforePrev);
+      pass('failure-previous', `current #${beforePrev} → #${await readFailCurrent()} (both corrupt, transport holds error)`);
+      const beforeNext = await readFailCurrent();
+      await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Next")').click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, beforeNext);
+      pass('failure-next', `current #${beforeNext} → #${await readFailCurrent()} (round trip, still error)`);
+      // PlayerControls step buttons route to core Previous/Next for core-driven transport (facade, not legacy queue).
+      const beforeBarPrev = await readFailCurrent();
+      await page.getByRole('button', { name: 'Previous track', exact: true }).click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, beforeBarPrev);
+      pass('failure-bar-previous', `PlayerControls Previous moves current #${beforeBarPrev} → #${await readFailCurrent()}`);
+      const beforeBarNext = await readFailCurrent();
+      await page.getByRole('button', { name: 'Next track', exact: true }).click({ timeout: 15000 });
+      await waitFn(options, (prev) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match !== null && Number(match[1]) !== prev;
+      }, beforeBarNext);
+      pass('failure-bar-next', `PlayerControls Next moves current #${beforeBarNext} → #${await readFailCurrent()}`);
       let reported = false;
       for (let i = 0; i < 18 && !reported; i += 1) {
         await page.waitForTimeout(5000);
@@ -689,7 +767,13 @@ async function main() {
       pass('failure-banner-stays', 'banner persists while failed current holds');
     } finally {
       if (garbagePath) rmSync(garbagePath, { force: true });
+      if (garbagePath2) rmSync(garbagePath2, { force: true });
     }
+
+    // Oda boots headless via deeplink on the same profile (session-only shell over the same runtime).
+    await page.goto(`http://127.0.0.1:${PORT}/oda?libzci-profile=1`, { waitUntil: 'domcontentloaded' });
+    await waitFn(page, () => !!document.querySelector('div.oda-shell[data-oda-active="true"]'), null);
+    pass('oda-boot', 'Oda shell renders via deeplink');
 
     // Zero page/console errors across both documents.
     if (errors.length > 0) throw new Error(`page/console errors: ${JSON.stringify(errors.slice(0, 5))}`);

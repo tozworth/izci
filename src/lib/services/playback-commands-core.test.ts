@@ -5,12 +5,25 @@ const coreMocks = vi.hoisted(() => ({
     resumeAudio: vi.fn(() => Promise.resolve()),
     play: vi.fn(),
     pause: vi.fn(),
-    seek: vi.fn()
-  }
+    seek: vi.fn(),
+    currentTrack: undefined as unknown
+  },
+  flaggedStore: null as unknown,
+  previousFlagged: vi.fn(async () => undefined),
+  nextFlagged: vi.fn(async () => undefined)
 }));
 
 vi.mock('$lib/services/player-controller', () => ({
   playerController: coreMocks.player
+}));
+
+vi.mock('$lib/services/libzci/flagged-binding', () => ({
+  getFlaggedProfileStore: () => coreMocks.flaggedStore
+}));
+
+vi.mock('$lib/services/libzci/flagged-queue', () => ({
+  previousFlaggedTrack: coreMocks.previousFlagged,
+  nextFlaggedTrack: coreMocks.nextFlagged
 }));
 
 vi.mock('$lib/stores/queue', () => ({
@@ -51,9 +64,9 @@ function coreTrack(id: string) {
   return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 1, lastModified: 1 } as never;
 }
 
-function commands() {
+function commands(legacy: unknown = null) {
   return createPlaybackCommandsController({
-    getPlayingTrack: () => null,
+    getPlayingTrack: () => legacy as never,
     getSelectedQueueTrack: () => null,
     getPlaybackState: () => 'paused' as never,
     getPlaybackCurrentTime: () => 0,
@@ -75,6 +88,7 @@ function commands() {
 beforeEach(() => {
   vi.clearAllMocks();
   delete (coreMocks.player as Record<string, unknown>).currentTrack;
+  coreMocks.flaggedStore = null;
 });
 
 describe('core-driven transport actions', () => {
@@ -107,5 +121,38 @@ describe('core-driven transport actions', () => {
     controller.seek(5);
     expect(coreMocks.player.pause).not.toHaveBeenCalled();
     expect(coreMocks.player.seek).not.toHaveBeenCalled();
+  });
+
+  it('routes Previous to core with live position when core-driven', async () => {
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    coreMocks.flaggedStore = {};
+    const controller = commands();
+    await controller.stepTrack(-1);
+    expect(coreMocks.previousFlagged).toHaveBeenCalledTimes(1);
+    expect(coreMocks.previousFlagged).toHaveBeenCalledWith(0);
+    expect(coreMocks.nextFlagged).not.toHaveBeenCalled();
+  });
+
+  it('routes Next to core when core-driven', async () => {
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    coreMocks.flaggedStore = {};
+    const controller = commands();
+    await controller.stepTrack(1);
+    expect(coreMocks.nextFlagged).toHaveBeenCalledTimes(1);
+    expect(coreMocks.previousFlagged).not.toHaveBeenCalled();
+  });
+
+  it('prefers core-driven transport over stale legacy playing state', async () => {
+    // Legacy still thinks something is playing, but the transport switched
+    // to core-driven content (e.g. after executor materialization): step and
+    // pause must follow the transport, not the stale legacy queue.
+    const staleLegacy = coreTrack('legacy-stale');
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    coreMocks.flaggedStore = {};
+    const controller = commands(staleLegacy);
+    await controller.stepTrack(-1);
+    expect(coreMocks.previousFlagged).toHaveBeenCalledTimes(1);
+    controller.pause();
+    expect(coreMocks.player.pause).toHaveBeenCalledTimes(1);
   });
 });

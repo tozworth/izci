@@ -2,6 +2,14 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-ninety-fourth slice — PlayerControls step works for core-driven, inspector Previous/Next and Oda boot proven headless
+
+Status: **implemented; full matrix + headless step/order/Oda evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; removal/position/failure/pause paths untouched). This slice closes the shell-cutover step gap and proves the remaining queue-console navigation plus Oda boot headless.
+
+- Transport facade (`playback-commands.ts`): `stepTrack` routes to core Previous/Next when the controller holds a core-driven track — even when stale legacy queue state still thinks something is playing (e.g. after the transport switched to core-driven via executor materialization while legacy `playingTrack` lingered). Previous carries live transport time so core applies its own restart-vs-step policy; Next is position-free. `pause`/`play`/`stop`/`seek` fallbacks reordered to prefer transport truth the same way (fixes the round-3 pause proof racing legacy state). `playback-commands-core.test.ts` grows to 7 tests (adds both step directions plus stale-legacy-wins-core regression).
+- Battery: `failure-previous`/`failure-next` (inspector Previous/Next move current between two corrupt occurrences while transport holds error — stable, no Ended race), `failure-bar-previous`/`failure-bar-next` (PlayerControls Previous/Next do the same via the facade — proves the fix headless), and `oda-boot` (Oda shell renders via deeplink on the same profile). Corrupt-ingest now stages two probes so the pair exists.
+- Round note: one fresh-port run flaked at pre-existing `add-to-library`; a second went green first try with zero code changes. Two earlier diagnostic runs confirmed the bug (PlayerControls step silently did nothing for core-driven when legacy state lingered) and the fix (marker now moves).
+
 ## 2026-11-10: A2 hundred-ninety-third slice — transport actions work for core-driven playback, queue order-only proofs headless
 
 Status: **implemented; full matrix + headless pause/order evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/position/failure paths untouched). This slice closes two shell-cutover gaps: PlayerControls can now pause/play/stop/seek core-driven transport (previously silently ignored without a legacy playing track), and the remaining queue-console order actions are proven headless with current-stability guards.
