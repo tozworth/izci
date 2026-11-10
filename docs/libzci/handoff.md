@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `49a69359` (`Ingest files into the live profile and restore them (A2)`); prior `0e66e630` restored the queue load from the live profile on launch.
+- Implementation commit: `089e0cb9` (`Buffer pre-init worker requests and show the library (A2)`); prior `49a69359` ingested files into the live profile and restored them.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,14 +61,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 167th slice: shell ingest to restore):
-  `npm run check` 0/0, `npm test` 326 files / 1,966 pass,
+- Last evidence (2026-11-10 round, 168th slice: early-boot reliability):
+  `npm run check` 0/0, `npm test` 327 files / 1,972 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (183 precache entries). Shell ingest files into the registry and plans
-  non-empty restores; Helium smoke ingests to rev 2 with a Play plan and
-  proves queue durability across reload — the A2c ingest/restore item,
-  Svelte side (worker fail() now result-only).
-  Earlier: shell ingest to restore, live restore on launch,
+  (183 precache entries). Pre-init worker requests buffer and drain; the
+  inspector shows the library section; Helium phased smoke proves early
+  rows with zero init failures plus ingest/reload durability — the A2f
+  reliability item, Svelte side (popup deaths confirmed environmental).
+  Earlier: early-boot reliability, shell ingest to restore,
+  live restore on launch,
   election health (relay + tick),
   options-election inspector,
   flagged-observation facade,
