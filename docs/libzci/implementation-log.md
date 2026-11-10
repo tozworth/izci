@@ -2,6 +2,44 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 live-binding evidence — app spawns, inits, and observes its worker
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probe deleted after the run). This round is a milestone, not a
+slice: the first end-to-end proof that the flag-gated document↔worker
+binding actually runs in the production shell.
+
+- Loaded the production shell with `?libzci-profile=1` in headless Helium
+  (fresh temp profile, muted, production `dist/` on a temp port) with a
+  pre-boot `Worker` interceptor recording every spawn and document↔worker
+  message. Result: the app itself spawns `profile-owner.worker-*.js`,
+  posts `{type: 'profile-init', name: 'default'}` with no request id, and
+  the worker replies `{type: 'profile-ready'}` followed by a `{type:
+  'snapshot', revision: 0}` publication — then silence (nothing consumes
+  snapshots yet, exactly the expected foundation-without-consumers
+  state). OPFS root holds `izci-v1`; zero page/console errors
+  throughout. BINDING PASS on the first run.
+- This upgrades the A2c foundation claim from "worker chunk loads" to
+  "binding initializes a live profile end-to-end" — spawn, init,
+  ready, first snapshot, all through the app's own binding code rather
+  than synthetic probe messages. The worker-side seams (init, restore,
+  snapshot, ingest, catalog, scan lifecycle, transient jobs) were
+  already evidenced individually; this evidences the document side that
+  wires them together. The probe script lived under the crude-pwa
+  harness and was deleted after the run.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium live-binding probe: spawn → profile-init('default')
+  → profile-ready → snapshot(rev 0), 4 worker events total, zero
+  page/console errors.
+
 ## 2026-11-10: A2 handoff tooling notes — CRLF edit discipline documented
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
