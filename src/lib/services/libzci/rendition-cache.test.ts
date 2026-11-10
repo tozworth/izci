@@ -144,4 +144,53 @@ describe('rendition cache boundary', () => {
     await cache.put('key-9', { width: 9 }, new Uint8Array([9]));
     await expect(cache.get('key-9')).resolves.toBeNull();
   });
+
+  it('holds budgets, serves hot keys, and accounts stats under load', async () => {
+    const profile = `test-load-${crypto.randomUUID()}`;
+    const budget = { bytes: 20 * 1024, entries: 30 };
+    let tick = 0;
+    // Oldest-touched-first eviction mirroring a core LRU plan.
+    const lruPlan: RenditionCachePlanFn = (entries, key, bytes, planBudget) => {
+      let totalBytes = 0;
+      for (const entry of entries) totalBytes += entry.bytes;
+      let totalEntries = entries.length;
+      const existing = entries.find((entry) => entry.key === key);
+      if (existing) {
+        totalBytes -= existing.bytes;
+        totalEntries -= 1;
+      }
+      const evict: string[] = [];
+      const ordered = [...entries].sort((a, b) => a.touched - b.touched);
+      for (const candidate of ordered) {
+        if (candidate.key === key) continue;
+        if (totalEntries < planBudget.entries && totalBytes + bytes <= planBudget.bytes) break;
+        evict.push(candidate.key);
+        totalBytes -= candidate.bytes;
+        totalEntries -= 1;
+      }
+      const fits = totalEntries < planBudget.entries && totalBytes + bytes <= planBudget.bytes;
+      return { evict, touch: ++tick, store: fits };
+    };
+    const cache = new SvelteRenditionCache(profile, lruPlan, budget);
+    // 200 puts across 4 rounds; key-49 stays hot through a get each round.
+    for (let round = 0; round < 4; round += 1) {
+      for (let index = 0; index < 50; index += 1) {
+        await cache.put(`key-${index}`, { width: 64 }, new Uint8Array(1024 + (index % 7)));
+      }
+      await expect(cache.get('key-49')).resolves.not.toBeNull();
+    }
+    await expect(cache.get('nope')).resolves.toBeNull();
+    const maps = dbMaps(renditionCacheDbName(profile));
+    expect(maps.metadata.size).toBeLessThanOrEqual(budget.entries);
+    let totalBytes = 0;
+    for (const entry of maps.metadata.values()) totalBytes += (entry as { bytes: number }).bytes;
+    expect(totalBytes).toBeLessThanOrEqual(budget.bytes);
+    // Hot key survives; the coldest key is gone; stats account every path.
+    await expect(cache.get('key-49')).resolves.not.toBeNull();
+    await expect(cache.get('key-0')).resolves.toBeNull();
+    expect(cache.stats.hits).toBeGreaterThan(0);
+    expect(cache.stats.misses).toBeGreaterThan(0);
+    expect(cache.stats.failures).toBe(0);
+    await cache.clear();
+  });
 });

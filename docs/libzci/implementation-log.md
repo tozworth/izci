@@ -2,6 +2,44 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-fifty-second slice — rendition-cache load invariants
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or production-behavior changes (test-only hardening of the
+rendition-cache boundary; no src changes beyond the test). This slice
+addresses an explicit A2d remainder ("cache behavior under load") and does
+not close A2.
+
+- Added a load test driving 200 puts across 4 rounds through an
+  oldest-touched-first eviction plan (mirroring a core LRU plan) with a
+  small budget (20 KiB / 30 entries): entry count and total bytes stay
+  within budget, the hot key survives all four rounds while the coldest
+  is evicted, hits and misses both register, zero failures, and the
+  cache clears cleanly. The existing eviction tests covered at most two
+  entries; this exercises the Svelte apply-plan/store/stats path at
+  100× that scale without touching the 64 MiB default budget (the
+  production plan stays core-owned and untested here by design).
+- Seams unchanged at 99 files: this slice extends the rendition-cache
+  tests only — no new seam, no production-code change.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`rendition-cache`): 5 passed.
+- Full verification rerun 2026-11-10 (slice 152): `npm test` 319 files /
+  1880 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 foundation lifecycle — bind, elect, teardown in one run
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
