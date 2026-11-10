@@ -2,6 +2,19 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eightieth slice — harden the legacy settings bridge (controller transport source + debounce)
+
+Status: **implemented; full matrix + headless bridge evidence passed**. No transport, persistence-default, or audio change (same flag-gated bridge, same channels; legacy behavior unchanged when the flag is off). This slice completes the 179th-slice bridge: mute now syncs, and slider drags no longer post per tick.
+
+- `legacy-settings-sync.ts` now reads volume/mute from the single player-controller transport snapshot (the effective UI state — this also wires legacy mute, which has no persisted store, replacing the core-mute carry-through) and trailing-edge debounces pushes (default 200 ms, injectable): rapid edits coalesce into one post while discrete toggles land within the same bound; stop drops a pending push. 7 tests on faked sources/bindings (read, off-noop, no-boot-push, post+dedupe+stop, mute carry, coalescing, pending-drop, invalid skip). No entry-point or UI changes.
+- Headless evidence (scratch Helium script, deleted after; server reaped): main `?libzci-profile=1` boots, inspector Settings console reads `Shuffle off`; the main window's legacy `Enable shuffle` flips the core row live to `Shuffle on`, and the legacy `Mute` button flips it to `Mute on`; zero page/console errors. SMOKE PASS. Probe note: the first full-matrix run showed 5 timeout failures under machine load (transform 123 s vs the usual ~39 s); the boundary gate included — all green on the clean re-run (338 files / 2,031 passed), so no code changed for it.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5242):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 338 files / 2,031 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,655.50 KiB).
+- Headless Helium bridge probe: BRIDGE PASS (legacy shuffle + mute → core row live, zero page/console errors).
 ## 2026-11-10: A2 hundred-seventy-ninth slice — legacy settings edits sync into the live core row
 
 Status: **implemented; full matrix + headless cutover evidence passed**. No transport, persistence-default, or audio change (additive flag-gated bridge over the existing settings-sync path; legacy behavior unchanged when the flag is off). This slice starts the A2f shell cutover for settings: the legacy editors stay the live UI while the core row becomes their durable projection.
