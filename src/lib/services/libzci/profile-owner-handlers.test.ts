@@ -119,4 +119,12 @@ describe('owner worker request routing', () => {
     expect(() => routeCancelScan(core, '')).toThrow();
     expect(() => routeFinishScan(core, '', 'a/b')).toThrow();
   });
+
+  it('rejects finish_scan outcomes without a scan summary', () => {
+    const core = mockCore();
+    core.catalog_request = (vi.fn(() =>
+      JSON.stringify({ duplicate: false, revision: 2, media: [], bookmark: null, root: null, scan: null })
+    ) as unknown) as OwnerWorkerCore['catalog_request'];
+    expect(() => routeFinishScan(core, 'tok', 'a/b')).toThrow('missing scan summary');
+  });
 });

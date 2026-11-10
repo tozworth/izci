@@ -166,21 +166,21 @@ export function routeCancelScan(core: OwnerWorkerCore, token: unknown): null {
   return null;
 }
 
-/** `finish_scan` channel: validated scan summary via catalog `finish_scan`. */
+/**
+ * `finish_scan` channel: validated scan summary via catalog `finish_scan`.
+ * Core always returns the full catalog outcome envelope with the summary at
+ * `scan` (see `catalog::mutation`); there is no bare-summary shape, so a
+ * missing summary is a corrupt reply, not an alternate contract.
+ */
 export function routeFinishScan(core: OwnerWorkerCore, token: unknown, request: string): unknown {
   if (typeof token !== 'string' || token.length === 0) throw new Error('Invalid scan token');
   const raw = core.catalog_request(JSON.stringify({ kind: 'finish_scan', token }), request);
-  const outcome = parseJson(raw, 'catalog finish outcome') as { scan?: unknown };
-  // `finish_scan` returns a full catalog outcome; the summary is the gate.
-  if (outcome && typeof outcome === 'object' && 'scan' in outcome) {
-    validateCatalogOutcome(outcome);
-    const scan = (outcome as { scan: unknown }).scan;
-    if (scan === null || scan === undefined) throw new Error('Invalid finish_scan result: missing scan summary');
-    validateScanSummary(scan as never);
-    return scan;
-  }
-  validateScanSummary(outcome as never);
-  return outcome;
+  const outcome = parseJson(raw, 'catalog finish outcome');
+  validateCatalogOutcome(outcome);
+  const scan = (outcome as { scan?: unknown }).scan;
+  if (scan === null || scan === undefined) throw new Error('Invalid finish_scan result: missing scan summary');
+  validateScanSummary(scan as never);
+  return scan;
 }
 
 /** `restore` channel: validated `QueueLoad` or null. */

@@ -2,6 +2,42 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-ninth slice — finish_scan single-envelope contract
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing worker route simplified to
+the one real contract; bindings untouched). This slice does not close A2.
+
+- Audited `routeFinishScan` against the Rust core (`catalog::mutation`):
+  a `finish_scan` catalog command always returns the full catalog outcome
+  envelope with the summary at `scan` — there is no bare-summary shape,
+  so the Svelte fallback branch (validate a bare `scan` summary) was dead
+  code no live run could ever exercise and no test covered.
+- Turned the route into the single-shape reader: validate the outcome
+  envelope, require a non-null `scan`, validate the summary, return it.
+  Extended the handler test with a missing-summary rejection case (full
+  outcome with `scan: null` throws before touching a summary shape).
+  The existing scan-lifecycle test already pins the happy path.
+- Seams stay at ~129 files: this slice extends the owner-handlers seam
+  instead of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`profile-owner-handlers`): 5 passed.
+- Full verification rerun 2026-11-10 (slice 149): `npm test` 319 files /
+  1877 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,576.08 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
 ## 2026-11-10: A2 navigation live evidence — play/next/previous end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
