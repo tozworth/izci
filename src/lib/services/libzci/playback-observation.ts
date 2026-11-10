@@ -23,8 +23,9 @@ import { hasPendingPlayCounts, hasSkippedPlayCounts } from './play-counts';
  * - pending/skipped flags for display.
  *
  * Nothing here posts commands, touches stores, or starts audio. Players keep
- * their snapshot/pattern callbacks; a future wiring slice can adopt this
- * composer without changing the `PlaybackSnapshot` contract.
+ * their snapshot/pattern callbacks (`mapCoreSnapshot`); the document tick
+ * (`planDocumentTick`) adopts this composer without changing the
+ * `PlaybackSnapshot` contract.
  */
 
 export interface PlaybackObservation {
