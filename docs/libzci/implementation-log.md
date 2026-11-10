@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-ninety-first slice — core position intents drive transport both directions
+
+Status: **implemented; full matrix + headless forward-seek evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/failure paths untouched). This slice closes the last checkpoint-direction gap from the reset slice: manual core checkpoints away from zero now seek the core-driven transport there, while checkpoint-sync echoes stay silent so the two directions converge instead of fighting.
+
+- Executor: same-occurrence forward jumps on the executed occurrence with the core-driven track still on transport seek it there only when they move live transport beyond `CORE_TRANSPORT_FOLLOW_THRESHOLD_SECONDS` (0.75 s). Resets keep their absolute 0.5 s gate; echoes land within threshold of live transport and stay silent; tiny nudges within threshold stay transport-local by design. 3 new tests (seeks on manual forward jumps; silence on echoes, tiny nudges, moved-on transport, and null transport position) plus 2 expectation updates (reset echo now pins live transport).
+- Battery: new `queue-seek-forward` section (checkpoint the ended zeroed track to one, assert main at `00:01` — stable ended-at-one, so no race by construction, mirroring the restart proof).
+- Deliberately out of scope: profile `sync_playback` (Rust-side), the error-banner render gap (pre-existing App-level, unchanged).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5255):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 343 files / 2,080 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,665.81 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-6 sections plus `queue-restart (transport back at 00:00)` and `queue-seek-forward (transport forward to 00:01)`, and a clean console.
+- Round note: two earlier runs on the default port flaked at unrelated pre-existing steps (`queue-checkpoint` Live wait, then `add-to-library`); a fresh-port re-run went green first try with zero code changes — pre-existing worker-warmup/port-reuse flakiness, not a product regression (see the log).
+
 ## 2026-11-10: A2 hundred-ninetieth slice — core position resets restart the transport
 
 Status: **implemented; full matrix + headless restart evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; success paths untouched). This slice closes the last executor follow-through gap from the removal slice: a core position reset to ~zero on the executed occurrence (Previous-policy restarts, manual checkpoints to zero, restore-at-zero) now seeks the core-driven transport there, while forward jumps stay transport-local so the two checkpoint directions cannot fight.

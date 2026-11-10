@@ -476,6 +476,12 @@ async function main() {
     await options.getByRole('button', { name: 'Checkpoint', exact: true }).click({ timeout: 15000 });
     await waitFn(page, () => document.body.textContent?.includes('00:00') ?? false, null);
     pass('queue-restart', 'transport back at 00:00');
+    // Forward follow: checkpointing the ended track away from zero seeks the
+    // transport there (stable ended-at-one, so no race by construction).
+    await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');
+    await options.getByRole('button', { name: 'Checkpoint', exact: true }).click({ timeout: 15000 });
+    await waitFn(page, () => document.body.textContent?.includes('00:01') ?? false, null);
+    pass('queue-seek-forward', 'transport forward to 00:01');
 
     // Single move flips the head pair (order-only: the executor stays silent).
     const beforeMove = await readQueueIds();

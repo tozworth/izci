@@ -65,6 +65,7 @@ interface Harness {
   unload: () => void;
   seeks: number[];
   seekTransport: (seconds: number) => void;
+  transportPosition: number | null;
   reports: string[];
   reportError: (message: string) => void;
   currentLoad: QueueLoadLike | null;
@@ -86,6 +87,7 @@ function harness(): Harness {
     seekTransport: (seconds: number) => {
       h.seeks.push(seconds);
     },
+    transportPosition: 0,
     reports: [],
     reportError: (message: string) => {
       h.reports.push(message);
@@ -117,7 +119,8 @@ function depsOf(h: Harness) {
     unloadTransport: h.unload,
     transportTrackOf: () => get(h.transportTrack),
     reportTransportError: h.reportError,
-    seekTransport: h.seekTransport
+    seekTransport: h.seekTransport,
+    transportPositionOf: () => h.transportPosition
   };
 }
 
@@ -395,7 +398,8 @@ describe('core transport playback', () => {
     await settle();
     expect(h.loadTrack).toHaveBeenCalledTimes(1);
     h.transportTrack.set(coreTrack(2));
-    // Smooth motion never seeks back (rises are checkpoint-sync territory).
+    // Checkpoint-sync echoes land near live transport and stay silent.
+    h.transportPosition = 1.5;
     h.observation.set(observation(2, 2, 1.5));
     await settle();
     expect(h.seeks).toEqual([]);
@@ -428,6 +432,78 @@ describe('core transport playback', () => {
     // Null current never seeks, even from a high watermark.
     h.transportTrack.set(coreTrack(2));
     h.observation.set(observation(null, 0));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    controller.stop();
+  });
+  it('seeks transport on manual forward checkpoints that move it', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    h.transportTrack.set(coreTrack(2));
+    h.transportPosition = 0.2;
+    // Manual checkpoint away from zero drives the transport there.
+    h.observation.set(observation(2, 2, 1.5));
+    await settle();
+    expect(h.seeks).toEqual([1.5]);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.unload).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('stays silent on checkpoint-sync echoes near live transport', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    h.transportTrack.set(coreTrack(2));
+    // Echo of live transport (1.2s vs 1.3s) stays silent.
+    h.transportPosition = 1.3;
+    h.observation.set(observation(2, 2, 1.2));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    // Tiny manual nudge within threshold stays transport-local.
+    h.transportPosition = 0.5;
+    h.observation.set(observation(2, 2, 0.5));
+    await settle();
+    h.observation.set(observation(2, 2, 0.8));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    controller.stop();
+  });
+
+  it('ignores forward jumps for other content and null transport position', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    // Transport on legacy content: forward jumps stay silent.
+    h.transportTrack.set({ id: 'legacy-track-9' } as TrackItem);
+    h.transportPosition = 0.2;
+    h.observation.set(observation(2, 2, 1.5));
+    await settle();
+    expect(h.seeks).toEqual([]);
+    // Null transport position never seeks (forward from the 1.5 baseline).
+    h.transportTrack.set(coreTrack(2));
+    h.transportPosition = null;
+    h.observation.set(observation(2, 2, 2.5));
     await settle();
     expect(h.seeks).toEqual([]);
     controller.stop();

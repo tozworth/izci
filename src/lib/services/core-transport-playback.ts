@@ -1,4 +1,4 @@
-import { get } from 'svelte/store';
+﻿import { get } from 'svelte/store';
 import {
   getFlaggedProfileStore,
   onFlaggedBindingChange
@@ -39,11 +39,11 @@ import type { TrackItem } from '$lib/types';
  *   playing track). In-flight loads for removed occurrences drop before
  *   touching transport; removals that leave transport on other content stay
  *   silent;
- * - resets restart: a core position reset to ~zero on the executed occurrence
+ * - position intents follow: a core reset to ~zero on the executed occurrence
  *   (Previous policy restarts, manual checkpoints to zero, restore-at-zero)
- *   seeks the transport there when it still holds that track. Forward jumps
- *   stay transport-local by design, and checkpoint-sync's smooth motion never
- *   triggers it (no decrease), so the two directions cannot fight;
+ *   seeks the transport there when it still holds that track, and larger
+ *   forward jumps seek it too (manual checkpoints away from zero). Echoes
+ *   from checkpoint-sync land within threshold of live transport and stay silent, so the two directions converge;
  * - unresolvable stays silent: `wait`/`re-add`/`grant-and-retry`/
  *   `select-track` plans warn-and-skip instead of touching transport; a later
  *   share-listener nudge (`recheck`) retries the baselined current once its
@@ -74,6 +74,7 @@ export interface CoreTransportPlaybackDeps {
   /** Load budget before a hung transport load reports instead of stalling. */
   readonly loadTimeoutMs?: number;
   readonly seekTransport?: (seconds: number) => void;
+  readonly transportPositionOf?: () => number | null;
 }
 
 /** Hung loads report instead of stalling the queue behind them. */
@@ -81,11 +82,21 @@ export const CORE_TRANSPORT_LOAD_TIMEOUT_MS = 30_000;
 
 /**
  * Core position resets at or below this restart the transport (Previous
- * policy restarts, manual checkpoints to zero, restore-at-zero). Forward
- * jumps stay transport-local: only resets follow, so smooth checkpoint-sync
- * motion never fights back.
+ * policy restarts, manual checkpoints to zero, restore-at-zero). Larger
+ * forward jumps follow when they move the transport beyond the threshold
+ * below, so smooth checkpoint-sync echoes (which land near the live
+ * transport position) never fight back.
  */
 export const CORE_TRANSPORT_RESET_SECONDS = 0.5;
+
+/**
+ * Forward core jumps seek the transport only when they move it by more
+ * than this. Checkpoint-sync echoes land within throttle noise of the live
+ * position, so they stay silent; manual checkpoints (inspector position
+ * edits, restores away from zero) differ by more and drive the transport.
+ * Keeps the two checkpoint directions from fighting on 2 s fixtures.
+ */
+export const CORE_TRANSPORT_FOLLOW_THRESHOLD_SECONDS = 0.75;
 
 interface TransportBaseline {
   readonly current: number | null;
@@ -130,6 +141,16 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
     deps.reportTransportError ?? ((message: string) => playerController.reportError(message));
   const loadTimeoutMs = deps.loadTimeoutMs ?? CORE_TRANSPORT_LOAD_TIMEOUT_MS;
   const seekTransport = deps.seekTransport ?? ((seconds: number) => playerController.seek(seconds));
+  const transportPositionOf =
+    deps.transportPositionOf ??
+    (() => {
+      try {
+        const currentTime = get(playerController.snapshot).currentTime;
+        return Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : null;
+      } catch {
+        return null;
+      }
+    });
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -218,18 +239,48 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
       seen.current === lastExecuted &&
       baseline.positionSeconds > seen.positionSeconds &&
       seen.positionSeconds < CORE_TRANSPORT_RESET_SECONDS;
+    const forwardJump =
+      seen.current !== null &&
+      seen.current === baseline.current &&
+      seen.current === lastExecuted &&
+      Number.isFinite(seen.positionSeconds) &&
+      Number.isFinite(baseline.positionSeconds) &&
+      seen.positionSeconds > baseline.positionSeconds;
     baseline = seen;
     if (reset) {
       // Core restart (Previous policy, manual checkpoint to zero,
       // restore-at-zero): the transport holds this occurrence, so restart
-      // it there. Forward jumps stay transport-local by design, and the seek
-      // itself converges (no new core change, no re-fire).
+      // it there. The seek itself converges (no new core change, no re-fire).
       const transportId = transportTrackOf()?.id;
       if (transportId === executorTrackId(seen.current as number)) {
         try {
           seekTransport(seen.positionSeconds);
         } catch (error) {
           console.warn('[core-transport-playback] restart seek failed', String(error));
+        }
+      }
+    }
+    if (forwardJump && !reset) {
+      // Manual checkpoint away from zero (inspector position edit, restore
+      // away from zero): the transport holds this occurrence, so follow it
+      // there. Checkpoint-sync echoes land within threshold of the live
+      // position and stay silent, so the two directions converge instead of
+      // fighting; the seek itself converges (no new core change, no re-fire).
+      const forwardTransportId = transportTrackOf()?.id;
+      if (forwardTransportId === executorTrackId(seen.current as number)) {
+        const transportPosition = transportPositionOf();
+        if (
+          transportPosition !== null &&
+          Number.isFinite(transportPosition) &&
+          transportPosition >= 0 &&
+          Math.abs(seen.positionSeconds - transportPosition) >
+            CORE_TRANSPORT_FOLLOW_THRESHOLD_SECONDS
+        ) {
+          try {
+            seekTransport(seen.positionSeconds);
+          } catch (error) {
+            console.warn('[core-transport-playback] forward seek failed', String(error));
+          }
         }
       }
     }
