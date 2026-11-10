@@ -2,6 +2,47 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-thirty-eighth slice — queue up-next posting steps
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing dispatcher extended with
+its missing consumers; bindings untouched). This slice does not close A2.
+
+- Audited the up-next chain: `planUpNextCommand` / `planUpNextBatch` pin
+  which builders serve each queueing intent (including the one-command-per-
+  occurrence multi-add agreement), and the router pins the queue channel —
+  but nothing pinned the full intent → command → outcome path in one call,
+  so future library UI could bypass validation, hand-route the channel, or
+  invent batch semantics for multi-adds.
+- Extended `queue-upnext-map.ts` with `postUpNextCommand(client, intent)`
+  for single intents and `postUpNextBatch(client, occurrences)` for
+  multi-adds: plan via the existing dispatchers and post sequentially
+  through `executeOwnerCommand`, collecting the owner outcomes (a failing
+  batch entry rejects after earlier entries landed). Extended the test
+  with posting cases (single queueNext + clearQueued with exact outcomes,
+  multi-add order + outcomes, validate-before-posting, batch failure
+  propagation, plus a catalog-channel refusal guard on the stub).
+- Seams stay at ~129 files: this slice extends the up-next seam instead
+  of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`queue-upnext-map`, `queue-navigation-map`): 16 passed.
+- Full verification rerun 2026-11-10 (slice 138): `npm test` 319 files /
+  1844 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll per the previous round's cold-start lesson): page title `izci`,
+  `Add files` renders, hidden file-input accept covers
+  `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the `profile-owner.worker-*.js`
+  chunk requested with one alive worker target, OPFS root holds `izci-v1`,
+  zero page/console errors across three consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-thirty-seventh slice — queue navigation posting step
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
