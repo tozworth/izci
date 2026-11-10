@@ -13,6 +13,7 @@ import {
   flaggedProfileObservation,
   idleFlaggedObservation,
   isFlaggedProfileLive,
+  queryFlaggedCatalog,
   queryFlaggedRoots,
   type FlaggedBindingRole
 } from './flagged-observation';
@@ -395,6 +396,66 @@ describe('flagged profile observation facade', () => {
       value: [{ ...root, id: -1 }]
     });
     await expect(invalid).rejects.toThrow();
+
+    closeFlaggedBinding('test done');
+    binding.close();
+  });
+
+  it('rejects catalog queries while the flag is off', async () => {
+    await expect(
+      queryFlaggedCatalog({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 })
+    ).rejects.toThrow('?libzci-profile=1');
+  });
+
+  it('resolves catalog pages through the live binding and feeds the facade', async () => {
+    const posted: unknown[] = [];
+    class CapturingWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: unknown = null;
+      constructor(public url: URL, public options: { type: string }) {}
+      postMessage(message: unknown): void {
+        posted.push(message);
+      }
+      terminate(): void {}
+    }
+    vi.stubGlobal('Worker', CapturingWorker as never);
+    const binding = createProfileBinding('default');
+    setFlaggedBinding(binding);
+    posted.length = 0; // Drop the profile-init post; only owner-channel traffic matters here.
+
+    const page = {
+      revision: 3,
+      total: 1,
+      rows: [
+        {
+          id: 1,
+          kind: 'audio' as const,
+          in_library: true,
+          source: { key: 'a', kind: 'browser_handle' as const, locator: 'fs:a', display_path: '/music/one.mp3' },
+          metadata: { title: 'One', artist: 'Someone', album: '', duration_seconds: null },
+          facts: { favorite: false, rating: 0, play_count: 0, last_played_ms: null }
+        }
+      ]
+    };
+    const pending = queryFlaggedCatalog({
+      collection: 'library',
+      search: '',
+      sort: 'title',
+      descending: false,
+      offset: 0,
+      limit: 5
+    });
+    expect(posted).toHaveLength(1);
+    expect((posted[0] as { type: string }).type).toBe('catalog_query');
+    binding.store.client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: page
+    });
+    await expect(pending).resolves.toEqual(page);
+    // The facade drank the same page, so observation readers see it too.
+    expect(get(flaggedProfileObservation).catalog?.revision).toBe(3);
+    expect(get(flaggedProfileObservation).catalog?.rows[0]).toMatchObject({ title: 'One', artist: 'Someone' });
 
     closeFlaggedBinding('test done');
     binding.close();

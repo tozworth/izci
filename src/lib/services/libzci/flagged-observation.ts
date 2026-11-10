@@ -1,5 +1,7 @@
 import { readable, type Readable } from 'svelte/store';
 import { getFlaggedProfileStore, isFlaggedOwner, onFlaggedBindingChange } from './flagged-binding';
+import type { CoreCatalogPage } from './catalog-snapshot';
+import type { CoreCatalogQuery } from './catalog-query';
 import type { CoreProfileObservation } from './profile-observation';
 import { idleScanObservation } from './scan-observation';
 import type { CoreManagedRoot } from './scan-roots';
@@ -71,6 +73,19 @@ export function queryFlaggedRoots(): Promise<CoreManagedRoot[]> {
   const store = getFlaggedProfileStore();
   if (!store) return Promise.reject(new Error('Profile binding is off: open with ?libzci-profile=1'));
   return store.client.queryRoots();
+}
+
+/**
+ * Read one catalog page through the live binding — direct to the worker as
+ * owner, forwarded through the election channel as follower. Feeds the
+ * store catalog facade as a side effect (components keep rendering from
+ * `flaggedProfileObservation`). Rejects while the flag is off; worker/
+ * forwarding failures reject with the underlying detail. Read-only.
+ */
+export function queryFlaggedCatalog(query: CoreCatalogQuery): Promise<CoreCatalogPage> {
+  const store = getFlaggedProfileStore();
+  if (!store) return Promise.reject(new Error('Profile binding is off: open with ?libzci-profile=1'));
+  return store.client.queryCatalog(query);
 }
 
 /**

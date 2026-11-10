@@ -2,6 +2,52 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-eighth slice — early-boot reliability and library visibility
+
+Status: **implemented; full matrix + Helium early-boot evidence passed**. No
+transport, persistence-default, or audio change (worker request gating plus a
+read-only catalog section; old stores stay the truth). This slice does not
+close A2.
+
+- Requests racing worker init no longer fail: the election settles faster than
+  WASM + OPFS reopen on cold boot, so every early request died with `Profile is
+  not initialized`. New `pending-init.ts` (`PendingInitQueue`, bounded FIFO)
+  plus worker wiring: request/response traffic before ready buffers within
+  budget (immediate failure past it), drains in order on `profile-ready`, fails
+  all on init failure, drops on close; fire-and-forget stays immediate. Covered
+  in `pending-init.test.ts` (4 tests). One libzci seam added, with its test;
+  boundary gate green.
+- `flagged-observation.ts` gains `queryFlaggedCatalog` (owner-direct or
+  election-forwarded; feeds the store facade as a side effect) with 2 tests, and
+  the inspector gains a Library section (first 5 rows, loading/error/empty
+  states) with 3 new `en`/`tr` strings (i18n parity gate green). The section
+  queries the `library` collection, matching its heading.
+- Core finding from the smoke (read, not changed): ingest creates queue
+  occurrences + sources but no catalog rows — the queue module never touches
+  the `media` table; catalog rows come from scan-finish and manual `add`
+  (`mutation.rs`, `scans.rs`). Ingest is queue-only by core design, so the
+  library section honestly stays empty until scans or `Add`-builder flows land
+  (handoff item 4). Ingest-phase retries no longer re-ingest (accumulation
+  muddied revision asserts); the smoke skips `setInputFiles` when items exist.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on temp port 5198):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 327 files / 1,972 passed; `npm run test:quality-tools`: 11 passed;
+  `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,595.02 KiB).
+- Headless Helium phased smoke (scratch script via the crude-pwa harness,
+  deleted after; per-phase popups with retries; temp server reaped by port
+  lookup): popup opened immediately after main navigation — Follower, restore,
+  roots, and the empty library/catalog rows all populate with zero init
+  failures (buffering proof live); ingest yields `rev 2 · 1 items`, `Added 1`,
+  `Play tagged.opus`; reload keeps queue `rev 2 · 1 items` with `Grant access
+  and retry`; zero page/console errors. SMOKE PASS. Notes: `waitForFunction`
+  uses `polling: 1000` throughout (rAF stalls in backgrounded popups); popup
+  open attempts still flake silently (retries hold); an unflagged popup died
+  within 5 s in a control probe, confirming the deaths are environmental and
+  pre-existing, not election code.
+
 ## 2026-11-10: A2 hundred-sixty-seventh slice — shell ingest to non-empty restore
 
 Status: **implemented; full matrix + Helium ingest/reload evidence passed**. No

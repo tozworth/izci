@@ -23,6 +23,7 @@ import {
   SvelteRenditionCache
 } from './rendition-cache';
 import { clearLaunchQueue, launchRootIds, nextLaunchRoot } from './scan-launch';
+import { PendingInitQueue } from './pending-init';
 import { validateCatalogPage, type CoreCatalogPage } from './catalog-snapshot';
 import type { CoreManagedRoot, CoreScanPlan, CoreScanSummary } from './scan-roots';
 import type { ScanEnumDirectoryHandle, ScanEnumFileHandle } from './scan-enumeration';
@@ -94,6 +95,9 @@ let artworkPool: ArtworkJobPool | null = null;
 let renditionPool: RenditionJobPool | null = null;
 let renditionCache: SvelteRenditionCache | null = null;
 let wasmReady = false;
+// Requests arriving before profile-init completes (election settles faster
+// than WASM + OPFS reopen on cold boot). Drained in order on ready.
+const pendingInit = new PendingInitQueue();
 
 async function ensureWasm(): Promise<void> {
   if (!wasmReady) {
@@ -430,6 +434,14 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
       self.postMessage({ type: 'error', detail: String(error) });
       return;
     }
+    // Request/response traffic before ready waits instead of failing; only
+    // messages carrying a request id queue (fire-and-forget stays immediate).
+    const pendingRequest = (message as { request?: unknown }).request;
+    if (message.type !== 'profile-init' && !core && pendingRequest !== undefined) {
+      if (pendingInit.offer(message)) return;
+      fail(pendingRequest, new Error('Owner init overloaded: try again after profile-ready'));
+      return;
+    }
     try {
       switch (message.type) {
         case 'profile-init': {
@@ -457,6 +469,12 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
             launchQueue = [];
             self.postMessage({ type: 'profile-ready' });
             publish();
+            // Release requests that arrived during init, in arrival order.
+            // Redispatch preserves exact handling (validation passes through,
+            // core is set so the gate lets them run).
+            for (const queued of pendingInit.drain()) {
+              self.onmessage?.({ data: queued } as MessageEvent);
+            }
             // Launch scans for roots that opt in, without prompting.
             try {
               const roots = routeRoots(core) as CoreManagedRoot[];
@@ -466,6 +484,9 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
             }
             drainLaunch();
           } catch (error) {
+            for (const queued of pendingInit.clear()) {
+              fail((queued as { request?: unknown }).request, error);
+            }
             self.postMessage({ type: 'profile-failed', error: failureDetail(error) });
           }
           return;
@@ -652,6 +673,7 @@ self.onmessage = (event: MessageEvent<{ type: string; [key: string]: unknown }>)
           return;
         }
         case 'close': {
+          pendingInit.clear();
           const request = (message as { request?: string }).request ?? null;
           try {
             self.postMessage({ type: 'result', request, value: null });

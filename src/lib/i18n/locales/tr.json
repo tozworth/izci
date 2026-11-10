@@ -1061,7 +1061,10 @@
       "restorePlay": "{name} çal",
       "ingest": "İçe aktar",
       "ingesting": "Aktarılıyor…",
-      "ingestDone": "{count} eklendi"
+      "ingestDone": "{count} eklendi",
+      "library": "Kütüphane",
+      "libraryEmpty": "Henüz kütüphane girdisi yok",
+      "libraryLoading": "Kütüphane yükleniyor…"
     },
     "cache": {
       "settingsCategory": "İstemci işleme önbelleği",

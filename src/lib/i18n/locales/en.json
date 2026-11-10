@@ -1053,7 +1053,10 @@
       "restorePlay": "Play {name}",
       "ingest": "Ingest",
       "ingesting": "Ingesting…",
-      "ingestDone": "Added {count}"
+      "ingestDone": "Added {count}",
+      "library": "Library",
+      "libraryEmpty": "No library entries yet",
+      "libraryLoading": "Loading library…"
     },
     "cache": {
       "settingsCategory": "Client render cache",

@@ -3,6 +3,7 @@
   import {
     flaggedBindingRole,
     flaggedProfileObservation,
+    queryFlaggedCatalog,
     queryFlaggedRoots
   } from '$lib/services/libzci/flagged-observation';
   import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
@@ -25,6 +26,14 @@
 
   let ingest: IngestState = { status: 'idle' };
 
+  type CatalogState =
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'ready'; rows: { title: string; artist: string }[] }
+    | { status: 'error'; message: string };
+
+  let catalog: CatalogState = { status: 'idle' };
+
   async function handleIngestFiles(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement | null;
     const files = [...(input?.files ?? [])];
@@ -44,6 +53,26 @@
   $: restore = $flaggedRestore;
   $: if (role === 'off' && roots.status !== 'idle') {
     roots = { status: 'idle' };
+  }
+  $: if (role === 'off' && catalog.status !== 'idle') {
+    catalog = { status: 'idle' };
+  }
+  $: if (role !== 'off' && catalog.status === 'idle') {
+    catalog = { status: 'loading' };
+    queryFlaggedCatalog({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 }).then(
+      (page) => {
+        catalog = {
+          status: 'ready',
+          rows: page.rows.map((row) => ({
+            title: row.metadata.title.trim() || row.source.display_path || `media #${row.id}`,
+            artist: row.metadata.artist
+          }))
+        };
+      },
+      (error) => {
+        catalog = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+      }
+    );
   }
   $: if (role !== 'off' && roots.status === 'idle') {
     roots = { status: 'loading' };
@@ -126,6 +155,23 @@
     <div><dt>{$t('options.experimental.restore', { default: 'Restore' })}</dt><dd>{restoreLabel}</dd></div>
     <div><dt>{$t('options.experimental.ingest', { default: 'Ingest' })}</dt><dd><span>{ingestLabel}</span> <input class="ingest-input" type="file" multiple accept={FILE_INPUT_ACCEPT} disabled={ingest.status === 'working'} on:change={(event) => void handleIngestFiles(event)} /></dd></div>
   </dl>
+  {#if catalog.status !== 'idle'}
+  <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>
+    {#if catalog.status === 'ready'}
+  <ul class="library-rows">
+      {#each catalog.rows as row}
+    <li><span class="row-title">{row.title}</span>{#if row.artist} <span class="row-artist">{row.artist}</span>{/if}</li>
+      {/each}
+      {#if catalog.rows.length === 0}
+    <li class="row-empty">{$t('options.experimental.libraryEmpty', { default: 'No library entries yet' })}</li>
+      {/if}
+  </ul>
+    {:else if catalog.status === 'error'}
+  <p class="row-error" role="alert">{catalog.message}</p>
+    {:else}
+  <p class="row-loading">{$t('options.experimental.libraryLoading', { default: 'Loading library…' })}</p>
+    {/if}
+  {/if}
 </article>
 {/if}
 
@@ -160,5 +206,22 @@
     margin-top: 0.25rem;
     font-size: 0.85rem;
     max-width: 100%;
+  }
+  .library-title {
+    margin-top: 1rem;
+  }
+  .library-rows {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.15rem;
+  }
+  .row-artist,
+  .row-empty,
+  .row-loading {
+    color: var(--muted);
+  }
+  .row-error {
+    color: var(--danger);
   }
 </style>
