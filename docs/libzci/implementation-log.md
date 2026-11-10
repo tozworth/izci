@@ -2,6 +2,33 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 pagehide-teardown live evidence — owner worker dies cleanly
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence round;
+scratch probes deleted after the runs). This note does not close A2.
+
+- Drove the production shell with `?libzci-profile=1` in headless Helium
+  (fresh temp profile, muted): waited for the single owner worker, then
+  navigated away (firing `pagehide` → `binding.close()`) and counted live
+  `profile-owner.worker` targets via CDP — 1 before unload, 0 after,
+  with zero page/console errors. TEARDOWN PASS on the first run. This
+  closes the binding lifecycle loop live (spawn → init → ready →
+  snapshot → close with no orphaned lock-holder) and rules out worker
+  leaks that could block future owner elections. The probe scripts
+  lived under the crude-pwa harness and were deleted after the runs.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,879 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.08 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium teardown probe: TEARDOWN PASS (1 → 0 alive workers
+  across unload, zero page/console errors); standard re-smoke ×3:
+  SMOKE PASS ×3.
+
 ## 2026-11-10: A2 two-document election live evidence — single owner, no split-brain
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
