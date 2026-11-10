@@ -1051,7 +1051,14 @@
       "scan": "Tarama",
       "roots": "Yönetilen kökler",
       "rootsLoading": "Yükleniyor…",
-      "none": "—"
+      "none": "—",
+      "restore": "Geri yükleme",
+      "restoring": "Geri yükleniyor…",
+      "restoreSelectTrack": "Parça seç",
+      "restoreWait": "Bekleniyor",
+      "restoreReAdd": "Dosyaları yeniden ekle",
+      "restoreGrantRetry": "Erişim ver ve yeniden dene",
+      "restorePlay": "{name} çal"
     },
     "cache": {
       "settingsCategory": "İstemci işleme önbelleği",

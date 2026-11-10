@@ -5,6 +5,7 @@
     flaggedProfileObservation,
     queryFlaggedRoots
   } from '$lib/services/libzci/flagged-observation';
+  import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
 
   type RootsState =
     | { status: 'idle' }
@@ -16,6 +17,7 @@
 
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
+  $: restore = $flaggedRestore;
   $: if (role === 'off' && roots.status !== 'idle') {
     roots = { status: 'idle' };
   }
@@ -57,6 +59,22 @@
         : roots.status === 'loading'
           ? $t('options.experimental.rootsLoading', { default: 'Loading…' })
           : $t('options.experimental.none', { default: '—' });
+  $: restoreLabel =
+    restore.status === 'ready'
+      ? restore.plan.action === 'play'
+        ? $t('options.experimental.restorePlay', { default: 'Play {name}', values: { name: restore.plan.file.name } })
+        : restore.plan.action === 'wait'
+          ? $t('options.experimental.restoreWait', { default: 'Waiting' })
+          : restore.plan.action === 're-add'
+            ? $t('options.experimental.restoreReAdd', { default: 'Re-add files' })
+            : restore.plan.action === 'grant-and-retry'
+              ? $t('options.experimental.restoreGrantRetry', { default: 'Grant access and retry' })
+              : $t('options.experimental.restoreSelectTrack', { default: 'Select a track' })
+      : restore.status === 'error'
+        ? restore.message
+        : restore.status === 'restoring'
+          ? $t('options.experimental.restoring', { default: 'Restoring…' })
+          : $t('options.experimental.none', { default: '—' });
 </script>
 
 {#if role === 'off'}
@@ -73,6 +91,7 @@
     <div><dt>{$t('options.experimental.catalog', { default: 'Catalog' })}</dt><dd>{catalogLabel}</dd></div>
     <div><dt>{$t('options.experimental.scan', { default: 'Scan' })}</dt><dd>{scanLabel}</dd></div>
     <div><dt>{$t('options.experimental.roots', { default: 'Managed roots' })}</dt><dd>{rootsLabel}</dd></div>
+    <div><dt>{$t('options.experimental.restore', { default: 'Restore' })}</dt><dd>{restoreLabel}</dd></div>
   </dl>
 </article>
 {/if}

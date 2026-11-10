@@ -2,6 +2,50 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-sixth slice — live restore on launch
+
+Status: **implemented; full matrix + Helium two-document evidence passed**. No
+transport, persistence-default, or audio change (one read-only owner call per
+subscription plus a read-only inspector row; old stores stay the truth). This
+slice does not close A2.
+
+- The shell now runs the first live owner `restore` round-trip: new
+  `flagged-restore.ts` subscribes to binding publication and runs
+  `runRestoreFlow` against the live store on every publish (initial boot and
+  later swaps/handoffs), publishing idle/restoring/ready/error through one
+  readable. Overlapping runs cannot interleave (sequence-guarded); close
+  resets to idle; unsubscribing stops future publications. The plan is
+  transient (a `play` plan carries a live `File`, never persisted), and the
+  service runs only while subscribed — the main realm issues no worker
+  traffic until something subscribes. `restore` is a forwardable channel, so
+  followers restore through the owner. Covered in `flagged-restore.test.ts`
+  (6 tests: idle-off, empty select-track, granted play plan, owner failure,
+  swap orphan-guard, unsubscribe silence). One libzci seam added, with its
+  test; boundary gate green. A fixed-up test bug on the way: `find` returned
+  the first restore post twice — the helper now takes the latest.
+- `ExperimentalView.svelte` gains a Restore row (per-action labels with the
+  play file name, error passthrough, restoring/idle states) with 7 new
+  `en`/`tr` strings (i18n parity gate green). The `$t` values convention
+  (`values: {...}`, caught by check) is followed for the play label.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on a temp port):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 325 files / 1,958 passed; `npm run test:quality-tools`: 11 passed;
+  `npm run quality:architecture` exit 0.
+- `npm run build` passes (182 precache entries, 19,588.64 KiB).
+- Headless Helium two-document smoke (scratch Playwright script via the
+  crude-pwa harness, deleted after the run, temp server stopped): main flagged
+  boots (worker chunk, OPFS `izci-v1`); Ctrl+P popup carries the flag; the
+  follower inspector shows Follower, queue `rev 0 · 0 items`, roots `0`, and
+  Restore **Select a track** — the first live shell-side restore round-trip,
+  forwarded through the owner; zero page/console errors in both documents.
+  SMOKE PASS on the first attempt. Notes: one earlier script run hung past all
+  timeouts in bare `context.close()` on dead targets (harness-side; the
+  rerun used a racing close with page-level fallback and reaped cleanly);
+  the round-3 popup-survival flake did not reproduce this round; Experimental
+  via `?view=experimental` deep link as before.
+
 ## 2026-11-10: A2 hundred-sixty-fifth slice — election health (relay + tick)
 
 Status: **implemented; full matrix + Helium two-document evidence passed**. No

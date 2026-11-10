@@ -1043,7 +1043,14 @@
       "scan": "Scan",
       "roots": "Managed roots",
       "rootsLoading": "Loading…",
-      "none": "—"
+      "none": "—",
+      "restore": "Restore",
+      "restoring": "Restoring…",
+      "restoreSelectTrack": "Select a track",
+      "restoreWait": "Waiting",
+      "restoreReAdd": "Re-add files",
+      "restoreGrantRetry": "Grant access and retry",
+      "restorePlay": "Play {name}"
     },
     "cache": {
       "settingsCategory": "Client render cache",
