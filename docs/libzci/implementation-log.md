@@ -2,6 +2,56 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 catalog-lifecycle live evidence — facts/roots/remove end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `catalogprobe<ts>` profile: spawned the worker as
+  `{ type: 'module' }` in-page, ingested a real `stereo.opus` fixture,
+  `catalog add`ed one audio media row pointing at the ingested source key,
+  then ran the full catalog lifecycle through the `catalog` channel:
+  `favorite` → `rate` (9) → `bookmark` (42.5 s, "chorus") →
+  `bookmarks` query → `remove_bookmark` → `bookmarks` re-query →
+  `root` add (shape-validated `browser_handle` locator, no genuine handle)
+  → `roots` query → `remove_root` → `roots` re-query → `remove`
+  (media batch).
+- Results: add lands at catalog revision 1 with media `[1]` (`all` and
+  `library` collections both hold 1 row); favorite/rate/bookmark land at
+  revisions 2/3/4 with bookmark id 1; `bookmarks` returns the mark with
+  label "chorus"; `remove_bookmark` at revision 5 clears it (0 rows);
+  `root` at revision 6 with root id 1 (`roots` holds 1 row);
+  `remove_root` at revision 7 clears it (0 roots); `remove` at revision 8
+  drops library membership (`library` 1 → 0) while the `all` collection
+  keeps the identity row — exactly the designed core semantic ("Removal
+  drops membership only, preserving facts and identity"). Revisions
+  strictly increase 1–8 across the run. Zero worker, page, and console
+  errors throughout. CATALOG PASS on the second run: the first attempt
+  wrongly expected `remove` to delete the identity row; the Rust core
+  (`mutation.rs`) and the `Collection::Library` vs `Collection::All`
+  split (`query.rs`) confirm membership-drop is the designed behavior, so
+  the probe asserts `library` 0 with `all` 1.
+- Limits: managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap. This evidences the slice 132/133/134/135 posting
+  seams live (unit-level posting coverage is in their slices); scan
+  staging/`add` from real scans remains headless-unevidenced.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,859 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,575.98 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium catalog probe: CATALOG PASS (add/favorite/rate/
+  bookmark/removeBookmark/root/removeRoot/remove lifecycle, revisions
+  1–8 strictly increasing, label round-trip, membership-drop semantics,
+  zero worker/page/console errors).
+
 ## 2026-11-10: A2 checkpoint/settings live evidence — queue commands end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
