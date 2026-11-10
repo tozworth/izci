@@ -43,6 +43,41 @@ flag-gated smoke):
   OPFS root holds `izci-v1`, zero page/console errors across three
   consecutive SMOKE PASS runs.
 
+## 2026-11-10: A2 lyrics positive-path live evidence — embedded tags end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `lyricprobe<ts>` profile: built a tiny tagged Opus fixture
+  with ffmpeg (`-c:a copy` of the `stereo.opus` bytes plus title/artist
+  and a two-line `lyrics` tag), ingested it, `catalog add`ed one audio
+  media row pointing at the ingested source key, then ran the `lyrics`
+  transient job channel against the new media id.
+- Results: ingest appended `[1]`; `add` at catalog revision 1 with media
+  `[1]`; `lyrics` returns a full document with 2 timestamped lines
+  (`{time_ms: 100, text: "Line one"}` first) — the positive path the
+  transient-jobs probe could not show (its coverless fixtures returned
+  null). Zero worker, page, and console errors throughout. LYRICS PASS on
+  the first run. The probe script lived under the crude-pwa harness (with
+  its temp ffmpeg output cleaned up) and was deleted after the run.
+- Limits: artwork positive path (embedded cover bytes → rendition bytes)
+  remains headless-unevidenced; managed scans still need genuine FSA
+  handles; owner takeover stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,864 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.07 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium lyrics probe: LYRICS PASS (2 timestamped lines from
+  embedded tags, zero worker/page/console errors).
+
 ## 2026-11-10: A2 hundred-forty-fifth slice — catalog_groups encoding fix
 
 Status: **implemented; check/test/build/Helium evidence passed**. Worker
