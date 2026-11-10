@@ -15,6 +15,7 @@ import './oda/oda.css';
 import { initializePlatformWindow } from '$platform';
 import { warmOptionsWindow } from '$lib/services/window-manager';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
+import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
 
 if (import.meta.env.PROD) {
   void registerAppServiceWorker().catch(error => console.error('Could not register service worker.', error));
@@ -33,6 +34,10 @@ initLogging();
 // through the election channel) and publishes to the flagged singleton;
 // popups opened from a flagged document carry the flag and join as followers.
 setupFlaggedRealmBinding();
+
+// Legacy Svelte settings editors stay the live UI: while the flag-gated profile is live,
+// every legacy edit maps into the durable core settings row (A2f cutover, no boot push).
+startLegacySettingsSync();
 
 mount(App, {
   target: document.getElementById('app')!

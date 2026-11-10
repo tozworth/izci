@@ -2,6 +2,19 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-ninth slice — legacy settings edits sync into the live core row
+
+Status: **implemented; full matrix + headless cutover evidence passed**. No transport, persistence-default, or audio change (additive flag-gated bridge over the existing settings-sync path; legacy behavior unchanged when the flag is off). This slice starts the A2f shell cutover for settings: the legacy editors stay the live UI while the core row becomes their durable projection.
+
+- New `src/lib/services/legacy-settings-sync.ts` (outside `libzci/` on purpose — the boundary gate keeps legacy store imports out of the seams): `readLegacySettingsSnapshot` folds `queueStore` shuffle/repeat, `playbackSettings` restart/ReplayGain, `playerVolume`, and the `metadataSettings` threshold into a Svelte snapshot (mute carries the live core value through; rate stays shell-side), and `startLegacySettingsSync` subscribes all five sources, primes the `SettingsSync` deduper without posting (no boot push, no handoff clobber), serializes posts, and skips invalid snapshots with a warning. Wired once per realm in `src/main.ts` and `src/options/main.ts` right after the realm binding. 6 tests on faked sources/bindings (read, off-noop, no-boot-push, post+dedupe+stop, mute carry, invalid skip).
+- Headless evidence (scratch Helium script, deleted after; server reaped): main `?libzci-profile=1` boots, inspector Settings console reads `Shuffle off`; clicking the main window's legacy `Enable shuffle` flips the core row live to `Shuffle on`; zero page/console errors. SMOKE PASS. Probe notes: the first preview launch died silently (re-launched as a tracked job); the scratch `waitForFunction` arg needed its arrow parameter fixed before the passing run.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5241):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 338 files / 2,030 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (177 precache entries, 19,655.50 KiB — chunk graph reshaped by the shared settings seams, total size steady).
+- Headless Helium cutover probe: SYNC PASS (legacy edit → core row live, zero page/console errors).
 ## 2026-11-10: A2 hundred-seventy-eighth slice — inspector library browser plus settings completion
 
 Status: **implemented; full matrix + headless library-browser evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over the existing catalog-query, catalog-remove, and settings-row channels; old stores stay the truth). This slice completes the inspector consoles the settings slice left open.

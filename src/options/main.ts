@@ -13,6 +13,7 @@ import { registerAppServiceWorker } from '$lib/services/pwa-updates';
 import { initializeMobileDocument } from '../mobile/mobile-device';
 import { initLogging } from '$lib/services/logging';
 import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
+import { startLegacySettingsSync } from '$lib/services/legacy-settings-sync';
 
 if (import.meta.env.PROD) {
   registerAppServiceWorker();
@@ -29,6 +30,10 @@ initializePopupWindowSizePersistence('options');
 // `?libzci-profile=1`: second documents follow the main-window owner instead
 // of booting flag-off. No-op without the flag.
 setupFlaggedRealmBinding();
+
+// Legacy edits made in Options propagate to the live core row while the flag-gated
+// profile is live (same cutover bridge as the main window; posts stay idempotent).
+startLegacySettingsSync();
 
 mount(OptionsApp, {
   target: document.getElementById('app')!
