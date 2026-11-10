@@ -2,6 +2,47 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 headless-playback boundary — resolved-load playback stalls at track load
+
+Status: **investigated; check/test/build/Helium smoke green**. No code,
+worker, transport, or default-behavior changes (docs-only boundary note;
+scratch probes deleted after the runs). This note does not close A2.
+
+- Attempted resolved-load playback of a real 30 s Opus fixture through
+  the production Svelte shell in headless Helium (fresh temp profile,
+  muted, `--autoplay-policy=no-user-gesture-required`, no user data):
+  ingest works (queue shows `long OPUS 00:30`), row selection works, the
+  Play button enables — but after clicking play the transport stalls at
+  `Loading track…` with zero page/console errors and the position never
+  advances; pause never becomes available. Retried with the same result
+  after confirming the button enables only once loading is offered.
+- Ruled out: AudioContext itself runs fine headless (constructor
+  present, starts `running`, `resume()` resolves, 44.1 kHz) and the
+  worklet loader reports errors normally, so the stall is downstream in
+  the Svelte shell load pipeline (materialization → decode → engine
+  attach), not the audio clock or the autoplay policy. Deep transport
+  debugging is out of scope for the headless harness.
+- Standing result: headless Helium stays a shell/worker/OPFS inspector,
+  not a playback rig — same class of boundary as genuine-FSA managed
+  scans. Headed Helium remains the playback gate (real tracks across
+  streams/OpenMPT/Hively were played there). Future sessions should not
+  re-attempt headless UI playback without a transport-side reason; the
+  scratch probes are deleted and this note records the boundary.
+- The round's verification still ran the full matrix green (see below),
+  including the standard production re-smoke ×3.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,878 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.14 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium production re-smoke ×3 on `dist/` with
+  `?libzci-profile=1` (fresh temp profiles, muted): title `izci`,
+  `Add files` renders, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors (SMOKE PASS ×3).
+
 ## 2026-11-10: A2 hundred-fiftieth slice — shuffle model invariants
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
