@@ -4,7 +4,10 @@ import {
   onFlaggedBindingChange
 } from '$lib/services/libzci/flagged-binding';
 import { runRestoreFlow } from '$lib/services/libzci/restore-flow';
-import { buildTrackItemForPlayback } from '$lib/services/libzci/queue-track-adapter';
+import {
+  buildTrackItemForPlayback,
+  CORE_DRIVEN_TRACK_ID_PREFIX
+} from '$lib/services/libzci/queue-track-adapter';
 import type { CoreProfileStore } from '$lib/services/libzci/profile-store';
 import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
 import { playerController } from '$lib/services/player-controller';
@@ -27,10 +30,14 @@ import type { TrackItem } from '$lib/types';
  *   count; only later changes act (same principle as the settings bridge);
  * - navigation-only: the executor fires when the current occurrence changes
  *   with the row count unchanged (explicit Play/Next/Previous, including
- *   repeat-all wraps). Selection changes that accompany membership changes
- *   stay silent — ingest auto-select (append + select together), removal of
- *   the current occurrence, and queue clears must not hijack or stop the
- *   transport (legacy still owns stop/Ended advance);
+ *   repeat-all wraps). Ingest auto-selects (append + select together) stay
+ *   silent;
+ * - removal unloads: when queued occurrences disappear and the executed (or
+ *   in-flight) occurrence is among them while the transport still holds its
+ *   core-driven track, the transport unloads (mirroring legacy removal of the
+ *   playing track). In-flight loads for removed occurrences drop before
+ *   touching transport; removals that leave transport on other content stay
+ *   silent;
  * - unresolvable stays silent: `wait`/`re-add`/`grant-and-retry`/
  *   `select-track` plans and restore failures warn-and-skip instead of
  *   touching transport; a later share-listener nudge (`recheck`) retries
@@ -50,19 +57,28 @@ export interface CoreTransportPlaybackDeps {
     track: TrackItem,
     options: { autoPlay: boolean; initialPosition: number }
   ) => Promise<unknown>;
+  readonly unloadTransport?: () => void;
+  readonly transportTrackOf?: () => TrackItem | null;
 }
 
 interface TransportBaseline {
   readonly current: number | null;
   readonly count: number;
+  readonly ids: Set<number>;
 }
 
 function currentOf(observation: CoreProfileObservation): TransportBaseline {
   const rows = observation.queue?.rows ?? [];
   return {
     current: rows.find((row) => row.isCurrent)?.occurrenceId ?? null,
-    count: rows.length
+    count: rows.length,
+    ids: new Set(rows.map((row) => row.occurrenceId))
   };
+}
+
+/** Transport id the executor assigns one occurrence (mirrors the adapter default). */
+function executorTrackId(occurrence: number): string {
+  return `${CORE_DRIVEN_TRACK_ID_PREFIX}${occurrence}`;
 }
 
 export interface CoreTransportPlayback {
@@ -80,6 +96,8 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
   const storeOf = deps.storeOf ?? getFlaggedProfileStore;
   const loadTrack =
     deps.loadTrack ?? ((track, options) => playerController.load(track, options));
+  const unloadTransport = deps.unloadTransport ?? (() => playerController.unload());
+  const transportTrackOf = deps.transportTrackOf ?? (() => get(playerController.currentTrack));
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -141,9 +159,30 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
       baseline = seen;
       return;
     }
+    const removed = [...baseline.ids].filter((id) => !seen.ids.has(id));
     const navigated =
       seen.current !== null && seen.current !== baseline.current && seen.count === baseline.count;
     baseline = seen;
+    if (removed.length > 0) {
+      const victim =
+        lastExecuted !== null && removed.includes(lastExecuted)
+          ? lastExecuted
+          : wanted !== null && removed.includes(wanted)
+            ? wanted
+            : null;
+      // Invalidate in-flight loads for removed occurrences first so a stale
+      // load racing the removal cannot land after the unload below (the
+      // controller's operation sequence aborts it mid-flight regardless).
+      if (victim !== null) wanted = null;
+      if (victim !== null && transportTrackOf()?.id === executorTrackId(victim)) {
+        try {
+          unloadTransport();
+        } catch (error) {
+          console.warn('[core-transport-playback] transport unload failed', String(error));
+        }
+        lastExecuted = null;
+      }
+    }
     if (!navigated || seen.current === lastExecuted) return;
     execute(seen.current as number);
   };

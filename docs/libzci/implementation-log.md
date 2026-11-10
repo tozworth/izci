@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-eighty-eighth slice — core-driven transport unloads on removal
+
+Status: **implemented; full matrix + headless play-through evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; legacy-only playback untouched — the unload path only fires for core-driven transport content). This slice completes the membership story: ingest-selects stay silent, navigation plays, and now removal of the played occurrence stops the transport instead of leaving stale audio (or a stale pending load) behind.
+
+- `core-transport-playback.ts` tracks the queued occurrence set in its baseline: when queued ids disappear and the executed (or in-flight) occurrence is among them while the transport still holds its core-driven track, it invalidates the flight (`wanted = null`, so the controller's operation sequence also aborts a mid-flight load) and unloads — mirroring legacy removal of the playing track. Removals that leave transport on other content stay silent. 5 new tests (unload on executed-removal, silence on non-playing removal and moved-on transport, in-flight drop, clear-all unload).
+- Battery: new `queue-remove-stop` + `transport-quiet` + `queue-replay` sections (remove the playing row, assert marker-gone and a stable main transport, re-play row one so the later advance asserts movement from a known row). Two battery-only defects found proving them: the `~ ul.library-rows` locator also matches the library/groups lists (the first Remove click removed a library entry — now scoped to the current row), and the advance baseline must pin the replayed row (a post-loop capture races the 2s fixtures).
+- Round lesson (environmental, kept for the record): this slice's battery proof needed four runs. The mechanism was never at fault — a scratch probe unloaded instantly on the first try — but 2s fixtures plus headless relay timing make main-side assertions racy (an advance can complete between baseline capture and click; a stale view can miss the unload window). The committed choreography removes the current row right after motion proves it on transport, replays row one, and only then asserts the advance. Also reaped eight leaked `vite preview` trees from earlier runs (their `taskkill` cleanup is unreliable for shell-spawned `npx`); the pre-existing `:5199` preview was caught in that cleanup and restarted as an equivalent.
+- Known limits (open): previous-restart seek follow (same-occurrence position resets stay transport-local), profile `sync_playback` (Rust-side).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5248):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 342 files / 2,067 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,664.42 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — `queue-play (current → #2)`, `core-loop`, `queue-remove-stop`, `transport-quiet (main transport stable at 00:00 00:00)`, `queue-replay (current → #1)`, `core-advance (current #1 → #2)`, checkpoint/move/settings, the legacy loop, and a clean console.
+
 ## 2026-11-10: A2 hundred-eighty-seventh slice — core owns the Ended advance
 
 Status: **implemented; full matrix + headless play-through evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; legacy-only playback is byte-identical — the yield keys on the new core-driven id form). This slice closes the advance half of the transport loop: a core-driven queue now plays through end to end headless with zero legacy touches.

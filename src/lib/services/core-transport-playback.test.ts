@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { readable, writable } from 'svelte/store';
+import { get, readable, writable } from 'svelte/store';
 import {
   closeFlaggedBinding,
   getFlaggedBinding,
@@ -61,6 +61,8 @@ interface Harness {
   restore: ReturnType<typeof vi.fn>;
   loadTrack: (track: TrackItem, options: { autoPlay: boolean; initialPosition: number }) => Promise<void>;
   loads: { track: TrackItem; options: { autoPlay: boolean; initialPosition: number } }[];
+  transportTrack: ReturnType<typeof writable<TrackItem | null>>;
+  unload: () => void;
   currentLoad: QueueLoadLike | null;
   failRestore: boolean;
 }
@@ -74,6 +76,8 @@ function harness(): Harness {
       h.loads.push({ track, options });
     }),
     loads: [],
+    transportTrack: writable<TrackItem | null>(null),
+    unload: vi.fn(() => undefined),
     currentLoad: null,
     failRestore: false
   };
@@ -93,6 +97,24 @@ function harness(): Harness {
 
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+}
+
+function depsOf(h: Harness) {
+  return {
+    loadTrack: h.loadTrack,
+    unloadTransport: h.unload,
+    transportTrackOf: () => get(h.transportTrack)
+  };
+}
+
+function queueWith(rows: QueueSnapshotRow[], current: number | null): CoreProfileObservation {
+  const base = observation(current, rows.length);
+  base.queue!.rows = rows;
+  return base;
+}
+
+function coreTrack(occurrence: number): TrackItem {
+  return { id: `libzci-occurrence-${occurrence}` } as TrackItem;
 }
 
 describe('core transport playback', () => {
@@ -205,6 +227,99 @@ describe('core transport playback', () => {
     await settle();
     expect(h.loadTrack).toHaveBeenCalledTimes(1);
     expect(h.loads[0]!.track.id).toBe('libzci-occurrence-3');
+    controller.stop();
+  });
+
+  it('unloads when the executed occurrence is removed', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    h.transportTrack.set(coreTrack(2));
+    h.observation.set(queueWith([row(1, false, 'track-1.mp3')], null));
+    await settle();
+    expect(h.unload).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('stays silent when a non-playing occurrence is removed', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    h.transportTrack.set(coreTrack(2));
+    h.observation.set(queueWith([row(2, true, 'track-2.mp3')], 2));
+    await settle();
+    expect(h.unload).not.toHaveBeenCalled();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('stays silent when transport moved on before the removal', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    h.transportTrack.set({ id: 'legacy-track-9' } as TrackItem);
+    h.observation.set(queueWith([row(1, false, 'track-1.mp3')], null));
+    await settle();
+    expect(h.unload).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('drops in-flight loads for removed occurrences', async () => {
+    const h = harness();
+    h.registry.register('req/1', new File(['audio'], 'two.mp3'));
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    let resolveRestore: (load: QueueLoadLike) => void = () => undefined;
+    h.restore.mockImplementationOnce(
+      () => new Promise<QueueLoadLike>((resolve) => { resolveRestore = resolve; })
+    );
+    h.observation.set(observation(2, 2));
+    await settle();
+    // Removal lands while the restore is still pending.
+    h.observation.set(queueWith([row(1, false, 'track-1.mp3')], null));
+    await settle();
+    resolveRestore(loadFor(2, 'req/1', 'two.mp3'));
+    await settle();
+    await settle();
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('unloads on queue clear while core content plays', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    h.transportTrack.set(coreTrack(2));
+    h.observation.set(observation(null, 0));
+    await settle();
+    expect(h.unload).toHaveBeenCalledTimes(1);
     controller.stop();
   });
 });

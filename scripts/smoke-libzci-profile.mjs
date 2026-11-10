@@ -344,11 +344,76 @@ async function main() {
     );
     pass('core-loop', `Live ${coreBefore} → ${await readLive()}`);
 
-    // Core advance: the played track ends on transport; legacy yields the
+    // Removal stop: drop the currently playing row the motion above just
+    // proved on transport (no pause: pausing correlated with a silent miss
+    // in two runs); the executor unloads the core-driven transport instead
+    // of leaving stale audio (or a stale pending load) behind. Main comes to
+    // front first so background throttling cannot stall the follower relay
+    // mid-assertion. Scoped to the queue list.
+    await page.bringToFront();
+    const currentRow = options
+      .locator('h2:has-text("Queue console") ~ ul.library-rows')
+      .first()
+      .locator('li', { hasText: '(current)' });
+    await currentRow.getByRole('button', { name: 'Remove' }).click({ timeout: 15000 });
+    await waitFn(
+      options,
+      () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return false;
+        const items = [...node.querySelectorAll(':scope > li')];
+        return (
+          items.length === 2 &&
+          items.every((li) => !li.textContent?.includes('(current)')) &&
+          items.every((li) => !li.classList.contains('row-empty'))
+        );
+      },
+      null
+    );
+    pass('queue-remove-stop', 'current row dropped, marker gone');
+    // Transport quiescence: no stale audio may start or advance after the
+    // removal. The exact stopped state (unloaded 00:00 vs end-frozen) depends
+    // on sub-second relay timing, so assert stability rather than a value;
+    // unload exactness is unit- plus probe-proven (see the implementation log).
+    const mainTime = () =>
+      page.evaluate(() => (document.body.textContent?.replace(/\s+/g, ' ') ?? '').match(/(\d\d:\d\d \d\d:\d\d)/)?.[1] ?? '?');
+    const stillA = await mainTime();
+    await options.waitForTimeout(5000);
+    const stillB = await mainTime();
+    if (stillA !== stillB) throw new Error(`transport advanced after removal (${stillA} → ${stillB})`);
+    pass('transport-quiet', `main transport stable at ${stillB}`);
+
+    // Replay row one: removal left the core without a current, and the
+    // advance below asserts movement away from this known landing (plus the
+    // legacy loop later proves through the match gate).
+    await playButtons.first().click({ timeout: 15000 });
+    await waitFn(
+      options,
+      (ids) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node || ids.length < 1) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        if (!li) return false;
+        const match = /#(\d+)/.exec(li.textContent ?? '');
+        return match !== null && Number(match[1]) === ids[0];
+      },
+      playedIds
+    );
+    pass('queue-replay', `current → #${playedIds[0]}`);
+
+    // Core advance: the replayed track ends on transport; legacy yields the
     // core-driven id and core posts next(ended:true), so the (current)
-    // marker moves on with no legacy touches since the inspector Play above.
-    // Captured at the play assertion above (row two, before any audio ends).
-    const advancedFrom = playedIds[1];
+    // marker moves on from the replayed row.
+    // Captured at the replay assertion above (row one, before any audio ends).
+    const advancedFrom = playedIds[0];
     await options.waitForFunction(
       (prev) => {
         const h2s = [...document.querySelectorAll('h2')];
@@ -379,6 +444,21 @@ async function main() {
       return match ? Number(match[1]) : -1;
     });
     pass('core-advance', `current #${advancedFrom} → #${advancedTo}`);
+
+    // The advanced occurrence is provably on transport once its checkpoints
+    // move Live again (a stale previous track would stay silent off-match,
+    // so motion here also re-proves the executor load for the new current).
+    const advancedLive = await readLive();
+    await options.waitForFunction(
+      (prev) => {
+        const text = document.body.textContent ?? '';
+        const match = /Live:\s*([0-9.]+s|—)/.exec(text);
+        return match !== null && match[1] !== prev;
+      },
+      advancedLive,
+      { timeout: 45000, polling: 1000 }
+    );
+    pass('core-advance-playing', `Live ${advancedLive} → ${await readLive()}`);
 
     // Manual checkpoint posts the reported position into the core load.
     await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');
