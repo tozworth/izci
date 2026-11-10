@@ -26,8 +26,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `1c095851` (`Pin restore-flow execution composer
-  for A2`); prior `5f5e4fff` recorded scan-call live evidence.
+- Implementation commit: `a0ea71b5` (`Fix catalog_groups double-encoding
+  for A2`); prior `1c095851` pinned the restore-flow execution composer.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -54,20 +54,23 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   settings-sync (dedupe→post), checkpoint (throttled + event-edge),
   and the full tick→resolve→dispatch→post document cycle
   (`runDocumentTick`) plus the restore→plan launch/handoff execution
-  (`runRestoreFlow`) intent→command→outcome paths;
+  (`runRestoreFlow`) intent→command→outcome paths; the worker now passes
+  the validated bare group-by selector to core (double-encoding fixed);
   `test:quality-tools` boundary gate keeps seams tested and legacy stores
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, 144th slice):
-  `npm run check` 0/0, `npm test` 319 files / 1,863 pass,
+- Last evidence (2026-11-10 round, 145th slice: groups fix + live proof):
+  `npm run check` 0/0, `npm test` 319 files / 1,864 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke on production `dist/`
   with `?libzci-profile=1` (fresh temp profile, muted): title `izci`,
   `Add files` renders, file-input accept covers
   `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, `profile-owner.worker-*.js`
   requested with one alive worker target, OPFS root holds `izci-v1`;
-  zero page/console errors across three consecutive runs. Earlier:
+  zero page/console errors across three consecutive runs — plus a live
+  query probe proving the fix (genre/artist rollups, paging, title
+  search, empty favorites, zero errors). Earlier: restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
   settings-sync posting,
