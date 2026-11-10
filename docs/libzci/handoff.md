@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `708dd078` (`Record A2 live-binding evidence`); prior `055c2330` recorded handoff tooling notes.
+- Implementation commit: `db87dd71` (`Record A2 play-count routing note`); prior `708dd078` recorded live-binding evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,17 +61,17 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, live-binding evidence):
+- Last evidence (2026-11-10 round, play-count routing note):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium drove the production shell
-  with `?libzci-profile=1` (fresh temp profile, muted) under a
-  pre-boot Worker interceptor: the app spawns the worker chunk,
-  posts profile-init ('default'), and receives profile-ready plus a
-  rev-0 snapshot — 4 worker events, zero page/console errors.
-  BINDING PASS on the first run. Earlier: tooling notes,
-  kind-groups probe, post-change sweep, ratings probe,
-  wire-encoding contract, playback-stall localization,
+  (182 precache entries). Headless Helium re-smoke ×3 on production
+  `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
+  `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
+  zero page/console errors across three consecutive runs. Play-count
+  sync needs no new seam: qualified plays flow inside the attached
+  transport's sync loop, not a document channel. Earlier: live-binding
+  evidence, tooling notes, kind-groups probe, post-change sweep,
+  ratings probe, wire-encoding contract, playback-stall localization,
   headless-playback boundary, shuffle model invariants, finish_scan
   contract, navigation probe, image-sequence probe, extended-gates
   sweep, reads probe, queue-mutation probe, replace-all composer,
