@@ -2,6 +2,47 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 collections/filters/output live evidence — reads plus level echo end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `readprobe<ts>` profile: ingested two real files, `catalog
+  add`ed two audio media rows with distinct title/artist/album/genre
+  metadata, then ran the remaining read paths — `catalog_query` with
+  artist/genre/kind filters, the `favorites` collection before and after a
+  `favorite` command — plus `volume`/`mute` queue commands, reading the
+  snapshot settings echo after each.
+- Results: add at catalog revision 1 with media `[1, 2]`; artist filter
+  narrows to media 1 (`Alpha`), genre filter to media 2 (`Jazz`), kind
+  filter covers both rows; `favorites` reads 0 rows before and media
+  `[2]` after favoriting; `volume` (0.7) and `mute` (true) land at queue
+  revisions 4/5 with the published snapshot settings echoing 0.7 and
+  true. Zero worker, page, and console errors throughout. READS PASS on
+  the first run. This completes the live read matrix (paging, search,
+  groups, filters, collections) and evidences the slice 139 output-level
+  seams live. The probe script lived under the crude-pwa harness and was
+  deleted after the run.
+- Limits: source_key/root-filtered queries need scan-staged memberships;
+  transport-affecting commands during real playback remain unevidenced;
+  managed scans still need genuine FSA handles; owner takeover stays an
+  explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,876 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.14 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium reads probe: READS PASS (filters narrow correctly,
+  favorites collection flips 0 → [2], volume/mute echo in snapshots,
+  zero worker/page/console errors).
+
 ## 2026-11-10: A2 queue-mutation live evidence — play/move/up-next/remove end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
