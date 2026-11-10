@@ -60,16 +60,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   out). All
   typechecked/unit-tested/built, worker chunk emitted but
   flag-gated behind `?libzci-profile=1` — no default behavior change.
-- Last evidence (2026-11-10 round, steady-state verification):
-  `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged;
-  four consecutive clean runs),
+- Last evidence (2026-11-10 round, tooling-notes verification):
+  `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Headless Helium re-smoke ×3 on production
   `dist/` with `?libzci-profile=1` (fresh temp profiles, muted): title
   `izci`, `Add files`, accept coverage, one alive worker, OPFS `izci-v1`,
-  zero page/console errors. The round-32 transient failure did not
-  reproduce; the handoff Earlier chain audited clean against log
-  order. Earlier: kind-groups probe, post-change sweep, ratings
+  zero page/console errors. The handoff gains the CRLF Editing
+  subsection; all gates re-verified green with zero changes. Earlier:
+  kind-groups probe, post-change sweep, ratings
   probe, wire-encoding contract, playback-stall localization,
   headless-playback boundary, shuffle model invariants, finish_scan
   contract, navigation probe, image-sequence probe, extended-gates
