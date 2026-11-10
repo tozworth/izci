@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `1fdb85ed` (`Relay owner snapshots to followers and tick the election (A2)`); prior `3ff5205e` joined the Options window to the single-owner election.
+- Implementation commit: `0e66e630` (`Restore the queue load from the live profile on launch (A2)`); prior `1fdb85ed` relayed owner snapshots to followers and ticked the election.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,14 +61,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 165th slice: election health):
-  `npm run check` 0/0, `npm test` 324 files / 1,952 pass,
+- Last evidence (2026-11-10 round, 166th slice: live restore on launch):
+  `npm run check` 0/0, `npm test` 325 files / 1,958 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (181 precache entries). Followers mirror owner snapshots live and both
-  realms tick the election; Helium two-document smoke shows the follower
-  queue at rev 0 mirrored with zero errors — the A2f election-health
-  item, Svelte side (popup-survival retries noted in the log).
-  Earlier: election health (relay + tick), options-election inspector,
+  (182 precache entries). The shell runs its first live owner restore
+  round-trip on every binding publication with a read-only inspector row;
+  Helium two-document smoke shows Select a track via owner forwarding
+  with zero errors — the A2c restore-evidence item, Svelte side.
+  Earlier: live restore on launch, election health (relay + tick),
+  options-election inspector,
   flagged-observation facade,
   flagged-binding singleton,
   scan-batch edge matrix, playback-observation adoption
