@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `1729f443` (`Record A2 OPFS-reopen re-evidence`); prior `b059fbac` recorded rendition-cache live evidence.
+- Implementation commit: `613c05f7` (`Record A2 settings-persistence live evidence`); prior `1729f443` recorded OPFS-reopen re-evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,21 +61,23 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, OPFS-reopen re-evidence):
+- Last evidence (2026-11-10 round, settings-persistence live evidence):
   `npm run check` 0/0, `npm test` 319 files / 1,879 pass (unchanged),
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Headless Helium drove the production worker
-  through terminate + re-init of the same profile: queue `[1, 2]` and
-  catalog row 1 with identical revisions survive the restart.
-  REOPEN PASS on the first run, re-evidencing the A2c gating
-  prerequisite. Earlier: rendition-cache live evidence, offline-launch
-  re-evidence, console audit, play-count routing note, live-binding
-  evidence, tooling notes, kind-groups probe, post-change sweep,
-  ratings probe, wire-encoding contract, playback-stall localization,
-  headless-playback boundary, shuffle model invariants, finish_scan
-  contract, navigation probe, image-sequence probe, extended-gates
-  sweep, reads probe, queue-mutation probe, replace-all composer,
-  randomize composer, shared validator, artwork probe, lyrics probe,
+  (182 precache entries). Headless Helium set volume 0.7 + mute
+  under one profile, terminated the worker, and re-init the same
+  profile: the snapshot settings echo is byte-identical at the same
+  revision. SETTINGS PASS on the first passing run (probe-side race
+  fixed). Earlier: settings-persistence live evidence, OPFS-reopen
+  re-evidence, rendition-cache live evidence, offline-launch
+  re-evidence, console audit, play-count routing note,
+  live-binding evidence, tooling notes, kind-groups probe, post-change
+  sweep, ratings probe, wire-encoding contract, playback-stall
+  localization, headless-playback boundary, shuffle model invariants,
+  finish_scan contract, navigation probe, image-sequence probe,
+  extended-gates sweep, reads probe, queue-mutation probe,
+  replace-all composer, randomize composer, shared validator,
+  artwork probe, lyrics probe,
   groups fix + live proof, restore-flow composer,
   scan-call probe, catalog-lifecycle probe, checkpoint/settings probe,
   tick-run composer, checkpoint posting,
