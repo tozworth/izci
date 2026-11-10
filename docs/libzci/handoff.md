@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `6b4436f6` (`Sync live transport position into the core queue load (A2)`); prior `4363d5b0` hardened the legacy settings bridge.
+- Implementation commit: `ca154bd5` (`Wire the last queue command: single move (A2)`); prior `6b4436f6` synced live transport position into the core queue load.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -49,7 +49,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   the drop→split→post ingest + append + remove + add chains (every
   Svelte batch splitter now has a pinned posting consumer) plus the
   user-facts, managed-root, managed-folder lifecycle (add_root handle upload, remove, scan completion refresh), catalog Add
-  from picker files (probe→normalize→add plus library/roots refresh), queue console (play/next/previous/remove/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus library browser (search/collections/sort/paging/counts/remove) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single + shuffle + replace-all),
+  from picker files (probe→normalize→add plus library/roots refresh), queue console (play/next/previous/remove/move/shuffle/queue-next/clear-queued) plus library facts (favorite/rate) plus library browser (search/collections/sort/paging/counts/remove) plus details reads (lyrics/artwork/rendition/bookmarks/image sequence, bookmark add/remove) plus groups rollups, queue order-edit (single remove + move + shuffle + replace-all),
   queue navigation, queue up-next (single + batch), output-level,
   settings-toggle, live settings/output actions (volume/mute/shuffle/repeat/restart/ReplayGain/threshold console) plus the
   legacy-to-core settings sync bridge (controller transport source for volume/mute, debounced posts), live
@@ -63,16 +63,15 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 181st slice: live transport position syncs into the core queue load):
-  `npm run check` 0/0, `npm test` 339 files / 2,038 pass,
+- Last evidence (2026-11-10 round, 182nd slice: wire the last queue command):
+  `npm run check` 0/0, `npm test` 339 files / 2,039 passed,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (177 precache entries, 19,656.96 KiB). The main transport now reports its
-  timeline into the durable core position behind path-match + state +
-  throttle gates (Ended advance stays legacy) — zero page/console errors.
-  Headless Helium evidence: wiring live, silent when idle, `Live: 0s`
-  readout renders; the post path is unit-proven. Headed proof of live
-  movement remains open (no audio headless).
-  Earlier: live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
+  (177 precache entries, 19,657.81 KiB). Single-occurrence `move` now has a
+  live caller (per-row Up/Down, index-clamped), so every `QueueCommand` kind
+  has a pinned posting path — zero page/console errors. Headless Helium
+  evidence: ingest 3 fixtures as `[1,2,3]`, first-row `Move down` flips the
+  order live to `[2,1,3]`.
+  Earlier: last queue command wired (single move), live transport position sync (path-matched checkpoints), settings bridge hardening (transport source + debounce), legacy settings sync cutover, library browser plus settings completion, picker files as catalog entries (add_files channel), settings observation and live settings console, checkpoint positions and queue clearing, groups rollups and up-next queueing, details reads end to end, scan probe fix and headless scan evidence, queue console and library facts, managed-folder lifecycle and refresh, managed-root folder upload, early-boot reliability, shell ingest to restore,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -113,8 +112,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   gapless/loadouts, and the remaining domain/transport/window wiring
   (ingest/restore, OPFS reopen, offline launch, owner handoff,
   catalog/settings persistence, live settings/output actions, picker catalog
-  adds, the library browser, legacy settings sync, and live position checkpoints
-  are evidenced). Full commit list is in the
+  adds, the library browser, legacy settings sync, live position checkpoints,
+  and queue reorder are evidenced). Full commit list is in the
 
 ## Next (do in this order)
 
