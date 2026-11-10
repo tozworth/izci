@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CoreSnapshot } from './protocol';
 import { CoreSourceRegistry, type QueueLoadLike } from './source-registry';
-import { DocumentTickLoop } from './document-tick-loop';
+import { DocumentTickLoop, runDocumentTick } from './document-tick-loop';
+import type { CoreCatalogCommand } from './catalog-commands';
+import type { CoreOwnerClient } from './owner-client';
+import type { CoreQueueCommand } from './queue-commands';
 
 function snapshot(overrides: Partial<CoreSnapshot> = {}): CoreSnapshot {
   return {
@@ -115,5 +118,91 @@ describe('document tick loop driver', () => {
     loop.reset();
     expect(loop.lastSentAt).toBe(0);
     expect(loop.lastEndedGeneration).toBeNull();
+  });
+});
+
+/** Stub owner client: records both channels, returns canned outcomes. */
+function stubClient() {
+  const posted: CoreQueueCommand[] = [];
+  const client = {
+    queue: (command: CoreQueueCommand) => {
+      posted.push(command);
+      return Promise.resolve({ revision: posted.length });
+    },
+    catalog: (_command: CoreCatalogCommand) => {
+      throw new Error('tick cycles post queue-channel only');
+    }
+  } as unknown as CoreOwnerClient;
+  return { client, posted };
+}
+
+describe('document tick run composer', () => {
+  it('runs a play cycle: checkpoint posted, load returned for the transport', async () => {
+    const { client, posted } = stubClient();
+    const registry = new CoreSourceRegistry();
+    registry.register('svelte/a', new File(['audio'], 'one.mp3'));
+    const run = await runDocumentTick(
+      client,
+      new DocumentTickLoop(),
+      { snapshot: snapshot(), load: loadFor('svelte/a'), registry, access: 'granted', now: 2_001 },
+      { metadata: { title: 'One', durationSeconds: 200 } }
+    );
+    expect(posted).toEqual([{ kind: 'checkpoint', position_seconds: 2, subsong: null }]);
+    expect(run.outcomes).toEqual([{ revision: 1 }]);
+    expect(run.restoreAction).toBe('play');
+    expect(run.load?.track.name).toBe('one.mp3');
+    expect(run.load?.initialPosition).toBe(2);
+  });
+
+  it('runs an empty wait cycle without touching the client', async () => {
+    const { client, posted } = stubClient();
+    const registry = new CoreSourceRegistry();
+    registry.register('svelte/a', new File(['audio'], 'one.mp3'));
+    const run = await runDocumentTick(
+      client,
+      new DocumentTickLoop(),
+      { snapshot: snapshot(), load: loadFor('svelte/a'), registry, access: 'checking', now: 10_000 }
+    );
+    expect(run.outcomes).toEqual([]);
+    expect(run.restoreAction).toBe('wait');
+    expect(run.load).toBeNull();
+    expect(posted).toEqual([]);
+  });
+
+  it('runs the Ended cycle with checkpoint plus advance and no load', async () => {
+    const { client, posted } = stubClient();
+    const run = await runDocumentTick(
+      client,
+      new DocumentTickLoop(),
+      { snapshot: snapshot({ state: 'Ended' }), load: null, registry: new CoreSourceRegistry(), access: 'granted', now: 10_000 }
+    );
+    expect(posted).toEqual([
+      { kind: 'checkpoint', position_seconds: 2, subsong: null },
+      { kind: 'next', ended: true }
+    ]);
+    expect(run.outcomes).toEqual([{ revision: 1 }, { revision: 2 }]);
+    expect(run.restoreAction).toBe('select-track');
+    expect(run.load).toBeNull();
+  });
+
+  it('surfaces grant-and-retry with no load when the file is missing', async () => {
+    const { client, posted } = stubClient();
+    const run = await runDocumentTick(
+      client,
+      new DocumentTickLoop(),
+      {
+        snapshot: snapshot(),
+        load: loadFor('svelte/missing'),
+        registry: new CoreSourceRegistry(),
+        access: 'granted',
+        now: 2_001
+      }
+    );
+    // The tick cycle still posts its checkpoint; only the transport load
+    // stays back for the retry.
+    expect(posted).toEqual([{ kind: 'checkpoint', position_seconds: 2, subsong: null }]);
+    expect(run.outcomes).toEqual([{ revision: 1 }]);
+    expect(run.restoreAction).toBe('grant-and-retry');
+    expect(run.load).toBeNull();
   });
 });

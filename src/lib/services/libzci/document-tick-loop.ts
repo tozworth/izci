@@ -1,6 +1,15 @@
+import type { CoreOwnerClient } from './owner-client';
+import type { RestorePlan } from './restore-flow';
 import type { CoreSnapshot } from './protocol';
 import type { CoreQueueCommand } from './queue-commands';
 import type { CoreSourceRegistry, QueueLoadLike } from './source-registry';
+import { resolveQueuePlayback } from './queue-playback';
+import { planDocumentDispatch } from './document-dispatch';
+import { postDocumentDispatch } from './document-post';
+import type {
+  QueueTrackAdapterOptions,
+  QueueTrackLoad
+} from './queue-track-adapter';
 import { planDocumentTick, type DocumentTickResult } from './document-tick';
 
 /**
@@ -18,9 +27,9 @@ import { planDocumentTick, type DocumentTickResult } from './document-tick';
  *   in the same tick (both derive from the same timeline position);
  * - `markGeneration` updates the handled Ended generation once.
  *
- * Pure: no posting, no storage, no timers, no audio. The caller posts any
- * returned commands through the owner client and plays resolved loads through
- * the transport. Not wired into production yet.
+ * Loop planning holds no posting, storage, timers, or audio; the
+ * runner below (`runDocumentTick`) ticks, dispatches, and posts each cycle,
+ * returning the transport load to the caller. Not wired into production yet.
  */
 
 export interface DocumentTickLoopInput {
@@ -85,4 +94,33 @@ export class DocumentTickLoop {
       checkpoint
     };
   }
+}
+
+/** One executed document cycle: owner outcomes plus the transport load. */
+export interface DocumentTickRun {
+  readonly outcomes: unknown[];
+  readonly load: QueueTrackLoad | null;
+  readonly restoreAction: RestorePlan['action'];
+}
+
+/**
+ * Run one full document cycle against the owner client: tick the loop
+ * (owning `lastSentAt`/`lastEndedGeneration`), resolve the tick load
+ * through the registry, compose the dispatch, and post its commands in
+ * order — returning the owner outcomes with the transport load for the
+ * caller to materialize. Empty cycles resolve without touching the
+ * client; a `play` restore without a resolved load throws (tick and
+ * resolution disagreed on the same load) before anything posts.
+ */
+export async function runDocumentTick(
+  client: CoreOwnerClient,
+  loop: DocumentTickLoop,
+  input: DocumentTickLoopInput,
+  adapterOptions?: QueueTrackAdapterOptions
+): Promise<DocumentTickRun> {
+  const tick = loop.tick(input);
+  const resolved = input.load ? resolveQueuePlayback(input.load, input.registry) : null;
+  const dispatch = planDocumentDispatch({ tick, resolved, adapterOptions });
+  const outcomes = await postDocumentDispatch(client, dispatch);
+  return { outcomes, load: dispatch.load, restoreAction: dispatch.restoreAction };
 }

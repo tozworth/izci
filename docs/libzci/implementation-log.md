@@ -2,6 +2,55 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-forty-third slice — document tick run composer
+
+Status: **implemented; check/test/build/Helium evidence passed**. No worker,
+transport, or default-behavior changes (existing loop extended with the
+missing cycle composer; bindings untouched). This slice does not close A2.
+
+- Audited the document cycle: `DocumentTickLoop.tick` owns the timing,
+  `planDocumentDispatch` composes the ordered commands plus the transport
+  load, and `postDocumentDispatch` posts them — but nothing pinned the
+  full tick → resolve → dispatch → post cycle in one call, so the future
+  flag-gated document loop would re-derive the composition by hand and
+  could resolve a different load than the tick saw or drop the transport
+  load.
+- Extended `document-tick-loop.ts` with `runDocumentTick(client, loop,
+  input, adapterOptions?)`: ticks the loop, resolves the tick load through
+  the registry, composes the dispatch, and posts its commands in order
+  through `postDocumentDispatch` — returning the owner outcomes with the
+  transport load for the caller to materialize. Empty cycles resolve
+  without touching the client. Extended the test with cycle cases (play
+  cycle posts the checkpoint and returns the load, empty wait cycle
+  untouched, Ended cycle posts checkpoint + advance with no load,
+  missing-file cycle surfaces grant-and-retry with the checkpoint still
+  posted). The first draft of the missing-file case expected the
+  dispatch-level inconsistency throw; the run showed the tick plans
+  grant-and-retry for unresolvable loads instead (the throw only guards
+  direct `planDocumentDispatch` callers) — corrected to pin the actual
+  contract.
+- Seams stay at ~129 files: this slice extends the tick-loop seam instead
+  of adding one.
+
+Evidence on Windows x64 (no browser for unit gates; headless Helium for the
+flag-gated smoke):
+
+- `npm run check`: 0 errors, 0 warnings.
+- Focused vitest (`document-tick-loop`, `document-dispatch`,
+  `document-post`): 17 passed.
+- Full verification rerun 2026-11-10 (slice 143): `npm test` 319 files /
+  1859 tests passed; `npm run test:quality-tools` 11 passed; `npm run build`
+  passed (PWA precache 182 entries, 19,575.98 KiB);
+  `npm run quality:architecture` exit 0.
+- Headless Helium re-smoke against production `dist/` on a temp port with
+  `?libzci-profile=1` (fresh temp profile, muted, scratch Playwright script
+  via the crude-pwa harness, deleted after the run, 60 s Node-side OPFS
+  poll): page title `izci`, `Add files` renders, hidden file-input accept
+  covers `opus`/`flac`/`mod`/`ahx`/`hvl`/`mo3`, the
+  `profile-owner.worker-*.js` chunk requested with one alive worker target,
+  OPFS root holds `izci-v1`, zero page/console errors across three
+  consecutive SMOKE PASS runs.
+
 ## 2026-11-10: A2 hundred-forty-second slice — checkpoint posting steps
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
