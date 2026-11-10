@@ -5,6 +5,7 @@ import {
   postRandomizeMoves,
   type RandomSource
 } from './queue-order-edit-map';
+import { postUpNextBatch, postUpNextCommand } from './queue-upnext-map';
 import { postUserFactCommand } from './user-facts-map';
 import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './owner-client';
 
@@ -27,7 +28,11 @@ import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './
  *   through `queue-order-edit-map.ts` (single remove plus the Fisher-Yates
  *   shuffle composer over the caller-supplied live occurrence order);
  * - `favoriteFlaggedMedia` / `rateFlaggedMedia` post through
- *   `user-facts-map.ts` (half-star steps, `undefined` clears).
+ *   `user-facts-map.ts` (half-star steps, `undefined` clears);
+ * - `queueFlaggedNext` / `queueFlaggedNextBatch` / `clearFlaggedQueue`
+ *   post through `queue-upnext-map.ts` (one `up_next` per occurrence in add
+ *   order, `clear_up_next` for the whole list; the snapshot `up_next` array
+ *   stays the single rendered order).
  *
  * All post through `executeOwnerCommand`, so validation throws before
  * anything reaches the channel. Results stay caller-local; snapshots update
@@ -71,6 +76,24 @@ export async function shuffleFlaggedQueue(
 ): Promise<CoreProfileOutcome[]> {
   const store = requireStore();
   return postRandomizeMoves(store.client as CoreOwnerClient, order, random);
+}
+
+/** Queue one occurrence to play next. */
+export async function queueFlaggedNext(occurrence: number): Promise<CoreProfileOutcome> {
+  const store = requireStore();
+  return postUpNextCommand(store.client as CoreOwnerClient, { action: 'queueNext', occurrence });
+}
+
+/** Queue several occurrences to play next, in order. */
+export async function queueFlaggedNextBatch(occurrences: number[]): Promise<CoreProfileOutcome[]> {
+  const store = requireStore();
+  return postUpNextBatch(store.client as CoreOwnerClient, occurrences);
+}
+
+/** Drop the whole queued play-next list. */
+export async function clearFlaggedQueue(): Promise<CoreProfileOutcome> {
+  const store = requireStore();
+  return postUpNextCommand(store.client as CoreOwnerClient, { action: 'clearQueued' });
 }
 
 /** Set or clear one media's favorite flag. */

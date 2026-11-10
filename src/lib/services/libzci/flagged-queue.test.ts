@@ -6,10 +6,13 @@ import {
   type FlaggedBinding
 } from './flagged-binding';
 import {
+  clearFlaggedQueue,
   favoriteFlaggedMedia,
   nextFlaggedTrack,
   playFlaggedOccurrence,
   previousFlaggedTrack,
+  queueFlaggedNext,
+  queueFlaggedNextBatch,
   rateFlaggedMedia,
   removeFlaggedOccurrence,
   shuffleFlaggedQueue
@@ -44,6 +47,9 @@ describe('flagged queue + user-facts actions', () => {
     await expect(previousFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
     await expect(removeFlaggedOccurrence(1)).rejects.toThrow('?libzci-profile=1');
     await expect(shuffleFlaggedQueue([1, 2])).rejects.toThrow('?libzci-profile=1');
+    await expect(queueFlaggedNext(1)).rejects.toThrow('?libzci-profile=1');
+    await expect(queueFlaggedNextBatch([1, 2])).rejects.toThrow('?libzci-profile=1');
+    await expect(clearFlaggedQueue()).rejects.toThrow('?libzci-profile=1');
     await expect(favoriteFlaggedMedia(7, true)).rejects.toThrow('?libzci-profile=1');
     await expect(rateFlaggedMedia(7, 5)).rejects.toThrow('?libzci-profile=1');
   });
@@ -76,6 +82,22 @@ describe('flagged queue + user-facts actions', () => {
     for (const call of channels.queue.mock.calls.slice(before)) {
       expect(call[0]).toMatchObject({ kind: 'move' });
     }
+  });
+
+  it('queues play-next entries and clears them through the queue channel', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    await expect(queueFlaggedNext(2)).resolves.toMatchObject({ revision: 3 });
+    expect(channels.queue.mock.calls[0]?.[0]).toMatchObject({ kind: 'up_next', id: 2 });
+    const outcomes = await queueFlaggedNextBatch([3, 4]);
+    expect(outcomes).toHaveLength(2);
+    expect(channels.queue.mock.calls[1]?.[0]).toMatchObject({ kind: 'up_next', id: 3 });
+    expect(channels.queue.mock.calls[2]?.[0]).toMatchObject({ kind: 'up_next', id: 4 });
+    await clearFlaggedQueue();
+    expect(channels.queue.mock.calls[3]?.[0]).toMatchObject({ kind: 'clear_up_next' });
+    await expect(queueFlaggedNext(0)).rejects.toThrow();
+    await expect(queueFlaggedNextBatch([])).rejects.toThrow();
+    expect(channels.queue).toHaveBeenCalledTimes(4);
   });
 
   it('favorites and rates through the catalog channel', async () => {

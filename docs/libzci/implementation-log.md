@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-fourth slice — groups rollups plus up-next queueing in the inspector
+
+Status: **implemented; full matrix + headless groups/up-next evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over existing channels; old stores stay the truth). This slice wires the last catalog-browsing and queue intents with live callers.
+
+- `flagged-queue.ts` gains `queueFlaggedNext` / `queueFlaggedNextBatch` / `clearFlaggedQueue` through the up-next composer (one `up_next` per occurrence, `clear_up_next` for the list); new `flagged-browse.ts` owns `queryFlaggedGroups(by, query)` through the catalog-browse composer. Tests pin off-reject, channel shapes, vacuous-batch rejection, group-by validation, and query validation (7 new tests across both files).
+- The inspector gains a Groups section (artist/album/genre/kind rollups over `all`, empty-key fallback, empty/loading/error states) and up-next controls (per-row Queue next, live Up-next list with Clear queued). 9 new `en`/`tr` strings (parity green, askew untouched).
+- Headless evidence (scratch Helium script, deleted after; server reaped): worker-direct OPFS scan of the m3 fixtures proved kind rollups `audio:1 image:1` (total 2) plus the empty-artist rollup, and the UI on the app profile queued `#2` (`Up next: #2`), Next moved `(current)` to #2 while consuming the queued entry, with nothing left to clear. Zero page/console errors. Probe note: the app page can drop the evaluate context around SW-takeover timing, so Part 1 retries once on a fresh throwaway profile (first attempt hit a destroyed context with no recorded navigation; the retry passed).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5227):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 332 files / 1,994 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (183 precache entries, 19,629.59 KiB).
+- Headless Helium groups/up-next probe: GROUPS PASS (kind attribution, empty-artist rollup) + UPNEXT PASS (queue, consume-on-next, clear path, zero page/console errors).
+
 ## 2026-11-10: A2 hundred-seventy-third slice — details reads end to end in the inspector
 
 Status: **implemented; full matrix + headless details evidence passed**. No transport, persistence-default, or audio change (experiment-scoped reads/writes over existing channels; old stores stay the truth). This slice wires the A2d details shell and proves every read.

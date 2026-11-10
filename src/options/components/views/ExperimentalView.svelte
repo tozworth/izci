@@ -10,10 +10,12 @@
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
   import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from '$lib/services/libzci/flagged-scan';
   import {
+    clearFlaggedQueue,
     favoriteFlaggedMedia,
     nextFlaggedTrack,
     playFlaggedOccurrence,
     previousFlaggedTrack,
+    queueFlaggedNext,
     rateFlaggedMedia,
     removeFlaggedOccurrence,
     shuffleFlaggedQueue
@@ -30,6 +32,8 @@
     queryFlaggedRendition,
     removeFlaggedBookmark
   } from '$lib/services/libzci/flagged-details';
+  import { queryFlaggedGroups } from '$lib/services/libzci/flagged-browse';
+  import type { CoreCatalogGroupBy } from '$lib/services/libzci/catalog-groups';
 
   type RootsState =
     | { status: 'idle' }
@@ -174,6 +178,37 @@
   function handleShuffle(): Promise<void> {
     const order = observation.queue?.rows.map((row) => row.occurrenceId) ?? [];
     return runQueueAction(() => shuffleFlaggedQueue(order));
+  }
+  function handleQueueNext(occurrence: number): Promise<void> {
+    return runQueueAction(() => queueFlaggedNext(occurrence));
+  }
+  function handleClearQueued(): Promise<void> {
+    return runQueueAction(() => clearFlaggedQueue());
+  }
+  type GroupsState =
+    | { status: 'idle' }
+    | { status: 'loading'; by: CoreCatalogGroupBy }
+    | { status: 'ready'; by: CoreCatalogGroupBy; groups: { key: string; count: number }[]; total: number }
+    | { status: 'error'; message: string };
+  let groups: GroupsState = { status: 'idle' };
+  async function handleGroups(by: CoreCatalogGroupBy): Promise<void> {
+    if (queueWorking || groups.status === 'loading') return;
+    queueWorking = true;
+    queueError = null;
+    groups = { status: 'loading', by };
+    try {
+      const page = await queryFlaggedGroups(by, { collection: 'all', search: '', sort: 'title', descending: false, offset: 0, limit: 100 });
+      groups = {
+        status: 'ready',
+        by,
+        groups: page.groups.map((group) => ({ key: group.key.join(' / ') || '—', count: group.count })),
+        total: page.total
+      };
+    } catch (error) {
+      groups = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      queueWorking = false;
+    }
   }
   function handleFavorite(media: number, favorite: boolean): Promise<void> {
     queueError = null;
@@ -322,6 +357,9 @@
     details = { status: 'idle' };
     detailsMediaInput = '';
     bookmarkLabel = '';
+  }
+  $: if (role === 'off' && groups.status !== 'idle') {
+    groups = { status: 'idle' };
   }
   $: if (role !== 'off' && catalog.status === 'idle') {
     catalog = { status: 'loading' };
@@ -476,6 +514,7 @@
       <span class="row-title">{row.title}</span>
       <span class="row-artist">#{row.occurrenceId}</span>{#if row.isCurrent} <span class="row-artist">{$t('options.experimental.currentTrack', { default: '(current)' })}</span>{/if}
       <button type="button" disabled={queueWorking} on:click={() => void handlePlay(row.occurrenceId)}>{$t('options.experimental.play', { default: 'Play' })}</button>
+      <button type="button" disabled={queueWorking} on:click={() => void handleQueueNext(row.occurrenceId)}>{$t('options.experimental.queueNext', { default: 'Queue next' })}</button>
       <button type="button" disabled={queueWorking} on:click={() => void handleRemoveOccurrence(row.occurrenceId)}>{$t('options.experimental.remove', { default: 'Remove' })}</button>
     </li>
       {/each}
@@ -483,6 +522,15 @@
     <li class="row-empty">{$t('options.experimental.queueEmpty', { default: 'Queue is empty' })}</li>
       {/if}
   </ul>
+  {#if observation.queue.upNext.length > 0}
+  <p class="folder-row">
+    <span class="row-artist">{$t('options.experimental.upNext', { default: 'Up next' })}:</span>
+      {#each observation.queue.upNext as id}
+    <span class="row-artist">#{id}</span>
+      {/each}
+    <button type="button" disabled={queueWorking} on:click={() => void handleClearQueued()}>{$t('options.experimental.clearQueued', { default: 'Clear queued' })}</button>
+  </p>
+  {/if}
   {/if}
   {#if catalog.status !== 'idle'}
   <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>
@@ -557,6 +605,27 @@
   <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
   {:else if details.status === 'error'}
   <p class="row-error" role="alert">{details.message}</p>
+  {/if}
+  <h2 class="inspector-title library-title">{$t('options.experimental.groupsConsole', { default: 'Groups' })}</h2>
+  <p class="folder-row">
+    <button type="button" disabled={queueWorking} on:click={() => void handleGroups('artist')}>{$t('options.experimental.groupByArtist', { default: 'Artists' })}</button>
+    <button type="button" disabled={queueWorking} on:click={() => void handleGroups('album')}>{$t('options.experimental.groupByAlbum', { default: 'Albums' })}</button>
+    <button type="button" disabled={queueWorking} on:click={() => void handleGroups('genre')}>{$t('options.experimental.groupByGenre', { default: 'Genres' })}</button>
+    <button type="button" disabled={queueWorking} on:click={() => void handleGroups('kind')}>{$t('options.experimental.groupByKind', { default: 'Media kinds' })}</button>
+  </p>
+  {#if groups.status === 'ready'}
+  <ul class="library-rows">
+      {#each groups.groups as group}
+    <li><span class="row-title">{group.key}</span> <span class="row-artist">{group.count}</span></li>
+      {/each}
+      {#if groups.groups.length === 0}
+    <li class="row-empty">{$t('options.experimental.groupsEmpty', { default: 'No groups yet' })}</li>
+      {/if}
+  </ul>
+  {:else if groups.status === 'error'}
+  <p class="row-error" role="alert">{groups.message}</p>
+  {:else if groups.status === 'loading'}
+  <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
   {/if}
 </article>
 {/if}
