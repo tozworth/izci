@@ -43,6 +43,43 @@ flag-gated smoke):
   OPFS root holds `izci-v1`, zero page/console errors across three
   consecutive SMOKE PASS runs.
 
+## 2026-11-10: A2 artwork positive-path live evidence — embedded cover end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `artprobe<ts>` profile: attached the repo PWA icon
+  (`public/icons/izci-file.png`) as MP3 APIC cover art with ffmpeg
+  (`-c copy`, audio bytes untouched), ingested it, `catalog add`ed one
+  audio media row pointing at the ingested source key, then ran the
+  `artwork` and `rendition` (artwork, 256) transient job channels against
+  the new media id.
+- Results: ingest appended `[1]`; `add` at catalog revision 1 with media
+  `[1]`; `artwork` returns the embedded cover verbatim (image/png, 21,284
+  bytes — the icon byte count); `rendition` returns 18,547 PNG bytes at
+  256×256 (`cache: miss` on the cold profile). Zero worker, page, and
+  console errors throughout. ARTWORK PASS on the first run. Together with
+  the lyrics positive-path probe this completes the transient-jobs matrix
+  live (null paths were already evidenced on coverless fixtures). The
+  probe script lived under the crude-pwa harness (with its temp ffmpeg
+  output cleaned up) and was deleted after the run.
+- Limits: managed scans still need genuine FSA handles; owner takeover
+  stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,864 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.07 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium artwork probe: ARTWORK PASS (21,284 cover bytes →
+  18,547 rendition PNG bytes at 256×256, zero worker/page/console errors).
+
 ## 2026-11-10: A2 lyrics positive-path live evidence — embedded tags end to end
 
 Status: **implemented; check/test/build/Helium evidence passed**. No code,
