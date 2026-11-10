@@ -1,0 +1,93 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import {
+  closeFlaggedBinding,
+  getFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './flagged-binding';
+import {
+  favoriteFlaggedMedia,
+  nextFlaggedTrack,
+  playFlaggedOccurrence,
+  previousFlaggedTrack,
+  rateFlaggedMedia,
+  removeFlaggedOccurrence,
+  shuffleFlaggedQueue
+} from './flagged-queue';
+import type { CoreProfileStore } from './profile-store';
+
+const QUEUE_OUTCOME = { duplicate: false, appended: [], revision: 3, load: null, stop: false };
+const CATALOG_OUTCOME = { duplicate: false, revision: 4, media: [], bookmark: null, root: null, scan: null };
+
+function fakeChannels(): { queue: ReturnType<typeof vi.fn>; catalog: ReturnType<typeof vi.fn> } {
+  return {
+    queue: vi.fn(async (..._args: unknown[]) => ({ ...QUEUE_OUTCOME })),
+    catalog: vi.fn(async (..._args: unknown[]) => ({ ...CATALOG_OUTCOME }))
+  };
+}
+
+function publishFake(channels: { queue: unknown; catalog: unknown }): void {
+  const store = { client: channels } as unknown as CoreProfileStore;
+  setFlaggedBinding({ store, close: () => undefined } as unknown as FlaggedBinding);
+}
+
+describe('flagged queue + user-facts actions', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    closeFlaggedBinding('test teardown');
+    expect(getFlaggedBinding()).toBeNull();
+  });
+
+  it('rejects while the flag is off', async () => {
+    await expect(playFlaggedOccurrence(1)).rejects.toThrow('?libzci-profile=1');
+    await expect(nextFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
+    await expect(previousFlaggedTrack()).rejects.toThrow('?libzci-profile=1');
+    await expect(removeFlaggedOccurrence(1)).rejects.toThrow('?libzci-profile=1');
+    await expect(shuffleFlaggedQueue([1, 2])).rejects.toThrow('?libzci-profile=1');
+    await expect(favoriteFlaggedMedia(7, true)).rejects.toThrow('?libzci-profile=1');
+    await expect(rateFlaggedMedia(7, 5)).rejects.toThrow('?libzci-profile=1');
+  });
+
+  it('plays, steps, and removes through the queue channel', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    await expect(playFlaggedOccurrence(2)).resolves.toMatchObject({ revision: 3 });
+    expect(channels.queue).toHaveBeenCalledTimes(1);
+    expect(channels.queue.mock.calls[0]?.[0]).toMatchObject({ kind: 'play', id: 2 });
+    await nextFlaggedTrack();
+    expect(channels.queue.mock.calls[1]?.[0]).toMatchObject({ kind: 'next', ended: false });
+    await previousFlaggedTrack(12);
+    expect(channels.queue.mock.calls[2]?.[0]).toMatchObject({ kind: 'previous' });
+    await removeFlaggedOccurrence(2);
+    expect(channels.queue.mock.calls[3]?.[0]).toMatchObject({ kind: 'remove', id: 2 });
+    await expect(playFlaggedOccurrence(0)).rejects.toThrow();
+    expect(channels.queue).toHaveBeenCalledTimes(4);
+  });
+
+  it('shuffles through the pinned composer without touching empty queues', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    const before = channels.queue.mock.calls.length;
+    await expect(shuffleFlaggedQueue([])).resolves.toEqual([]);
+    await expect(shuffleFlaggedQueue([9])).resolves.toEqual([]);
+    expect(channels.queue.mock.calls.length).toBe(before);
+    const outcomes = await shuffleFlaggedQueue([1, 2, 3], () => 0);
+    expect(outcomes.length).toBeGreaterThan(0);
+    for (const call of channels.queue.mock.calls.slice(before)) {
+      expect(call[0]).toMatchObject({ kind: 'move' });
+    }
+  });
+
+  it('favorites and rates through the catalog channel', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    await expect(favoriteFlaggedMedia(7, true)).resolves.toMatchObject({ revision: 4 });
+    expect(channels.catalog.mock.calls[0]?.[0]).toMatchObject({ kind: 'favorite', media: 7, favorite: true });
+    await expect(rateFlaggedMedia(7, 4.5)).resolves.toMatchObject({ revision: 4 });
+    expect(channels.catalog.mock.calls[1]?.[0]).toMatchObject({ kind: 'rate', media: 7, rating: 9 });
+    await expect(rateFlaggedMedia(7, undefined)).resolves.toMatchObject({ revision: 4 });
+    expect(channels.catalog.mock.calls[2]?.[0]).toMatchObject({ kind: 'rate', media: 7, rating: 0 });
+    await expect(favoriteFlaggedMedia(0, true)).rejects.toThrow();
+    expect(channels.catalog).toHaveBeenCalledTimes(3);
+  });
+});

@@ -2,6 +2,14 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-seventy-first slice — queue console plus library facts in the inspector
+
+Status: **implemented; full matrix + Helium UI-click smoke passed**. No transport, persistence-default, or audio change (experiment-scoped actions over the existing intent→command→outcome paths; old stores stay the truth). This slice does not close A2.
+
+- Queue and user facts are now operable from the live profile: new `flagged-queue.ts` (`playFlaggedOccurrence` / `nextFlaggedTrack` / `previousFlaggedTrack(position)` through the navigation composer, `removeFlaggedOccurrence` plus `shuffleFlaggedQueue(order, random?)` through the order-edit composer, `favoriteFlaggedMedia` / `rateFlaggedMedia` through the user-facts poster) with 4 tests on channel fakes (off-reject, queue-channel shapes incl. manual-`next(ended:false)`, vacuous-shuffle no-post plus move composer, catalog-channel favorite/rate/clear with core step mapping). Three more "not wired" maps now have live callers.
+- The inspector gains a Queue console (live rows with per-occurrence Play/Remove, global Previous/Next/Shuffle, current marker, empty state, one busy gate) and per-library-row Favorite toggles plus a half-star rating select (reusing `toSvelteRating`, refreshing the section after each facts post). 12 new `en`/`tr` strings (parity green, askew untouched). Queue rows render from the live observation so worker snapshots update them with no manual refresh.
+- Full `npm test` / `build` plus a headless Helium UI-click smoke on temp port 5224 (scratch script via the crude-pwa harness, deleted after; server reaped): ingested `stereo.opus` + `44100-1.flac` through the inspector file input (`Added 2`, `2 items`), Play pinned `(current)` on #1, Next moved it to #2, Shuffle kept both, Remove dropped to `1 items`, reload kept `1 items` (OPFS persistence), zero page/console errors throughout. SMOKE PASS.
+
 ## 2026-11-10: A2 hundred-seventieth slice — managed-folder lifecycle and scan-to-library refresh
 
 Status: **implemented; full matrix + Helium headless smoke passed**. No transport, persistence-default, or audio change (experiment-scoped folder/scan actions plus inspector refresh; old stores stay the truth). This slice does not close A2.

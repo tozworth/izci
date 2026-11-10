@@ -9,8 +9,18 @@
   import { flaggedRestore } from '$lib/services/libzci/flagged-restore';
   import { ingestAndPlanRestore } from '$lib/services/libzci/ingest-sources';
   import { addFlaggedRoot, beginFlaggedScan, cancelFlaggedScan, removeFlaggedRoot } from '$lib/services/libzci/flagged-scan';
+  import {
+    favoriteFlaggedMedia,
+    nextFlaggedTrack,
+    playFlaggedOccurrence,
+    previousFlaggedTrack,
+    rateFlaggedMedia,
+    removeFlaggedOccurrence,
+    shuffleFlaggedQueue
+  } from '$lib/services/libzci/flagged-queue';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import { filesystem } from '$platform';
+  import { toSvelteRating } from '$lib/services/libzci/catalog-snapshot';
 
   type RootsState =
     | { status: 'idle' }
@@ -30,6 +40,8 @@
   let scanError: string | null = null;
   let removingId: number | null = null;
   let prevScanState = 'idle';
+  let queueWorking = false;
+  let queueError: string | null = null;
 
   type IngestState =
     | { status: 'idle' }
@@ -42,7 +54,7 @@
   type CatalogState =
     | { status: 'idle' }
     | { status: 'loading' }
-    | { status: 'ready'; rows: { title: string; artist: string }[] }
+    | { status: 'ready'; rows: { id: number; title: string; artist: string; favorite: boolean; rating: number | undefined }[] }
     | { status: 'error'; message: string };
 
   let catalog: CatalogState = { status: 'idle' };
@@ -125,6 +137,49 @@
       removingId = null;
     }
   }
+  async function runQueueAction(action: () => Promise<unknown>): Promise<void> {
+    if (queueWorking) return;
+    queueWorking = true;
+    queueError = null;
+    try {
+      await action();
+    } catch (error) {
+      queueError = error instanceof Error ? error.message : String(error);
+    } finally {
+      queueWorking = false;
+    }
+  }
+  function handlePlay(occurrence: number): Promise<void> {
+    return runQueueAction(() => playFlaggedOccurrence(occurrence));
+  }
+  function handleNext(): Promise<void> {
+    return runQueueAction(() => nextFlaggedTrack());
+  }
+  function handlePrevious(): Promise<void> {
+    const position = observation.queue?.positionSeconds ?? 0;
+    return runQueueAction(() => previousFlaggedTrack(position));
+  }
+  function handleRemoveOccurrence(occurrence: number): Promise<void> {
+    return runQueueAction(() => removeFlaggedOccurrence(occurrence));
+  }
+  function handleShuffle(): Promise<void> {
+    const order = observation.queue?.rows.map((row) => row.occurrenceId) ?? [];
+    return runQueueAction(() => shuffleFlaggedQueue(order));
+  }
+  function handleFavorite(media: number, favorite: boolean): Promise<void> {
+    queueError = null;
+    return runQueueAction(() => favoriteFlaggedMedia(media, favorite).then(() => {
+      catalog = { status: 'idle' };
+    }));
+  }
+  function handleRate(media: number, value: string): Promise<void> {
+    const rating = value === '' ? undefined : Number(value);
+    if (rating !== undefined && !(rating >= 0.5 && rating <= 5)) return Promise.resolve();
+    queueError = null;
+    return runQueueAction(() => rateFlaggedMedia(media, rating).then(() => {
+      catalog = { status: 'idle' };
+    }));
+  }
   $: role = $flaggedBindingRole;
   $: observation = $flaggedProfileObservation;
   $: restore = $flaggedRestore;
@@ -145,8 +200,11 @@
         catalog = {
           status: 'ready',
           rows: page.rows.map((row) => ({
+            id: row.id,
             title: row.metadata.title.trim() || row.source.display_path || `media #${row.id}`,
-            artist: row.metadata.artist
+            artist: row.metadata.artist,
+            favorite: row.facts.favorite,
+            rating: toSvelteRating(row.facts.rating)
           }))
         };
       },
@@ -232,6 +290,7 @@
           ? $t('options.experimental.addingFolder', { default: 'Adding…' })
           : $t('options.experimental.none', { default: '—' });
   $: scanActionLabel = scanError ?? $t('options.experimental.none', { default: '—' });
+  $: queueErrorLabel = queueError ?? $t('options.experimental.none', { default: '—' });
 </script>
 
 {#if role === 'off'}
@@ -270,12 +329,54 @@
   {:else}
   <p class="row-loading">{$t('options.experimental.rootsLoading', { default: 'Loading…' })}</p>
   {/if}
+  <h2 class="inspector-title library-title">{$t('options.experimental.queueConsole', { default: 'Queue console' })}</h2>
+  <p class="folder-row">
+    <button type="button" disabled={queueWorking} on:click={() => void handlePrevious()}>{$t('options.experimental.previousTrack', { default: 'Previous' })}</button>
+    <button type="button" disabled={queueWorking} on:click={() => void handleNext()}>{$t('options.experimental.nextTrack', { default: 'Next' })}</button>
+    <button type="button" disabled={queueWorking || (observation.queue?.rows.length ?? 0) < 2} on:click={() => void handleShuffle()}>{$t('options.experimental.shuffleQueue', { default: 'Shuffle' })}</button>
+    <span>{queueErrorLabel}</span>
+  </p>
+  {#if observation.queue === null}
+  <p class="row-loading">{$t('options.experimental.none', { default: '—' })}</p>
+  {:else}
+  <ul class="library-rows">
+      {#each observation.queue.rows as row}
+    <li>
+      <span class="row-title">{row.title}</span>
+      <span class="row-artist">#{row.occurrenceId}</span>{#if row.isCurrent} <span class="row-artist">{$t('options.experimental.currentTrack', { default: '(current)' })}</span>{/if}
+      <button type="button" disabled={queueWorking} on:click={() => void handlePlay(row.occurrenceId)}>{$t('options.experimental.play', { default: 'Play' })}</button>
+      <button type="button" disabled={queueWorking} on:click={() => void handleRemoveOccurrence(row.occurrenceId)}>{$t('options.experimental.remove', { default: 'Remove' })}</button>
+    </li>
+      {/each}
+      {#if observation.queue.rows.length === 0}
+    <li class="row-empty">{$t('options.experimental.queueEmpty', { default: 'Queue is empty' })}</li>
+      {/if}
+  </ul>
+  {/if}
   {#if catalog.status !== 'idle'}
   <h2 class="inspector-title library-title">{$t('options.experimental.library', { default: 'Library' })}</h2>
     {#if catalog.status === 'ready'}
   <ul class="library-rows">
       {#each catalog.rows as row}
-    <li><span class="row-title">{row.title}</span>{#if row.artist} <span class="row-artist">{row.artist}</span>{/if}</li>
+    <li>
+      <span class="row-title">{row.title}</span>{#if row.artist} <span class="row-artist">{row.artist}</span>{/if}
+      <button type="button" disabled={queueWorking} on:click={() => void handleFavorite(row.id, !row.favorite)}>{row.favorite ? $t('options.experimental.unfavorite', { default: 'Unfavorite' }) : $t('options.experimental.favorite', { default: 'Favorite' })}</button>
+      <label class="row-artist">{$t('options.experimental.ratingLabel', { default: 'Rating' })}
+        <select disabled={queueWorking} value={row.rating?.toString() ?? ''} on:change={(event) => void handleRate(row.id, (event.currentTarget as HTMLSelectElement).value)}>
+          <option value="">{$t('options.experimental.clearRating', { default: 'Clear' })}</option>
+          <option value="5">5</option>
+          <option value="4.5">4.5</option>
+          <option value="4">4</option>
+          <option value="3.5">3.5</option>
+          <option value="3">3</option>
+          <option value="2.5">2.5</option>
+          <option value="2">2</option>
+          <option value="1.5">1.5</option>
+          <option value="1">1</option>
+          <option value="0.5">0.5</option>
+        </select>
+      </label>
+    </li>
       {/each}
       {#if catalog.rows.length === 0}
     <li class="row-empty">{$t('options.experimental.libraryEmpty', { default: 'No library entries yet' })}</li>
