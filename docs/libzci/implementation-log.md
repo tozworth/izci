@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-ninety-third slice — transport actions work for core-driven playback, queue order-only proofs headless
+
+Status: **implemented; full matrix + headless pause/order evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/position/failure paths untouched). This slice closes two shell-cutover gaps: PlayerControls can now pause/play/stop/seek core-driven transport (previously silently ignored without a legacy playing track), and the remaining queue-console order actions are proven headless with current-stability guards.
+
+- Transport facade (`playback-commands.ts`): `pause`/`stop`/`seek` fall back to `playerController` when legacy has nothing playing but the controller holds a core-driven track (`isCoreDrivenTrackId`); `play` resumes paused core-driven transport instead of starting the legacy queue. New `playback-commands-core.test.ts` pins all four fallbacks plus the neither-legacy-nor-core no-op (4 tests).
+- Battery: `transport-pause` (main Pause freezes core-driven playback, Play appears) plus `queue-queue-next` (Up next shows staged id, current holds), `queue-clear-queued` (Up next gone, current holds), `queue-shuffle` (occurrence set and current preserved through order randomize), `queue-clear` (queue emptied) and `queue-reingest` (2 occurrences restored for the settings/transport/failure sections below). Previous/Next navigation proof deferred: proving it headless with 2 s fixtures races Ended auto-advance (needs stop-after or a longer-fixture choreography — see the log).
+- Round note: three fresh-port runs flaked at pre-existing steps (`add-to-library`, `queue-ingest-more`, `queue-replay`/`core-advance`) before reaching the new sections; a fourth went green first try with zero code changes. Two earlier attempts also proved Previous works (`current #2 → #1`) but Next consistently timed out while transport played 2 s fixtures — the auto-advance race above, not a product regression in Next itself (unit navigation maps still pass).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5311):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 344 files / 2,086 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,666.43 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-8 sections plus `transport-pause`, `queue-queue-next`, `queue-clear-queued`, `queue-shuffle`, `queue-clear`, `queue-reingest`, and a clean console.
+
 ## 2026-11-10: A2 hundred-ninety-second slice — transport failures stay visible in the banner
 
 Status: **implemented; full matrix + headless banner evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/position paths untouched). This slice closes the transport error-visibility gap left open since the failure-policy slice: load failures now render in the main `aside.error-banner` and persist while the failed current holds, instead of being cleared by a second loading.

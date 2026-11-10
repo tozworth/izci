@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable, get } from 'svelte/store';
 import { playerController } from '$lib/services/player-controller';
 import { queueStore } from '$lib/stores/queue';
 import { upNext } from '$lib/stores/up-next';
@@ -417,6 +417,16 @@ export function createPlaybackCommandsController({
       return;
     }
 
+    try {
+      const transportTrack = get(playerController.currentTrack);
+      if (transportTrack?.id && isCoreDrivenTrackId(transportTrack.id)) {
+        playerController.play();
+        return;
+      }
+    } catch {
+      // Best effort: fall through to legacy queue resolution below.
+    }
+
     const queuedTrack = resolveQueuedTrack();
 
     if (queuedTrack) {
@@ -443,7 +453,12 @@ export function createPlaybackCommandsController({
 
   function pause(): void {
     if (!getPlayingTrack()) {
-      return;
+      try {
+        const transportTrack = get(playerController.currentTrack);
+        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
+      } catch {
+        return;
+      }
     }
 
     logDebug('playback', 'Pause command');
@@ -452,7 +467,12 @@ export function createPlaybackCommandsController({
 
   function stop(): void {
     if (!getPlayingTrack()) {
-      return;
+      try {
+        const transportTrack = get(playerController.currentTrack);
+        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
+      } catch {
+        return;
+      }
     }
 
     logInfo('playback', 'Stop command');
@@ -462,7 +482,12 @@ export function createPlaybackCommandsController({
 
   function seek(seconds: number): void {
     if (!getPlayingTrack()) {
-      return;
+      try {
+        const transportTrack = get(playerController.currentTrack);
+        if (!transportTrack?.id || !isCoreDrivenTrackId(transportTrack.id)) return;
+      } catch {
+        return;
+      }
     }
 
     logDebug('playback', 'Seek command', { seconds });

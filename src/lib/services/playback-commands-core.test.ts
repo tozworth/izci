@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const coreMocks = vi.hoisted(() => ({
+  player: {
+    resumeAudio: vi.fn(() => Promise.resolve()),
+    play: vi.fn(),
+    pause: vi.fn(),
+    seek: vi.fn()
+  }
+}));
+
+vi.mock('$lib/services/player-controller', () => ({
+  playerController: coreMocks.player
+}));
+
+vi.mock('$lib/stores/queue', () => ({
+  queueStore: {
+    ensureLoaded: vi.fn(),
+    resolveTrackEnd: vi.fn(),
+    resolveStepTrack: vi.fn(),
+    resolveStartTrack: vi.fn(),
+    add: vi.fn(),
+    findEquivalent: vi.fn(),
+    ready: vi.fn(() => Promise.resolve()),
+    replaceAll: vi.fn()
+  }
+}));
+
+vi.mock('$lib/stores/up-next', () => ({
+  upNext: { peek: vi.fn(() => null), removeFirstById: vi.fn(), removeByIdentity: vi.fn() }
+}));
+
+vi.mock('$lib/services/logging', () => ({
+  logDebug: vi.fn(),
+  logInfo: vi.fn(),
+  logWarning: vi.fn()
+}));
+
+vi.mock('$lib/services/file-verification', () => ({
+  prepareImportedFiles: vi.fn(async (files: File[]) => files)
+}));
+
+vi.mock('./image-session', () => ({
+  imageSession: { open: vi.fn(async () => undefined) }
+}));
+
+import { writable } from 'svelte/store';
+import { createPlaybackCommandsController } from './playback-commands';
+
+function coreTrack(id: string) {
+  return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 1, lastModified: 1 } as never;
+}
+
+function commands() {
+  return createPlaybackCommandsController({
+    getPlayingTrack: () => null,
+    getSelectedQueueTrack: () => null,
+    getPlaybackState: () => 'paused' as never,
+    getPlaybackCurrentTime: () => 0,
+    getPlaybackDuration: () => 60,
+    shouldRestartCurrentTrackOnPrevious: () => false,
+    getTransitionMode: () => 'none' as never,
+    getGaplessPlaybackEnabled: () => false,
+    getFadeDurationSeconds: () => 0,
+    getManualTrackChangeFadePercent: () => 0,
+    getShuffleEnabled: () => false,
+    getRepeatMode: () => 'off' as never,
+    getTrackById: () => null,
+    selectTrack: vi.fn(),
+    setActiveWorkspaceTab: vi.fn(),
+    cleanupRemovedItems: vi.fn()
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  delete (coreMocks.player as Record<string, unknown>).currentTrack;
+});
+
+describe('core-driven transport actions', () => {
+  it('pauses core-driven transport with no legacy playing track', () => {
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    commands().pause();
+    expect(coreMocks.player.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes paused core-driven transport via play', async () => {
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    await commands().play();
+    expect(coreMocks.player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops and seeks core-driven transport with no legacy playing track', () => {
+    (coreMocks.player as Record<string, unknown>).currentTrack = writable(coreTrack('libzci-occurrence-7'));
+    const controller = commands();
+    controller.stop();
+    expect(coreMocks.player.pause).toHaveBeenCalledTimes(1);
+    expect(coreMocks.player.seek).toHaveBeenCalledWith(0);
+    controller.seek(12.5);
+    expect(coreMocks.player.seek).toHaveBeenCalledWith(12.5);
+  });
+
+  it('ignores pause/stop/seek with neither legacy nor core-driven transport', () => {
+    const controller = commands();
+    controller.pause();
+    controller.stop();
+    controller.seek(5);
+    expect(coreMocks.player.pause).not.toHaveBeenCalled();
+    expect(coreMocks.player.seek).not.toHaveBeenCalled();
+  });
+});

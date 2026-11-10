@@ -462,6 +462,11 @@ async function main() {
       { timeout: 45000, polling: 1000 }
     );
     pass('core-advance-playing', `Live ${advancedLive} → ${await readLive()}`);
+    // Core-driven transport pauses and resumes via the main PlayerControls
+    // (facade covers libzci occurrences, not just the legacy queue).
+    await page.getByRole('button', { name: 'Pause playback', exact: true }).click({ timeout: 15000 });
+    await waitFn(page, () => !!document.querySelector('button[aria-label="Play playback"]'), null);
+    pass('transport-pause', 'core-driven transport pauses');
 
     // Manual checkpoint posts the reported position into the core load.
     await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');
@@ -506,6 +511,56 @@ async function main() {
       beforeMove
     );
     pass('queue-move', 'head pair flips live');
+    // Queue-next stages one occurrence into Up next without moving current (order-only, no transport churn).
+    const readQueueCurrent = () =>
+      options.evaluate(() => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node) return -1;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+        return match ? Number(match[1]) : -1;
+      });
+    const queueIdsBeforeUpNext = await readQueueIds();
+    const currentBeforeUpNext = await readQueueCurrent();
+    const upNextCandidate = queueIdsBeforeUpNext.find((id) => id !== currentBeforeUpNext) ?? queueIdsBeforeUpNext[0];
+    await options
+      .locator('h2:has-text("Queue console") ~ ul.library-rows li button', { hasText: 'Queue next' })
+      .nth(queueIdsBeforeUpNext.indexOf(upNextCandidate))
+      .click({ timeout: 15000 });
+    await waitFn(options, (id) => (document.body.textContent?.includes(`#${id}`) ?? false) && (document.body.textContent?.includes('Up next:') ?? false), upNextCandidate);
+    if ((await readQueueCurrent()) !== currentBeforeUpNext) throw new Error('queue-next moved current');
+    pass('queue-queue-next', `up next shows #${upNextCandidate}, current holds`);
+    // Clear-queued drops the staged Up next entry without moving current.
+    await options.getByRole('button', { name: 'Clear queued' }).click({ timeout: 15000 });
+    await waitFn(options, () => !(document.body.textContent?.includes('Up next:') ?? false), null);
+    if ((await readQueueCurrent()) !== currentBeforeUpNext) throw new Error('clear-queued moved current');
+    pass('queue-clear-queued', 'up next cleared, current holds');
+    // Order shuffle preserves the occurrence set and the current marker (order-only, executor stays silent).
+    const sortedBeforeShuffle = (await readQueueIds()).slice().sort((a, b) => a - b);
+    await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Shuffle")').click({ timeout: 15000 });
+    await options.waitForTimeout(2000);
+    const sortedAfterShuffle = (await readQueueIds()).slice().sort((a, b) => a - b);
+    if (sortedAfterShuffle.length !== sortedBeforeShuffle.length || !sortedAfterShuffle.every((id, i) => id === sortedBeforeShuffle[i])) throw new Error('shuffle lost occurrences');
+    if ((await readQueueCurrent()) !== currentBeforeUpNext) throw new Error('shuffle moved current');
+    pass('queue-shuffle', 'occurrence set and current preserved');
+    // Clear-queue empties the core queue (removal unloads idle-matched transport); re-ingest one row for the settings/transport/failure sections below.
+    await options.locator('h2:has-text("Queue console") + p.folder-row button:has-text("Clear queue")').click({ timeout: 15000 });
+    await waitFn(options, () => document.body.textContent?.includes('Queue is empty') ?? false, null);
+    pass('queue-clear', 'queue emptied');
+    await ingestInput.setInputFiles([file(MEDIA.audio1), file(MEDIA.audio2)]);
+    await waitFn(options, () => {
+      const h2s = [...document.querySelectorAll('h2')];
+      const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+      let node = q?.nextElementSibling;
+      while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+      return !!node && node.querySelectorAll(':scope > li:not(.row-empty)').length >= 2;
+    }, null, 90000);
+    pass('queue-reingest', '2 occurrences restored');
 
     // Settings console: shuffle toggle flips the live core row.
     if ((await settingsFact('Shuffle')) !== 'off') throw new Error('expected Shuffle off before toggle');
