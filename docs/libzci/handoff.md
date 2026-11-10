@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `feaac0f8` (`Type the engine-observation extraction for A2`); prior `d8950e89` pinned capability-keys edge matrix.
+- Implementation commit: `05b8c217` (`Pin source-reference edge matrix for A2`); prior `feaac0f8` typed the engine-observation extraction.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,34 +61,34 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 158th slice: typed engine-observation extraction):
-  `npm run check` 0/0, `npm test` 319 files / 1,908 pass,
+- Last evidence (2026-11-10 round, 159th slice: source-reference edge matrix):
+  `npm run check` 0/0, `npm test` 319 files / 1,911 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
-  (182 precache entries). Snapshots read through the typed optional
-  fields; narrowing feeds validators with zero assertions, so shape
-  drift fails check at build time — the A2d observation item, Svelte side.
-  Earlier: typed engine-observation extraction, capability-keys
-  edge matrix, transport-guard edge matrix, play-counts failure
-  paths, normalization failure paths, profile-binding failure
-  paths, rendition-cache load invariants, foundation lifecycle,
-  hygiene audit, pagehide-teardown live evidence, two-document
-  election live evidence, settings-persistence live evidence,
-  OPFS-reopen re-evidence, rendition-cache live evidence, offline-launch
-  re-evidence, console audit, play-count routing note, live-binding
-  evidence, tooling notes, kind-groups probe, post-change sweep,
-  ratings probe, wire-encoding contract, playback-stall localization,
-  headless-playback boundary, shuffle model invariants, finish_scan
-  contract, navigation probe, image-sequence probe, extended-gates sweep,
-  reads probe, queue-mutation probe, replace-all composer, randomize
-  composer, shared validator, artwork probe, lyrics probe, groups fix +
-  live proof, restore-flow composer, scan-call probe, catalog-lifecycle
+  (182 precache entries). Source kinds validate; every text field
+  holds to 1..8192 chars without NUL, so malformed references
+  fail fast — the A2c file-access item, Svelte side.
+  Earlier: source-reference edge matrix, typed engine-observation
+  extraction, capability-keys edge matrix, transport-guard edge
+  matrix, play-counts failure paths, normalization failure paths,
+  profile-binding failure paths, rendition-cache load invariants,
+  foundation lifecycle, hygiene audit, pagehide-teardown live
+  evidence, two-document election live evidence, settings-persistence
+  live evidence, OPFS-reopen re-evidence, rendition-cache live
+  evidence, offline-launch re-evidence, console audit, play-count
+  routing note, live-binding evidence, tooling notes, kind-groups
+  probe, post-change sweep, ratings probe, wire-encoding contract,
+  playback-stall localization, headless-playback boundary, shuffle
+  model invariants, finish_scan contract, navigation probe,
+  image-sequence probe, extended-gates sweep, reads probe,
+  queue-mutation probe, replace-all composer, randomize composer,
+  shared validator, artwork probe, lyrics probe, groups fix + live
+  proof, restore-flow composer, scan-call probe, catalog-lifecycle
   probe, checkpoint/settings probe, tick-run composer, checkpoint
   posting, settings-sync posting, settings-toggle posting,
   output-level posting, queue up-next posting, queue navigation
   posting, queue order-edit posting, managed-root posting,
-  user-facts posting, catalog-add posting, remove-batch posting,
-  append-batch posting, transient-jobs
-  probe, catalog/settings persistence, ingest-batch
+  user-facts posting, catalog-add posting, remove-batch posting, append-batch
+  posting, transient-jobs probe, catalog/settings persistence, ingest-batch
   posting, document-post step, owner-command router, settings-toggle
   applier, owner-call executor, two-document handoff, ingest/restore +
   OPFS reopen, offline launch;
