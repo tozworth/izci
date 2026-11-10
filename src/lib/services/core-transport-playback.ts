@@ -1,4 +1,4 @@
-﻿import { get } from 'svelte/store';
+import { get } from 'svelte/store';
 import {
   getFlaggedProfileStore,
   onFlaggedBindingChange
@@ -47,12 +47,12 @@ import type { TrackItem } from '$lib/types';
  * - unresolvable stays silent: `wait`/`re-add`/`grant-and-retry`/
  *   `select-track` plans warn-and-skip instead of touching transport; a later
  *   share-listener nudge (`recheck`) retries the baselined current once its
- *   files land;
+ *   files land (failed loads retry only on explicit navigation);
  * - failure reports and stays: restore/build/load failures (including hung
  *   loads past the timeout) report through the transport error channel and
  *   leave transport and core where they are — never auto-advance past the
- *   failure and never unload. A later navigation or share-nudge retries
- *   (banner rendering itself is pre-existing App behavior — see the log);
+ *   failure and never unload. A later navigation retries; share-nudges skip
+ *   failed occurrences so the visible error survives until explicit retry;
  * - one flight at a time: overlapping navigations serialize and a
  *   superseded run drops before loading, so rapid Next/Next/Previous ends
  *   on the last selection.
@@ -155,10 +155,16 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
   let wanted: number | null = null;
+  const failed = new Set<number>();
   let tail: Promise<void> = Promise.resolve();
   let innerUnsubscribe: (() => void) | null = null;
 
   const execute = (occurrence: number): void => {
+    // Explicit navigation retries even a previously failed occurrence (the
+    // user asked again); share-nudges (`recheck`) skip failed occurrences
+    // below so a doomed retry cannot clear the visible error with a second
+    // loading.
+    failed.delete(occurrence);
     wanted = occurrence;
     tail = tail
       .then(async () => {
@@ -169,10 +175,13 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
           // Failure policy (mirrors legacy playTrack): report through the
           // transport error channel and stay — never auto-advance past the
           // failure (cascades through bad files) and never unload (the
-          // occurrence is still current). A later navigation or share-nudge
-          // retries (banner rendering itself is pre-existing App behavior).
+          // occurrence is still current). A later navigation retries; share-nudges
+          // skip failed occurrences so a doomed retry cannot clear the visible
+          // error with a second loading (the banner stays until explicit retry
+          // or a new navigation).
           const message = `Could not play occurrence #${occurrence}: ${String(error)}`;
           console.warn(`[core-transport-playback] ${stage} failed`, String(error));
+          failed.add(occurrence);
           try {
             reportTransportError(message);
           } catch (reportError) {
@@ -295,6 +304,7 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
       // load racing the removal cannot land after the unload below (the
       // controller's operation sequence aborts it mid-flight regardless).
       if (victim !== null) wanted = null;
+      for (const id of removed) failed.delete(id);
       if (victim !== null && transportTrackOf()?.id === executorTrackId(victim)) {
         try {
           unloadTransport();
@@ -310,6 +320,13 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
 
   const recheck = (): void => {
     if (stopped || !baseline || baseline.current === null || baseline.current === lastExecuted) {
+      return;
+    }
+    // Share-nudges retry missing files (unresolvable plans that never failed),
+    // never doomed loads: a failed occurrence stays failed until explicit
+    // navigation retries it, so the visible error cannot be cleared by a
+    // second loading.
+    if (failed.has(baseline.current)) {
       return;
     }
     execute(baseline.current);
@@ -328,6 +345,7 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
     }
     baseline = null;
     lastExecuted = null;
+    failed.clear();
     innerUnsubscribe = store.observation.subscribe(evaluate);
   };
 

@@ -508,4 +508,54 @@ describe('core transport playback', () => {
     expect(h.seeks).toEqual([]);
     controller.stop();
   });
+  it('does not retry failed loads on share-nudge', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    h.loadTrack.mockRejectedValueOnce(new Error('decode exploded'));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    // Share-nudge (files landing later) must not re-load a doomed file and
+    // clear the visible error with a second loading.
+    controller.recheck();
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    controller.stop();
+  });
+
+  it('retries failed loads on explicit navigation away and back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    const good = new File(['audio'], 'one.mp3');
+    h.registry.register('req/0', good);
+    h.currentLoad = loadFor(1, 'req/0', 'one.mp3');
+    h.observation.set(observation(2, 2));
+    const controller = startCoreTransportPlayback(depsOf(h));
+    await settle();
+    // Fail #1 first (load rejects), then succeed #2, then retry #1 explicitly.
+    h.registry.register('req/1', new File(['audio'], 'two.mp3'));
+    h.loadTrack.mockRejectedValueOnce(new Error('decode exploded'));
+    h.observation.set(observation(1, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(2);
+    h.currentLoad = loadFor(1, 'req/0', 'one.mp3');
+    h.loadTrack.mockRejectedValueOnce(new Error('decode exploded'));
+    h.observation.set(observation(1, 2));
+    await settle();
+    expect(h.loadTrack).toHaveBeenCalledTimes(3);
+    expect(h.reports).toHaveLength(2);
+    controller.stop();
+  });
 });

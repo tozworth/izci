@@ -605,6 +605,9 @@ async function main() {
       }
       if (!reported) throw new Error('transport load failure was never reported');
       pass('failure-report', 'load failure reported, nothing advances');
+      // Transport failure surfaces visibly in the main banner (not just console).
+      await waitFn(page, () => !!document.querySelector('aside.error-banner'), null);
+      pass('failure-banner', 'banner renders on load failure');
       const readFailedCurrent = () =>
         options.evaluate(() => {
           const h2s = [...document.querySelectorAll('h2')];
@@ -624,6 +627,11 @@ async function main() {
         throw new Error('core advanced past the failed load');
       }
       pass('failure-stays', `current holds at #${failedAt}`);
+      // Share-nudges must not clear the visible error with a doomed retry.
+      if (!(await page.evaluate(() => !!document.querySelector('aside.error-banner')))) {
+        throw new Error('banner cleared before recovery');
+      }
+      pass('failure-banner-stays', 'banner persists while failed current holds');
     } finally {
       if (garbagePath) rmSync(garbagePath, { force: true });
     }

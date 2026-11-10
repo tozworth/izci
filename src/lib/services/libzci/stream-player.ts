@@ -105,6 +105,7 @@ export class LibzciStreamPlayerService {
   #metadataPublished = false;
   #ended = false;
   #destroyed = false;
+  #lastState: string | null = null;
   #loggedRateGap = false;
   #track: TrackItem | null = null;
 
@@ -120,6 +121,7 @@ export class LibzciStreamPlayerService {
     this.#track = track;
     this.#metadataPublished = false;
     this.#ended = false;
+    this.#lastState = 'loading';
     const initialPosition = Math.max(options.initialPosition ?? 0, 0);
     this.onSnapshot({
       backend: 'stream',
@@ -150,6 +152,7 @@ export class LibzciStreamPlayerService {
       logInfo('playback', 'libzci stream loaded', { id: track.id, name: track.name });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.#lastState = 'error';
       this.onSnapshot({ state: 'error', error: message });
       throw error;
     }
@@ -252,6 +255,11 @@ export class LibzciStreamPlayerService {
   #receiveSnapshot(message: WorkerSnapshotMessage): void {
     if (this.#destroyed) return;
     const mapped = mapCoreSnapshot(message.core);
+    // Stale engine loading ticks must not clear a reported error: the error
+    // stays until an explicit new load (which publishes loading directly) or
+    // a non-loading engine state (playing/paused/ended clears via recovery).
+    if (this.#lastState === 'error' && mapped.state === 'loading') return;
+    this.#lastState = mapped.state;
     this.onSnapshot(mapped);
     if (message.facts && this.#track && !this.#metadataPublished) {
       this.#metadataPublished = true;
@@ -270,6 +278,7 @@ export class LibzciStreamPlayerService {
 
   #reportError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
+    this.#lastState = 'error';
     this.onSnapshot({ state: 'error', error: message });
   }
 }

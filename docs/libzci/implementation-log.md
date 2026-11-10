@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-ninety-second slice — transport failures stay visible in the banner
+
+Status: **implemented; full matrix + headless banner evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/position paths untouched). This slice closes the transport error-visibility gap left open since the failure-policy slice: load failures now render in the main `aside.error-banner` and persist while the failed current holds, instead of being cleared by a second loading.
+
+- Root cause (two layers, both Svelte-side — the earlier "pre-existing App-level" note was wrong). (1) Executor: after a restore/build/load failure, `lastExecuted` stayed unset, so a later ingest-share `recheck` re-executed the same doomed occurrence; the retry's fresh loading publish cleared the just-reported error before it ever rendered. (2) Players: after a failed stream/module load, the shared engine link kept emitting loading snapshots that overwrote the reported error (no staleness guard — the module player already carried a load token for patterns/restores, the stream player carried none).
+- Executor (`core-transport-playback.ts`): a `failed` set marks occurrences that reported; `execute` clears it on explicit navigation (user asked again), `recheck` skips failed occurrences (share-nudges retry only missing files, never doomed loads), removals/rebinds clear it. 2 new tests (no retry on share-nudge; retry on explicit navigation away and back).
+- Players (`libzci/stream-player.ts`, `libzci/module-player.ts`): a `#lastState` gate ignores engine loading ticks while in error; explicit new loads (which publish loading directly) and non-loading engine states (playing/paused/ended recovery) still flow. No new player unit tests (engine-link mocking lives in the battery); existing suites still pass.
+- Battery: new `failure-banner` (assert `aside.error-banner` renders after the corrupt load reports) and `failure-banner-stays` (assert it persists while the failed current holds — fails before this slice, passes after) sections. The earlier console-warning assertions stay as the reporting-path proof.
+- Deliberately out of scope: profile `sync_playback` (Rust-side).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5285):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 343 files / 2,082 passed; `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,666.14 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-7 sections plus `queue-restart`, `queue-seek-forward`, `failure-banner (banner renders on load failure)` and `failure-banner-stays (banner persists while failed current holds)`, and a clean console.
+- Round note: one fresh-port run flaked at the pre-existing `queue-checkpoint` Live wait (same worker-warmup/port-reuse flakiness as the prior round); a second fresh-port re-run went green first try with zero code changes. Minimal headless probes (since deleted) confirmed the bug pre-fix (status stuck at loading/null with the report warning fired but no banner) and the publish-trace post-fix (error reported through the runtime forward, banner renders).
+
 ## 2026-11-10: A2 hundred-ninety-first slice — core position intents drive transport both directions
 
 Status: **implemented; full matrix + headless forward-seek evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/` only; navigation/removal/failure paths untouched). This slice closes the last checkpoint-direction gap from the reset slice: manual core checkpoints away from zero now seek the core-driven transport there, while checkpoint-sync echoes stay silent so the two directions converge instead of fighting.

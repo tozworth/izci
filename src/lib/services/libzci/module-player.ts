@@ -99,6 +99,7 @@ export class LibzciModulePlayerService {
   #metadataPublished = false;
   #ended = false;
   #destroyed = false;
+  #lastState: string | null = null;
   #track: TrackItem | null = null;
   #loadToken = 0;
   #patternJob: AbortController | undefined;
@@ -128,6 +129,7 @@ export class LibzciModulePlayerService {
     this.#isHively = HIVELY_EXTENSIONS.has(track.extension.toLowerCase());
     this.#subsong = Number.isFinite(track.subsong) ? Math.max(0, Math.trunc(track.subsong!)) : 0;
     this.#subsongCount = Math.max(1, track.metadata?.subsongs ?? 1);
+    this.#lastState = 'loading';
     this.onSnapshot({
       backend: 'module',
       state: 'loading',
@@ -167,6 +169,7 @@ export class LibzciModulePlayerService {
     } catch (error) {
       if (token !== this.#loadToken) return;
       const message = error instanceof Error ? error.message : String(error);
+      this.#lastState = 'error';
       this.onSnapshot({ state: 'error', error: message });
       throw error;
     }
@@ -409,6 +412,10 @@ export class LibzciModulePlayerService {
   #receiveSnapshot(message: WorkerSnapshotMessage): void {
     if (this.#destroyed) return;
     const mapped = mapCoreSnapshot(message.core, 'module');
+    // Stale engine loading ticks must not clear a reported error (same
+    // failure-visibility rule as the stream player).
+    if (this.#lastState === 'error' && mapped.state === 'loading') return;
+    this.#lastState = mapped.state;
     this.onSnapshot(mapped);
     if (message.facts && this.#track && !this.#metadataPublished) {
       this.#metadataPublished = true;
@@ -438,6 +445,7 @@ export class LibzciModulePlayerService {
 
   #reportError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
+    this.#lastState = 'error';
     this.onSnapshot({ state: 'error', error: message });
   }
 }
