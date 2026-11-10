@@ -1,15 +1,106 @@
 <script lang="ts">
   import { t } from 'svelte-i18n';
+  import {
+    flaggedBindingRole,
+    flaggedProfileObservation,
+    queryFlaggedRoots
+  } from '$lib/services/libzci/flagged-observation';
+
+  type RootsState =
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'ready'; count: number }
+    | { status: 'error'; message: string };
+
+  let roots: RootsState = { status: 'idle' };
+
+  $: role = $flaggedBindingRole;
+  $: observation = $flaggedProfileObservation;
+  $: if (role === 'off' && roots.status !== 'idle') {
+    roots = { status: 'idle' };
+  }
+  $: if (role !== 'off' && roots.status === 'idle') {
+    roots = { status: 'loading' };
+    queryFlaggedRoots().then(
+      (rows) => {
+        roots = { status: 'ready', count: rows.length };
+      },
+      (error) => {
+        roots = { status: 'error', message: error instanceof Error ? error.message : String(error) };
+      }
+    );
+  }
+
+  $: roleLabel =
+    role === 'owner'
+      ? $t('options.experimental.roleOwner', { default: 'Owner' })
+      : role === 'follower'
+        ? $t('options.experimental.roleFollower', { default: 'Follower' })
+        : $t('options.experimental.roleOff', { default: 'Off' });
+  $: accessLabel = observation.access || $t('options.experimental.none', { default: '—' });
+  $: queueLabel =
+    observation.queue === null
+      ? $t('options.experimental.none', { default: '—' })
+      : `rev ${observation.queue.revision} · ${observation.queue.rows.length} items`;
+  $: catalogLabel =
+    observation.catalog === null
+      ? $t('options.experimental.none', { default: '—' })
+      : `rev ${observation.catalog.revision} · ${observation.catalog.total} entries`;
+  $: scanLabel = observation.scan.detail
+    ? `${observation.scan.state} · ${observation.scan.detail}`
+    : observation.scan.state;
+  $: rootsLabel =
+    roots.status === 'ready'
+      ? `${roots.count}`
+      : roots.status === 'error'
+        ? roots.message
+        : roots.status === 'loading'
+          ? $t('options.experimental.rootsLoading', { default: 'Loading…' })
+          : $t('options.experimental.none', { default: '—' });
 </script>
 
+{#if role === 'off'}
 <article class="view">
   <p class="no-experiments">{$t('options.experimental.empty', { default: 'No experiments' })}</p>
 </article>
+{:else}
+<article class="view">
+  <h2 class="inspector-title">{$t('options.experimental.liveProfile', { default: 'Live profile (libzci)' })}</h2>
+  <dl class="inspector-facts">
+    <div><dt>{$t('options.experimental.role', { default: 'Role' })}</dt><dd>{roleLabel}</dd></div>
+    <div><dt>{$t('options.experimental.access', { default: 'Access' })}</dt><dd>{accessLabel}</dd></div>
+    <div><dt>{$t('options.experimental.queue', { default: 'Queue' })}</dt><dd>{queueLabel}</dd></div>
+    <div><dt>{$t('options.experimental.catalog', { default: 'Catalog' })}</dt><dd>{catalogLabel}</dd></div>
+    <div><dt>{$t('options.experimental.scan', { default: 'Scan' })}</dt><dd>{scanLabel}</dd></div>
+    <div><dt>{$t('options.experimental.roots', { default: 'Managed roots' })}</dt><dd>{rootsLabel}</dd></div>
+  </dl>
+</article>
+{/if}
 
 <style>
   .no-experiments {
     margin: 2rem 0;
     color: var(--muted);
     text-align: center;
+  }
+  .inspector-title {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+  }
+  .inspector-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+  }
+  .inspector-facts > div {
+    display: contents;
+  }
+  .inspector-facts dt {
+    color: var(--muted);
+  }
+  .inspector-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 </style>

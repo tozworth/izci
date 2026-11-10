@@ -9,9 +9,12 @@ import {
   setFlaggedBinding
 } from './flagged-binding';
 import {
+  flaggedBindingRole,
   flaggedProfileObservation,
   idleFlaggedObservation,
-  isFlaggedProfileLive
+  isFlaggedProfileLive,
+  queryFlaggedRoots,
+  type FlaggedBindingRole
 } from './flagged-observation';
 import type { OwnerChannelLocks, OwnerChannelTransport } from './owner-channel';
 import type { ProfileOwnerHandle } from './profile-owner';
@@ -309,6 +312,90 @@ describe('flagged profile observation facade', () => {
     expect(values.length).toBe(seen);
     // A fresh subscriber still sees the live store value.
     expect(get(flaggedProfileObservation).access).toBe('granted');
+    closeFlaggedBinding('test done');
+    binding.close();
+  });
+
+  it('tracks the document role across publish, swap, and close', async () => {
+    expect(get(flaggedBindingRole)).toBe('off');
+    const seen: FlaggedBindingRole[] = [];
+    const unsubscribe = flaggedBindingRole.subscribe((role) => {
+      seen.push(role);
+    });
+    teardowns.push(unsubscribe);
+
+    const { workerClass } = mockDirectWorker();
+    vi.stubGlobal('Worker', workerClass as never);
+    const binding = createProfileBinding('default');
+    setFlaggedBinding(binding);
+    expect(get(flaggedBindingRole)).toBe('owner');
+
+    const follower = await createElectedProfileBinding({
+      profile: 'default',
+      selfId: 'client-1',
+      createChannel: () => mockChannel(),
+      locks: mockLocks(null),
+      spawnWorker: () => mockOwnerWorker()
+    });
+    setFlaggedBinding(follower);
+    expect(get(flaggedBindingRole)).toBe('follower');
+
+    closeFlaggedBinding('test done');
+    expect(get(flaggedBindingRole)).toBe('off');
+    expect(seen).toContain('owner');
+    expect(seen).toContain('follower');
+    binding.close();
+    follower.close();
+  });
+
+  it('rejects roots queries while the flag is off', async () => {
+    expect(isFlaggedProfileLive()).toBe(false);
+    await expect(queryFlaggedRoots()).rejects.toThrow('?libzci-profile=1');
+  });
+
+  it('resolves roots through the live binding and validates rows', async () => {
+    const posted: unknown[] = [];
+    class CapturingWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: unknown = null;
+      constructor(public url: URL, public options: { type: string }) {}
+      postMessage(message: unknown): void {
+        posted.push(message);
+      }
+      terminate(): void {}
+    }
+    vi.stubGlobal('Worker', CapturingWorker as never);
+    const binding = createProfileBinding('default');
+    setFlaggedBinding(binding);
+    posted.length = 0; // Drop the profile-init post; only owner-channel traffic matters here.
+
+    const source = { key: 'cap/root', kind: 'browser_handle' as const, locator: 'cap/root', display_path: 'Music' };
+    const root = {
+      id: 3,
+      revision: 5,
+      config: {
+        source,
+        settings: { recursive: true, scan_on_launch: false, verify_unknown: true, probe_concurrency: 2 }
+      }
+    };
+    const pending = queryFlaggedRoots();
+    expect(posted).toHaveLength(1);
+    expect((posted[0] as { type: string }).type).toBe('roots');
+    binding.store.client.handleMessage({
+      type: 'result',
+      request: (posted[0] as { request: string }).request,
+      value: [root]
+    });
+    await expect(pending).resolves.toEqual([root]);
+
+    const invalid = queryFlaggedRoots();
+    binding.store.client.handleMessage({
+      type: 'result',
+      request: (posted[1] as { request: string }).request,
+      value: [{ ...root, id: -1 }]
+    });
+    await expect(invalid).rejects.toThrow();
+
     closeFlaggedBinding('test done');
     binding.close();
   });

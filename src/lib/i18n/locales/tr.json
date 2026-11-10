@@ -1039,7 +1039,19 @@
       }
     },
     "experimental": {
-      "empty": "Deney yok"
+      "empty": "Deney yok",
+      "liveProfile": "Canlı profil (libzci)",
+      "role": "Rol",
+      "roleOff": "Kapalı",
+      "roleOwner": "Sahip",
+      "roleFollower": "Takipçi",
+      "access": "Erişim",
+      "queue": "Kuyruk",
+      "catalog": "Katalog",
+      "scan": "Tarama",
+      "roots": "Yönetilen kökler",
+      "rootsLoading": "Yükleniyor…",
+      "none": "—"
     },
     "cache": {
       "settingsCategory": "İstemci işleme önbelleği",

@@ -1031,7 +1031,19 @@
       }
     },
     "experimental": {
-      "empty": "No experiments"
+      "empty": "No experiments",
+      "liveProfile": "Live profile (libzci)",
+      "role": "Role",
+      "roleOff": "Off",
+      "roleOwner": "Owner",
+      "roleFollower": "Follower",
+      "access": "Access",
+      "queue": "Queue",
+      "catalog": "Catalog",
+      "scan": "Scan",
+      "roots": "Managed roots",
+      "rootsLoading": "Loading…",
+      "none": "—"
     },
     "cache": {
       "settingsCategory": "Client render cache",

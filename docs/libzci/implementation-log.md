@@ -2,6 +2,56 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 hundred-sixty-fourth slice — Options joins the single-owner election
+
+Status: **implemented; full matrix + Helium two-document evidence passed**. No
+transport, persistence-default, or audio change (flag-gated second-realm
+bootstrap plus a read-only inspector; old stores stay the truth). This slice does
+not close A2.
+
+- Second documents can now join the election instead of booting flag-off:
+  - `buildOptionsWindowPath` carries `?libzci-profile=1` from the opener search
+    (popup open path) and the own search (in-Options navigation and history
+    rewrites); it never adds the flag when absent or not `1`. No call-site
+    changes (the new parameter defaults to the realm location search). Covered
+    in new `src/options/views.test.ts` (3 tests) plus a window-manager
+    popup-URL carry test.
+  - New `realm-binding.ts` shares the flag-gated bootstrap (elected binding with
+    direct fallback, singleton publication, pagehide teardown) across realms;
+    `src/main.ts` adopts it with identical behavior (replacing ~50 lines of
+    inline setup) and `src/options/main.ts` calls it (no-op without the flag).
+    Covered in `realm-binding.test.ts` (6 tests: off-inert, direct + teardown,
+    spawn failure, elected owner, follower without spawn, election-failure
+    fallback). One libzci seam added, with its test; boundary gate green.
+  - `flagged-observation.ts` gains `flaggedBindingRole` (reactive
+    off/owner/follower) and `queryFlaggedRoots` (roots read through the live
+    binding, owner-direct or election-forwarded); 3 more tests (role across
+    publish/swap/close, off-reject, live resolve plus row validation).
+  - `ExperimentalView.svelte` shows a read-only live-profile inspector
+    (role/access/queue/catalog/scan/roots) when a binding is live and keeps
+    the exact "No experiments" placeholder when off; `en`/`tr` strings added
+    (i18n parity gate green). Follower snapshot mirroring stays open work —
+    followers observe roles plus their own forwarded results, not live queue
+    snapshots yet.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on a temp port):
+
+- `npm run check`: 0 errors, 0 warnings; `npm run i18n:validate` passes.
+- `npm test`: 323 files / 1,940 passed; `npm run test:quality-tools`: 11 passed;
+  `npm run quality:architecture` exit 0.
+- `npm run build` passes (181 precache entries, 19,582.94 KiB; one shared
+  `profile-owner.worker` chunk serves both entries).
+- Headless Helium two-document smoke (scratch Playwright script via the
+  crude-pwa harness, deleted after the run, temp server stopped): main
+  `?libzci-profile=1` shows title `izci`, requests the worker chunk, and OPFS
+  holds `izci-v1`; Ctrl+P opens the real app popup at
+  `options.html?libzci-profile=1` (flag carried); the Experimental inspector
+  renders role **Follower** with managed roots `0` (forwarded query
+  round-trip through the owner); zero page/console errors in both documents.
+  SMOKE PASS. Notes: Experimental reached via `?view=experimental` deep link
+  (headless tree click timed out; same component under test); one transient
+  pre-pass run closed the popup mid-settle, clean on retry.
+
 ## 2026-11-10: A2 hundred-sixty-third slice — flag-gated profile observation facade
 
 Status: **implemented; check/focused-test/gate evidence passed; full matrix deferred**. No worker,

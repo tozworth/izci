@@ -1,3 +1,5 @@
+import { PROFILE_BINDING_QUERY_FLAG } from '$lib/services/libzci/profile-binding';
+
 export type OptionsViewName =
   | 'appearance'
   | 'backdrops'
@@ -255,11 +257,26 @@ function normalizeOptionsView(value: string | null | undefined): OptionsViewName
   return isOptionsViewName(value) ? value : DEFAULT_OPTIONS_VIEW;
 }
 
-export function buildOptionsWindowPath(view: OptionsViewName = DEFAULT_OPTIONS_VIEW): string {
+/**
+ * Options popup path for a view, carrying the flag-gated profile binding
+ * (`?libzci-profile=1`) from the given search: opener search when the main
+ * window opens the popup (the second document joins the single-owner election
+ * as a follower), own search on in-Options navigation (the flag survives view
+ * switches and history rewrites). Defaults to the realm location search outside
+ * unit tests. Never adds the flag when it is absent or not `1`.
+ */
+export function buildOptionsWindowPath(
+  view: OptionsViewName = DEFAULT_OPTIONS_VIEW,
+  search: string = typeof window === 'undefined' ? '' : window.location.search
+): string {
   const params = new URLSearchParams();
 
   if (view !== DEFAULT_OPTIONS_VIEW) {
     params.set(OPTIONS_VIEW_QUERY_PARAM, view);
+  }
+
+  if (new URLSearchParams(search ?? '').get(PROFILE_BINDING_QUERY_FLAG) === '1') {
+    params.set(PROFILE_BINDING_QUERY_FLAG, '1');
   }
 
   const query = params.toString();

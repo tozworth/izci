@@ -120,4 +120,16 @@ describe('popup windows', () => {
     expect(window.open).toHaveBeenCalledOnce();
     expect(popup.focus).toHaveBeenCalledOnce();
   });
+
+  it('carries the flag-gated profile binding into the Options popup URL', async () => {
+    Object.assign(window.location, {
+      href: 'https://tauri.localhost/index.html?libzci-profile=1',
+      search: '?libzci-profile=1'
+    });
+    const { windowManager } = await import('./window-manager');
+    windowManager.openOptions();
+    const openedUrl = new URL(vi.mocked(window.open).mock.calls[0][0] as string);
+    expect(openedUrl.pathname).toBe('/options.html');
+    expect(openedUrl.searchParams.get('libzci-profile')).toBe('1');
+  });
 });

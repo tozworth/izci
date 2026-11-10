@@ -12,6 +12,7 @@ import { initializeLocalization } from '$lib/i18n';
 import { registerAppServiceWorker } from '$lib/services/pwa-updates';
 import { initializeMobileDocument } from '../mobile/mobile-device';
 import { initLogging } from '$lib/services/logging';
+import { setupFlaggedRealmBinding } from '$lib/services/libzci/realm-binding';
 
 if (import.meta.env.PROD) {
   registerAppServiceWorker();
@@ -23,6 +24,11 @@ initializeScrollbarVisibility();
 initializeLocalization();
 initLogging();
 initializePopupWindowSizePersistence('options');
+
+// Join the flag-gated profile election when the opener carried
+// `?libzci-profile=1`: second documents follow the main-window owner instead
+// of booting flag-off. No-op without the flag.
+setupFlaggedRealmBinding();
 
 mount(OptionsApp, {
   target: document.getElementById('app')!

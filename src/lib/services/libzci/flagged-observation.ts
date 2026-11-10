@@ -1,7 +1,8 @@
 import { readable, type Readable } from 'svelte/store';
-import { getFlaggedProfileStore, onFlaggedBindingChange } from './flagged-binding';
+import { getFlaggedProfileStore, isFlaggedOwner, onFlaggedBindingChange } from './flagged-binding';
 import type { CoreProfileObservation } from './profile-observation';
 import { idleScanObservation } from './scan-observation';
+import type { CoreManagedRoot } from './scan-roots';
 
 /**
  * Svelte-readable facade over the flag-gated (`?libzci-profile=1`) profile observation.
@@ -18,7 +19,10 @@ import { idleScanObservation } from './scan-observation';
  *   `observation` (queue + catalog facades, access string, scan observation)
  *   for either binding shape without coupling to election details;
  * - swaps re-subscribe to the new store (old-store updates stop flowing);
- * - `closeFlaggedBinding` resets subscribers to idle.
+ * - `closeFlaggedBinding` resets subscribers to idle;
+ * - `flaggedBindingRole` tracks off/owner/follower for role chrome, and
+ *   `queryFlaggedRoots` reads managed roots through the live binding
+ *   (owner-direct or election-forwarded) for forwarding proofs.
  *
  * Nothing here reads `location.search`, opens workers, channels, locks,
  * storage, or audio nodes. Default behavior is unchanged when the flag is
@@ -34,6 +38,39 @@ export function idleFlaggedObservation(): CoreProfileObservation {
 /** True when a flag-gated binding is currently published (either shape). */
 export function isFlaggedProfileLive(): boolean {
   return getFlaggedProfileStore() !== null;
+}
+
+/** Reactive document role for the flag-gated binding: off, sole/direct owner, or election follower. */
+export type FlaggedBindingRole = 'off' | 'owner' | 'follower';
+
+function roleOfFlaggedBinding(): FlaggedBindingRole {
+  if (!getFlaggedProfileStore()) return 'off';
+  return isFlaggedOwner() ? 'owner' : 'follower';
+}
+
+/**
+ * Live document role for components adopting the core profile. Follows
+ * publication, swaps, and teardown through the binding notifications, so
+ * late-publishing bindings (async election) still flip the UI.
+ */
+export const flaggedBindingRole: Readable<FlaggedBindingRole> = readable<FlaggedBindingRole>(
+  roleOfFlaggedBinding(),
+  (set) => {
+    set(roleOfFlaggedBinding());
+    return onFlaggedBindingChange(() => set(roleOfFlaggedBinding()));
+  }
+);
+
+/**
+ * Read the managed scan roots through the live binding — direct to the
+ * worker as owner, forwarded through the election channel as follower.
+ * Rejects while the flag is off; worker/forwarding failures reject with the
+ * underlying detail. Read-only; the returned rows stay caller-local.
+ */
+export function queryFlaggedRoots(): Promise<CoreManagedRoot[]> {
+  const store = getFlaggedProfileStore();
+  if (!store) return Promise.reject(new Error('Profile binding is off: open with ?libzci-profile=1'));
+  return store.client.queryRoots();
 }
 
 /**
