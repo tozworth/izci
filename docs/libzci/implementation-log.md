@@ -2,6 +2,45 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-10: A2 queue-mutation live evidence — play/move/up-next/remove end to end
+
+Status: **implemented; check/test/build/Helium evidence passed**. No code,
+worker, transport, or default-behavior changes (docs-only evidence slice;
+scratch probe deleted after the run). This slice does not close A2.
+
+- Drove the production `profile-owner.worker-*.js` chunk directly in
+  headless Helium (fresh temp profile, muted, production `dist/` on a temp
+  port with `?libzci-profile=1` loaded so the chunk URL resolves) under a
+  throwaway `queueprobe<ts>` profile: ingested three real files (opus, mp3,
+  ogg) with `open: false`, then ran the queue-mutation lifecycle through
+  the `queue` channel — `play`, `move`, `up_next`, `clear_up_next`,
+  `remove` — reading the published snapshot queue (`items`, `current`,
+  `up_next`) after every step.
+- Results: ingest appended `[1, 2, 3]` (items `[1, 2, 3]`, current null,
+  revision 1); `play(2)` lands at revision 2 with `restore` returning the
+  occurrence-2 load; `move(3, 0)` lands at revision 3 with items
+  `[3, 1, 2]`; `up_next(1)` lands at revision 4 with `up_next` `[1]`;
+  `clear_up_next` lands at revision 5 with `up_next` `[]`;
+  `remove(1)` lands at revision 6 with items `[3, 2]` and current still
+  2. Revisions strictly increase 1–6. Zero worker, page, and console
+  errors throughout. QUEUE PASS on the first run. This evidences the
+  slice 131/136/137/138 posting seams live (append via ingest, order
+  edits, navigation start, up-next single + clear).
+- Limits: transport-affecting commands (`next(ended)`, volume/mute during
+  playback) still need the attached engine; managed scans still need
+  genuine FSA handles; owner takeover stays an explicit gap.
+
+Evidence on Windows x64 (no device):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 319 files / 1,876 passed (unchanged, no src changes).
+- `npm run test:quality-tools`: 11 passed; `npm run build` passed (PWA
+  precache 182 entries, 19,576.14 KiB); `npm run quality:architecture`
+  exit 0.
+- Headless Helium queue probe: QUEUE PASS (play/move/up_next/
+  clear/remove lifecycle with exact order/current/up-next tracking,
+  revisions 1–6, zero worker/page/console errors).
+
 ## 2026-11-10: A2 hundred-forty-eighth slice — replace-all composer
 
 Status: **implemented; check/test/build/Helium evidence passed**. No worker,
