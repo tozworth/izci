@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `92ed87f2` (`Pin rendition-cache load invariants for A2`); prior `33d1e891` recorded foundation lifecycle evidence.
+- Implementation commit: `e0e5d116` (`Pin profile-binding failure paths for A2`); prior `92ed87f2` pinned rendition-cache load invariants.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -61,8 +61,8 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change.
-- Last evidence (2026-11-10 round, 152nd slice: rendition-cache load invariants):
-  `npm run check` 0/0, `npm test` 319 files / 1,880 pass,
+- Last evidence (2026-11-10 round, 153rd slice: profile-binding failure paths):
+  `npm run check` 0/0, `npm test` 319 files / 1,882 pass,
   quality-tools 11 pass, `quality:architecture` exit 0, `build` passes
   (182 precache entries). Two hundred puts across four rounds through
   an LRU plan hold budgets, keep the hot key, evict the coldest, and
