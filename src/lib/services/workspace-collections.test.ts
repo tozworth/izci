@@ -12,6 +12,7 @@ import { queueStore, libraryStore, favoritesStore } from '$lib/stores/queue';
 import { playerController } from '$lib/services/player-controller';
 import type { TrackItem } from '$lib/types';
 import type { CatalogSnapshotRow } from './libzci/catalog-snapshot';
+import type { CoreCatalogOutcome, CoreProfileOutcome } from './libzci/owner-client';
 
 const channels = vi.hoisted(() => ({
   removeOccurrence: vi.fn(async (_occurrence: number) => ({})),
@@ -19,6 +20,18 @@ const channels = vi.hoisted(() => ({
   removeMedia: vi.fn(async (_mediaIds: number[]) => []),
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
+  append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
+  addFiles: vi.fn(
+    async (_files: File[], _handles: unknown[] = [], _verifyUnknown = true): Promise<CoreCatalogOutcome> => ({
+      duplicate: false,
+      revision: 9,
+      media: [],
+      bookmark: null,
+      root: null,
+      scan: null
+    })
+  ),
+  openImage: vi.fn(async (_item: unknown, _items: unknown) => undefined),
   showGroup: vi.fn((_target: unknown) => undefined),
   showDetails: vi.fn(() => undefined)
 }));
@@ -36,7 +49,7 @@ vi.mock('$lib/stores/queue', () => ({
     findEquivalent: vi.fn(() => null),
     updateRating: vi.fn()
   },
-  libraryStore: { remove: vi.fn((_ids: string[]) => []), updateRating: vi.fn() },
+  libraryStore: { remove: vi.fn((_ids: string[]) => []), add: vi.fn(() => []), updateRating: vi.fn() },
   favoritesStore: { remove: vi.fn((_ids: string[]) => []), add: vi.fn(() => []), updateRating: vi.fn() }
 }));
 
@@ -45,7 +58,7 @@ vi.mock('$lib/services/app-install', () => ({
 }));
 
 vi.mock('./image-session', () => ({
-  imageSession: { open: vi.fn(async () => undefined) }
+  imageSession: { open: channels.openImage }
 }));
 
 vi.mock('$lib/stores/up-next', () => ({
@@ -66,7 +79,12 @@ vi.mock('./libzci/flagged-queue', () => ({
   removeFlaggedOccurrence: channels.removeOccurrence,
   moveFlaggedOccurrence: channels.moveOccurrence,
   favoriteFlaggedMedia: channels.favorite,
-  rateFlaggedMedia: channels.rate
+  rateFlaggedMedia: channels.rate,
+  appendFlaggedSources: channels.append
+}));
+
+vi.mock('./libzci/flagged-catalog-add', () => ({
+  addFlaggedFiles: channels.addFiles
 }));
 
 vi.mock('./libzci/flagged-catalog-remove', () => ({
@@ -347,5 +365,188 @@ describe('now-playing favorite/rate core routing', () => {
     expect(favoritesStore.add).toHaveBeenCalledTimes(1);
     controller().rateTracks([coreTrack(1)], 3);
     expect(channels.rate).not.toHaveBeenCalled();
+  });
+});
+
+describe('picker file adds core routing', () => {
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:test'),
+    revokeObjectURL: vi.fn()
+  });
+
+  function audioFile(name: string): File {
+    return new File([new Uint8Array(16)], name, { type: 'audio/mpeg' });
+  }
+
+  function imageFile(name: string): File {
+    return new File([new Uint8Array(16)], name, { type: 'image/jpeg' });
+  }
+
+  function catalogMedia(mediaId: number, sourceKey: string): CatalogSnapshotRow {
+    return {
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true
+    };
+  }
+
+  function observeCatalog(catalogRows: CatalogSnapshotRow[]) {
+    const store = {
+      observation: writable({
+        queue: {
+          revision: 7,
+          catalogRevision: 3,
+          rows: [],
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: { revision: 11, total: catalogRows.length, rows: catalogRows },
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      } satisfies CoreProfileObservation)
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    return store;
+  }
+
+  function addController(selectionIds: { queue?: string[]; library?: string[] } = {}) {
+    const selectTrack = vi.fn();
+    const focusCollection = vi.fn();
+    const controller = createWorkspaceCollectionsController({
+      getState: () => ({
+        queueItems: [],
+        libraryItems: [],
+        favoriteItems: [],
+        queueSelectionIds: selectionIds.queue ?? [],
+        librarySelectionIds: selectionIds.library ?? [],
+        favoriteSelectionIds: [],
+        playingTrack: null
+      }),
+      handlers: {
+        focusCollection,
+        selectTrack,
+        showTrackDetails: vi.fn(),
+        showTrackLyrics: vi.fn(),
+        showLibraryGroup: vi.fn(),
+        playQueue: vi.fn()
+      }
+    });
+    return { controller, selectTrack, focusCollection };
+  }
+
+  it('routes library picker files through the catalog add and selects the first added entry', async () => {
+    const store = observeCatalog([]);
+    channels.addFiles.mockImplementationOnce(async (files: File[]) => {
+      store.observation.set({
+        queue: {
+          revision: 7,
+          catalogRevision: 3,
+          rows: [],
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: {
+          revision: 12,
+          total: 2,
+          rows: [catalogMedia(7, 'req/0'), catalogMedia(8, 'req/1')]
+        },
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      });
+      return { duplicate: false, revision: 12, media: [7, 8], bookmark: null, root: null, scan: null };
+    });
+    const { controller, selectTrack, focusCollection } = addController();
+    controller.handleAddFiles([audioFile('b.mp3'), audioFile('a.mp3')], 'library');
+    await vi.waitFor(() => expect(selectTrack).toHaveBeenCalledWith('library', 'libzci-media-7'));
+    expect(channels.addFiles).toHaveBeenCalledTimes(1);
+    expect(channels.addFiles.mock.calls[0]?.[0].map((file: File) => file.name)).toEqual([
+      'a.mp3',
+      'b.mp3'
+    ]);
+    expect(channels.addFiles.mock.calls[0]?.[1]).toEqual([]);
+    expect(focusCollection).not.toHaveBeenCalled();
+    expect(libraryStore.add).not.toHaveBeenCalled();
+  });
+
+  it('focuses the library when something is already selected', async () => {
+    observeCatalog([]);
+    channels.addFiles.mockImplementationOnce(async () => ({
+      duplicate: false,
+      revision: 12,
+      media: [7],
+      bookmark: null,
+      root: null,
+      scan: null
+    }));
+    const { controller, selectTrack, focusCollection } = addController({ library: ['legacy-1'] });
+    controller.handleAddFiles([audioFile('a.mp3')], 'library');
+    await vi.waitFor(() => expect(channels.addFiles).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(focusCollection).toHaveBeenCalledWith('library'));
+    expect(selectTrack).not.toHaveBeenCalled();
+  });
+
+  it('appends queue picker files as occurrences and selects the first appended one', async () => {
+    const store = observeCatalog([]);
+    channels.addFiles.mockImplementationOnce(async () => {
+      store.observation.set({
+        queue: {
+          revision: 7,
+          catalogRevision: 3,
+          rows: [],
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: { revision: 12, total: 1, rows: [catalogMedia(9, 'req/0')] },
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      });
+      return { duplicate: false, revision: 12, media: [9], bookmark: null, root: null, scan: null };
+    });
+    channels.append.mockImplementationOnce(async (sources: unknown[]) => [
+      { duplicate: false, appended: [31], revision: 13, load: null, stop: false }
+    ]);
+    const { controller, selectTrack } = addController();
+    controller.handleAddFiles([audioFile('a.mp3')], 'queue');
+    await vi.waitFor(() => expect(channels.append).toHaveBeenCalledTimes(1));
+    expect(channels.append.mock.calls[0]?.[0]).toEqual([
+      { key: 'req/0', kind: 'browser_handle', locator: 'fs:req/0', display_path: 'track-9.mp3' }
+    ]);
+    expect(selectTrack).toHaveBeenCalledWith('queue', 'libzci-occurrence-31');
+    expect(queueStore.add).not.toHaveBeenCalled();
+  });
+
+  it('opens the viewer for queue images without queuing them', async () => {
+    observeCatalog([]);
+    const { controller } = addController();
+    controller.handleAddFiles([audioFile('a.mp3'), imageFile('cover.jpg')], 'queue');
+    await vi.waitFor(() => expect(channels.addFiles).toHaveBeenCalledTimes(1));
+    expect(channels.addFiles.mock.calls[0]?.[0].map((file: File) => file.name)).toEqual(['a.mp3']);
+    expect(channels.openImage).toHaveBeenCalledTimes(1);
+    expect(channels.openImage.mock.calls[0]?.[0]).toMatchObject({ name: 'cover.jpg', kind: 'image' });
+  });
+
+  it('falls back to the legacy stores without a live binding', () => {
+    const { controller } = addController();
+    controller.handleAddFiles([audioFile('a.mp3')], 'library');
+    expect(channels.addFiles).not.toHaveBeenCalled();
+    expect(libraryStore.add).toHaveBeenCalledTimes(1);
   });
 });

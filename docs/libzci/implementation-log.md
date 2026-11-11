@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-eighth slice — picker file adds reach core (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (shared-mutator routing plus new unit coverage; legacy default feed untouched). Behind the flag, picker/drag-drop file adds went to the legacy stores, so the core panels never showed them: `handleAddFiles` now routes genuine `File` batches through the `add_files` owner channel (the proven inspector flow) and mirrors the legacy select-or-focus afterwards.
+
+- Queue target: non-image files are catalog-added, then appended as occurrences once the live snapshot carries the new media (bounded 5 s snapshot wait; late snapshots just focus, with the files already in the library); the first appended occurrence is selected when nothing is selected, like legacy. Queue-target images still open the viewer and never queue.
+- Library target: all files (images included, like legacy) are catalog-added; the first added entry is selected when nothing is selected.
+- Picked files become library members either way (manual-add semantics, like the inspector flow); folder drops keep the legacy managed-folder path until the roots cutover; batch probe failures warn and stay handled.
+- 5 new routing tests (library select/focus, queue append+select, image viewer routing, legacy fallback without a binding) plus test-harness tightening (typed owner-channel doubles, URL stub).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- catalog-source workspace-collections workspace-shell workspace-shell-library workspace-shell-favorites main-window-handlers`: 6 files / 83 passed (incl. the 5 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new seam, no legacy-store imports).
+
+Deliberate limits: queue-target picks land in the library too (manual-add side effect); ephemeral re-picks duplicate (no handles at this choke point — capabilities stay a later slice); unknown-file batch failures reject the whole batch (worker conservatism, warned); up-next selection stays panel-local; toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (pick files, land in core panels/queue) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-twenty-seventh slice — now-playing favorite/rate follow the core occurrence (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure catalog join plus shared-mutator and shell/App wiring; legacy default feed untouched). This slice closes the now-playing wrong-realm write behind the flag: for a core-driven playing track the player-bar heart checked the empty legacy favorites (always empty) and toggling wrote a duplicate legacy favorite, leaving the core facts untouched.

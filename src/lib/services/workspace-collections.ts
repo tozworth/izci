@@ -18,12 +18,14 @@ import type { TrackLibraryNavigationTarget } from '$lib/services/library-navigat
 import { favoritesStore, libraryStore, queueStore } from '$lib/stores/queue';
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
-import { favoriteFlaggedMedia, moveFlaggedOccurrence, rateFlaggedMedia, removeFlaggedOccurrence } from '$lib/services/libzci/flagged-queue';
+import { favoriteFlaggedMedia, appendFlaggedSources, moveFlaggedOccurrence, rateFlaggedMedia, removeFlaggedOccurrence } from '$lib/services/libzci/flagged-queue';
 import { removeFlaggedMedia } from '$lib/services/libzci/flagged-catalog-remove';
-import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { addFlaggedFiles } from '$lib/services/libzci/flagged-catalog-add';
+import { CORE_DRIVEN_TRACK_ID_PREFIX, parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { parseCoreOccurrenceIds } from '$lib/services/libzci/queue-panel-feed';
-import { mediaIdsForOccurrences } from '$lib/services/libzci/catalog-source';
-import { parseCoreMediaIds } from '$lib/services/libzci/library-panel-feed';
+import { LIBRARY_DRIVEN_TRACK_ID_PREFIX, parseCoreMediaIds } from '$lib/services/libzci/library-panel-feed';
+import { catalogAppendSources, mediaIdsForOccurrences } from '$lib/services/libzci/catalog-source';
+import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
 import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 import { upNext } from '$lib/stores/up-next';
 import { trackSettings } from '$lib/stores/track-settings';
@@ -104,7 +106,110 @@ export function createWorkspaceCollectionsController({
     return (target === 'library' ? libraryStore : queueStore).add(nextItems);
   }
 
+  /**
+   * Wait for the live catalog snapshot to contain every added media id
+   * (bounded — the worker publishes the new page right after the add
+   * outcome, but a slow snapshot round-trip must not stall the action).
+   * Resolves the ready rows, or `null` on timeout/binding loss so callers
+   * can still finish (added files stay in the library either way).
+   */
+  function waitForCatalogMedia(mediaIds: number[], timeoutMs: number): Promise<CatalogSnapshotRow[] | null> {
+    return new Promise((resolve) => {
+      const ready = (rows: CatalogSnapshotRow[] | null): CatalogSnapshotRow[] | null => {
+        if (!rows) return null;
+        const byMedia = new Set(rows.map((row) => row.mediaId));
+        return mediaIds.every((media) => byMedia.has(media)) ? rows : null;
+      };
+      const store = getFlaggedProfileStore();
+      if (!store) {
+        resolve(null);
+        return;
+      }
+      const initial = ready(get(store.observation).catalog?.rows ?? null);
+      if (initial) {
+        resolve(initial);
+        return;
+      }
+      let unsubscribe: () => void = () => undefined;
+      const timer = setTimeout(() => {
+        unsubscribe();
+        const latest = getFlaggedProfileStore();
+        resolve(ready(latest ? get(latest.observation).catalog?.rows ?? null : null));
+      }, timeoutMs);
+      unsubscribe = store.observation.subscribe((observation) => {
+        const rows = ready(observation.catalog?.rows ?? null);
+        if (!rows) return;
+        clearTimeout(timer);
+        unsubscribe();
+        resolve(rows);
+      });
+    });
+  }
+
+  /**
+   * Route picker/drag-drop file adds through the core catalog while the flag
+   * is live (mirroring the inspector Add flow): the worker probes and adds
+   * every file, then the library target selects the first added entry (or
+   * focuses when something is already selected) while the queue target
+   * appends the new entries as occurrences first and selects the first
+   * appended one. Picked files become library members either way (manual-add
+   * semantics, like the inspector flow). Queue-target images still open the
+   * viewer instead (images never queue); folder drops keep the legacy
+   * managed-folder path until the roots cutover. Failures warn and stay
+   * handled: posts are fire-and-forget from UI dispatch, and the shared
+   * observation reconciles the panels on success.
+   */
+  async function routeCoreAddFiles(fileArray: File[], target: WorkspaceCollection): Promise<void> {
+    appInstallService.markEngaged();
+    const items = buildTrackItems(fileArray);
+    const audioItems = items.filter((item) => item.kind !== 'image');
+    if (target === 'queue') {
+      const images = items.filter((item) => item.kind === 'image');
+      if (images.length > 0) void imageSession.open(images[0]!, images);
+    }
+    const addable = audioItems
+      .map((item) => item.file)
+      .filter((file): file is File => file instanceof File);
+    if (addable.length === 0) {
+      handlers.focusCollection(target);
+      return;
+    }
+    const outcome = await addFlaggedFiles(addable, []);
+    if (target === 'library') {
+      if (outcome.media.length > 0 && getState().librarySelectionIds.length === 0) {
+        handlers.selectTrack('library', `${LIBRARY_DRIVEN_TRACK_ID_PREFIX}${outcome.media[0]}`);
+      } else {
+        handlers.focusCollection('library');
+      }
+      return;
+    }
+    const rows = await waitForCatalogMedia(outcome.media, 5000);
+    const sources = catalogAppendSources(rows, outcome.media);
+    if (!sources) {
+      handlers.focusCollection('queue');
+      return;
+    }
+    const outcomes = await appendFlaggedSources(sources);
+    const appended = outcomes.flatMap((entry) => entry.appended);
+    if (appended.length > 0 && getState().queueSelectionIds.length === 0) {
+      handlers.selectTrack('queue', `${CORE_DRIVEN_TRACK_ID_PREFIX}${appended[0]}`);
+    } else {
+      handlers.focusCollection('queue');
+    }
+  }
+
   function handleAddFiles(files: FileList | File[], target: WorkspaceCollection): void {
+    const fileArray = Array.isArray(files) ? [...files] : Array.from(files);
+    if (
+      fileArray.length > 0 &&
+      fileArray.every((file) => file instanceof File) &&
+      getFlaggedProfileStore()
+    ) {
+      void routeCoreAddFiles(fileArray, target).catch((error: unknown) =>
+        reportCoreFailure('add-files', error)
+      );
+      return;
+    }
     const nextItems = addFiles(files, target);
     const state = getState();
     const selectedIds =
