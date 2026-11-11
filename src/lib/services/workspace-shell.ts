@@ -44,7 +44,7 @@ import {
   onFlaggedBindingChange
 } from '$lib/services/libzci/flagged-binding';
 import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
-import { toLibraryPanelItems } from '$lib/services/libzci/library-panel-feed';
+import { toLibraryPanelItems, toFavoritesPanelItems } from '$lib/services/libzci/library-panel-feed';
 
 type TrackCollectionStore = typeof queueStore;
 
@@ -429,6 +429,7 @@ export function createWorkspaceShellController({
   // their remote feed through the `readOnly` gate below.
   let coreQueueItems: TrackItem[] | null = null;
   let coreLibraryItems: TrackItem[] | null = null;
+  let coreFavoriteItems: TrackItem[] | null = null;
   let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
@@ -586,7 +587,7 @@ export function createWorkspaceShellController({
         keyboardActive: savedPanelState.activeCollection === 'library',
         selectionAnchorId: lastInputs.librarySelectionAnchorId,
         playingId: null,
-        favoriteItems: lastInputs.favoriteItems,
+        favoriteItems: lastInputs.readOnly || coreFavoriteItems === null ? lastInputs.favoriteItems : coreFavoriteItems,
         favoriteSelectedIds: lastInputs.favoriteSelectionIds,
         favoriteSelectionAnchorId: lastInputs.favoriteSelectionAnchorId,
         favoritePlayingId: lastInputs.favoritePlayingId,
@@ -624,9 +625,10 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
+        coreFavoriteItems = null;
         recomputeDerivedState();
       }
       return;
@@ -637,6 +639,7 @@ export function createWorkspaceShellController({
       const next = observation.queue ? toQueuePanelItems(observation.queue.rows) : null;
       coreQueueItems = next;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
+      coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
       recomputeDerivedState();
     });
   }

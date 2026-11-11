@@ -77,6 +77,18 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
 }
 
 /**
+ * Map favorited core catalog rows to skeletal display `TrackItem`s.
+ *
+ * Same mapping as `toLibraryPanelItems`, restricted to `inLibrary` rows the
+ * user flagged as favorite. Powers the favorites view behind the flag; the
+ * favorites actions slice follows later. Pure: no stores, no posting.
+ */
+export function toFavoritesPanelItems(rows: CatalogSnapshotRow[] | null | undefined): TrackItem[] {
+  if (!Array.isArray(rows)) return [];
+  return toLibraryPanelItems(rows.filter((row) => row.favorite));
+}
+
+/**
  * Parse panel-selected ids back to catalog media ids for action routing.
  * Returns the media ids in selection order, or `null` unless every id is
  * library-driven and at least one is present (mixed/legacy/empty selections

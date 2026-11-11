@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCoreMediaIds, toLibraryPanelItems } from './library-panel-feed';
+import { parseCoreMediaIds, toFavoritesPanelItems, toLibraryPanelItems } from './library-panel-feed';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 
 function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
@@ -71,5 +71,16 @@ describe('library panel feed', () => {
     expect(parseCoreMediaIds(['libzci-media-2', 'legacy-9'])).toBeNull();
     expect(parseCoreMediaIds(['legacy-9'])).toBeNull();
     expect(parseCoreMediaIds(['libzci-media-0'])).toBeNull();
+  });
+
+  it('maps only favorited in-library rows for the favorites view', () => {
+    expect(toFavoritesPanelItems([
+      row({ mediaId: 1, title: 'Fav', favorite: true }),
+      row({ mediaId: 2, title: 'Plain', favorite: false }),
+      row({ mediaId: 3, title: 'Non-lib fav', favorite: true, inLibrary: false })
+    ]).map((item) => [item.id, item.name])).toEqual([['libzci-media-1', 'Fav']]);
+    expect(toFavoritesPanelItems([])).toEqual([]);
+    expect(toFavoritesPanelItems(null)).toEqual([]);
+    expect(toFavoritesPanelItems(undefined)).toEqual([]);
   });
 });
