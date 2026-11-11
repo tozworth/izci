@@ -2,6 +2,19 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-eighteenth slice — full-matrix consolidation after five speedrun slices (tests-only verification)
+
+Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change. This slice consolidates the five preceding speedrun slices (shuffle-play, queue favorite/rate, library activation, copy-filename, metadata richness) with a full unit-matrix run instead of another behavior slice.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 356 files / 2,250 passed; the only excluded suite is the pre-existing environmental `multiplayer-server-integration` failure (needs `go run ./cmd/izci-server`, unrelated).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: every libzci seam tested, no legacy store imports).
+- The stderr lines in the run are expected test log noise (PWA update/offline paths, checkpoint/transport skips); exit code 0.
+
+Deliberate limits: no behavior change; build/headless proof for the five slices still awaits an authorized build/Helium round; up-next panel, keyboard Delete/Enter wiring, details/lyrics content, toolbar direct-core, persistence/file-access cutover, music-processing DSP, gapless/loadouts, and the shell default flip remain open.
+
 ## 2026-11-11: A2 two-hundred-seventeenth slice — core metadata richness: last-played plus queue durations (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice fills the visibly empty columns behind the flag: Library/favorites rows now carry core last-played into the Last played column, and Queue rows now carry core durations joined by source key into the Duration column.
