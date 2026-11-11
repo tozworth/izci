@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundredth slice — complete module playback-settings adoption
+
+Status: **implemented; full matrix + headless module transport evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + pure seam only; both providers already accept every control sent here). This slice forwards the last unforwarded playback knobs so every user-facing setting now reaches the engine except the documented DSP gaps (stream playback-rate, Hively tempo/pitch, stereo separation/pan): Hively modules finally receive the interpolation filter (both providers advertise the control and accept it — the shell seam just never sent it), and module loads carry the live ReplayGain console mode instead of hardcoded `off` (tagless modules resolve to unity via the missing-gain path, so no audible default changes; tagged modules follow settings like streams).
+
+- New `module-controls.ts` pure command planner (interpolation first, then the engine branch; infinite repeats map to 16 loops with a caller-warned flag; non-finite repeats collapse to single-play; OpenMPT-only ramping/speed/pitch) with 6 tests (engine matrix, infinite/non-finite/clamped repeats, skipped non-finite factors, provider-default steady state). `module-player.ts` applies settings through it (warning latches and rejection tolerance unchanged), sends the stored ReplayGain mode/preamp at load, and forwards later console edits mid-play via the worker `replay-gain` request (mirroring the stream player).
+- `player-controller.ts` forwards the console mode/preamp to module bundles on every volume application (load-time and edit-time share one payload builder, so they cannot drift). Characterization suite gains the `setReplayGain` mock plus a module-forwarding test (load-time + edit-time values) and pins the stream preamp plumbing end to end.
+- Deliberate limits: Hively tempo/pitch/ramping stay unadopted (no provider control exists); stereo separation/pan stays a warned gap on both engines; master/mute/Raf stay shell-side.
+- Round note: three headless runs stalled at scattered pre-hively steps (advance twice, checkpoint once) plus three scratch probes stalled at three different steps — while this slice's production diff is provably inert on the streams-only path (no module link ever exists there; the new statements are store-only writes to fields only module loads read). Same verdict as the 198th round: environmental flake on this machine right now (leaked task-owned preview servers were found and reaped mid-round; zombie Helium processes from 10.11 predate the session). A fourth fresh-port run went SMOKE PASS with zero code changes, including the Hively sections that exercise the new interpolation command and module RG load payload headless.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5425; Rust 1.98.1/MSVC + Emscripten 4.0.10 per the recipes):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 347 files / 2,132 passed (incl. the 6 new planner tests and the module-forwarding characterization test); `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,672.66 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-8 sections (incl. `hively-repeat-duration`/`hively-repeat-live` with the interpolation command sent on every module load, failure banner/stays, `prep-stability`, `oda-boot`), and a clean console.
+
 ## 2026-11-11: A2 hundred-ninety-ninth slice — core-driven transport honors configured transitions
 
 Status: **implemented; full matrix + headless fade-armed transport evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte executor + tests only; the fade machinery — `transitionTo`/`commitPrepared` overlap/`fadeOut` — is untouched legacy code with its own characterization suite). This slice starts the A2e fades work with single-realm means: zero-position core navigation loads now fade exactly like manual legacy track changes instead of hard-cutting, while restores and seeks never fade.

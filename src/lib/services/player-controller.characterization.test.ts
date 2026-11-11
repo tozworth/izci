@@ -30,6 +30,7 @@ const harness = vi.hoisted(() => {
     setPlaybackRate = vi.fn();
     setTransitionGain = vi.fn();
     setVolume = vi.fn();
+    setReplayGain = vi.fn();
     setChannelMutes = vi.fn();
     setFallbackVolume = vi.fn();
     applySettings = vi.fn(() => Promise.resolve());
@@ -61,6 +62,7 @@ const harness = vi.hoisted(() => {
     trueSpeed: false,
     logarithmicVolume: false,
     replayGainMode: 'off',
+    replayGainPreampDb: 0,
     gaplessPlayback: true
   };
 
@@ -214,6 +216,7 @@ beforeEach(() => {
   patternChannelMemory.reset();
   harness.pendingLoads.length = 0;
   harness.playbackStore.getSnapshot().replayGainMode = 'off';
+  harness.playbackStore.getSnapshot().replayGainPreampDb = 0;
   vi.clearAllMocks();
   playerController.unload();
 });
@@ -492,6 +495,8 @@ describe('player controller supersession characterization', () => {
 
   it('preserves stream ReplayGain/master volume and video Auto Amp bypass decisions', async () => {
     harness.playbackStore.getSnapshot().replayGainMode = 'track';
+    harness.playbackStore.getSnapshot().replayGainPreampDb = -2;
+    harness.playbackStore.getSnapshot().replayGainPreampDb = -2;
     const replayGain = { trackGainDb: -6, trackPeak: 0.9 };
     const streamTrack = {
       ...backendTrack('gain-stream', 'stream'),
@@ -502,7 +507,7 @@ describe('player controller supersession characterization', () => {
     const stream = resolvePending(streamTrack.id);
     await loading;
     playerController.setVolume(0.5);
-    expect(stream.instance.setVolume).toHaveBeenLastCalledWith(0.5, false, replayGain, 'track', undefined);
+    expect(stream.instance.setVolume).toHaveBeenLastCalledWith(0.5, false, replayGain, 'track', -2);
     expect(harness.audioBus.setOutputGain).toHaveBeenLastCalledWith(0.5);
     playerController.toggleMute();
     expect(harness.audioBus.setOutputGain).toHaveBeenLastCalledWith(0);
@@ -513,6 +518,22 @@ describe('player controller supersession characterization', () => {
     resolvePending(videoTrack.id);
     await videoLoad;
     expect(harness.audioBus.setRafEffectBypass).toHaveBeenLastCalledWith('auto-amp', true);
+  });
+
+  it('forwards the ReplayGain console mode to module bundles', async () => {
+    harness.playbackStore.getSnapshot().replayGainMode = 'album';
+    harness.playbackStore.getSnapshot().replayGainPreampDb = 3;
+    const moduleTrack = backendTrack('gain-module', 'module');
+    const loading = playerController.load(moduleTrack, { autoPlay: true });
+    await flushUntilPending(moduleTrack.id);
+    const module = resolvePending(moduleTrack.id);
+    await loading;
+    // Load-time adoption carries the live console mode into the engine.
+    expect(module.instance.setReplayGain).toHaveBeenLastCalledWith('album', 3);
+    // Later console edits forward to the live module link.
+    harness.playbackStore.getSnapshot().replayGainMode = 'track';
+    playerController.setVolume(0.5);
+    expect(module.instance.setReplayGain).toHaveBeenLastCalledWith('track', 3);
   });
 
   it('publishes the active video element while its load is still pending', async () => {

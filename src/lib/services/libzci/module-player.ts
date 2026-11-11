@@ -9,6 +9,7 @@ import type {
   ModulePatternSong,
   ModulePlaybackSettings,
   PlaybackSnapshot,
+  ReplayGainMode,
   TrackItem,
   TrackMetadata
 } from '$lib/types';
@@ -18,6 +19,8 @@ import {
 } from './protocol';
 import { type EngineLink, createLibzciEngineLink } from './runtime';
 import { mapCoreSnapshot } from './snapshot';
+import { buildStreamReplayGainSettings } from './normalization-program';
+import { planModuleCommands } from './module-controls';
 
 type SnapshotHandler = (snapshot: Partial<PlaybackSnapshot>) => void;
 type MetadataHandler = (metadata: TrackMetadata) => void;
@@ -108,6 +111,8 @@ export class LibzciModulePlayerService {
   #subsongCount = 1;
   #channelMutes: boolean[] = [];
   #settingsApplied: ModulePlaybackSettings | null = null;
+  #replayGainMode: ReplayGainMode = 'off';
+  #replayGainPreampDb = 0;
   #isHively = false;
   #loggedSeparationGap = false;
   #loggedRepeatGap = false;
@@ -149,14 +154,7 @@ export class LibzciModulePlayerService {
         startSeconds: 0,
         subsong: this.#subsong,
         autoPlay: false,
-        replayGain: {
-          mode: 'off',
-          fallback: false,
-          preamp_db: 0,
-          missing_gain_db: 0,
-          r128_target_lufs: -18,
-          prevent_clipping: false
-        }
+        replayGain: buildStreamReplayGainSettings(this.#replayGainMode, this.#replayGainPreampDb)
       });
       if (token !== this.#loadToken) return;
       await this.#applyStoredSettings();
@@ -222,10 +220,6 @@ export class LibzciModulePlayerService {
   async applySettings(settings: ModulePlaybackSettings): Promise<void> {
     this.#settingsApplied = settings;
     if (!this.#link) return;
-    const commands: Array<[string, number]> = [];
-    if (Number.isFinite(settings.interpolationFilter)) {
-      commands.push(['interpolation', settings.interpolationFilter]);
-    }
     if (this.#isHively) {
       // The shared Hively provider supports interpolation, subsongs,
       // channel mutes and finite repeats. Ramping and tempo/pitch factors
@@ -239,32 +233,13 @@ export class LibzciModulePlayerService {
           });
         }
       }
-      let loops = Math.trunc(settings.repeatCount);
-      if (!Number.isFinite(loops)) loops = 0;
-      if (loops < 0) {
-        loops = 16;
-        if (!this.#loggedRepeatGap) {
-          this.#loggedRepeatGap = true;
-          logWarning('playback', 'libzci module infinite repeat mapped to 16 loops', { repeatCount: settings.repeatCount });
-        }
-      }
-      commands.push(['loops', Math.min(Math.max(loops, 0), 16)]);
-    } else {
-      commands.push(['ramping', getOpenMptRampingStrength(settings.ramping)]);
-      if (Number.isFinite(settings.tempoFactor)) commands.push(['speed', settings.tempoFactor]);
-      if (Number.isFinite(settings.pitchFactor)) commands.push(['pitch', settings.pitchFactor]);
-      let loops = Math.trunc(settings.repeatCount);
-      if (!Number.isFinite(loops)) loops = 0;
-      if (loops < 0) {
-        loops = 16;
-        if (!this.#loggedRepeatGap) {
-          this.#loggedRepeatGap = true;
-          logWarning('playback', 'libzci module infinite repeat mapped to 16 loops', { repeatCount: settings.repeatCount });
-        }
-      }
-      commands.push(['loops', Math.min(Math.max(loops, 0), 16)]);
     }
-    for (const [kind, value] of commands) {
+    const plan = planModuleCommands(settings, this.#isHively, getOpenMptRampingStrength(settings.ramping));
+    if (plan.mappedInfiniteRepeat && !this.#loggedRepeatGap) {
+      this.#loggedRepeatGap = true;
+      logWarning('playback', 'libzci module infinite repeat mapped to 16 loops', { repeatCount: settings.repeatCount });
+    }
+    for (const { kind, value } of plan.commands) {
       try {
         await this.#command(kind, value);
       } catch (error) {
@@ -284,6 +259,27 @@ export class LibzciModulePlayerService {
     }
     if (this.#channelMutes.length) {
       this.setChannelMutes(this.#channelMutes);
+    }
+  }
+
+  /**
+   * Adopt the live ReplayGain console settings on the shared-session path
+   * (mirrors the stream player). Modules resolve tags from the provider's
+   * own comments at open time; tagless modules stay at unity, so adopting
+   * the console mode changes no audible default while closing the last
+   * unforwarded playback knob.
+   */
+  setReplayGain(replayGainMode: ReplayGainMode = this.#replayGainMode, replayGainPreampDb = this.#replayGainPreampDb): void {
+    this.#replayGainMode = replayGainMode;
+    this.#replayGainPreampDb = replayGainPreampDb;
+    if (this.#link) {
+      void this.#link
+        .request({
+          type: 'replay-gain',
+          request: crypto.randomUUID(),
+          replayGain: buildStreamReplayGainSettings(replayGainMode, replayGainPreampDb)
+        })
+        .catch((error) => this.#reportError(error));
     }
   }
 

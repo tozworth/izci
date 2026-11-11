@@ -292,6 +292,10 @@ function createPlayerController() {
       playbackConfig.replayGainMode,
       playbackConfig.replayGainPreampDb
     );
+    // Modules resolve ReplayGain tags from the provider's own comments at
+    // open time (tagless modules stay at unity), so the console mode now
+    // applies uniformly instead of stopping at streams.
+    bundle.module.setReplayGain(playbackConfig.replayGainMode, playbackConfig.replayGainPreampDb);
     bundle.video.setFallbackVolume(outputGain);
   }
 
