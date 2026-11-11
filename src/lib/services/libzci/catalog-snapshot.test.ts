@@ -52,6 +52,7 @@ describe('core catalog snapshot probe', () => {
         favorite: true,
         rating: 4.5,
         playCount: 3,
+        displayPath: '/music/one.mp3',
         restorable: true
       },
       {
@@ -64,6 +65,7 @@ describe('core catalog snapshot probe', () => {
         favorite: false,
         rating: undefined,
         playCount: 0,
+        displayPath: 'plain.ogg',
         restorable: false
       }
     ]);

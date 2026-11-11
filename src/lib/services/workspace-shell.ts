@@ -44,6 +44,7 @@ import {
   onFlaggedBindingChange
 } from '$lib/services/libzci/flagged-binding';
 import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
+import { toLibraryPanelItems } from '$lib/services/libzci/library-panel-feed';
 
 type TrackCollectionStore = typeof queueStore;
 
@@ -422,11 +423,12 @@ export function createWorkspaceShellController({
   let savedPanelState = workspacePanelState.getSnapshot();
   let resizeState: PanelResizeState | null = null;
   let lastInputs: WorkspaceShellInputs | null = null;
-  // Flag-gated core queue feed (A2 shell cutover, part 1: read). Non-null
-  // while a live profile binding publishes queue snapshots; the panel then
-  // renders core rows instead of the legacy queue. Multiplayer clients keep
+  // Flag-gated core queue/library feeds (A2 shell cutover, part 1: read). Non-null
+  // while a live profile binding publishes snapshots; the panels then
+  // render core rows instead of the legacy collections. Multiplayer clients keep
   // their remote feed through the `readOnly` gate below.
   let coreQueueItems: TrackItem[] | null = null;
+  let coreLibraryItems: TrackItem[] | null = null;
   let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
@@ -578,7 +580,7 @@ export function createWorkspaceShellController({
         getContextMenuActions: getQueueContextActions
       },
       libraryPanelProps: {
-        items: lastInputs.libraryItems,
+        items: lastInputs.readOnly || coreLibraryItems === null ? lastInputs.libraryItems : coreLibraryItems,
         collectionsReady: lastInputs.collectionsReady,
         selectedIds: lastInputs.librarySelectionIds,
         keyboardActive: savedPanelState.activeCollection === 'library',
@@ -622,17 +624,19 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null) {
         coreQueueItems = null;
+        coreLibraryItems = null;
         recomputeDerivedState();
       }
       return;
     }
     unsubscribeFlaggedQueue = store.observation.subscribe((observation) => {
-      // No queue snapshot yet: keep the legacy feed until the first one
-      // lands (an empty core queue maps to empty items, never legacy).
+      // No snapshot yet: keep the legacy feed until the first one
+      // lands (an empty core queue/library maps to empty items, never legacy).
       const next = observation.queue ? toQueuePanelItems(observation.queue.rows) : null;
       coreQueueItems = next;
+      coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       recomputeDerivedState();
     });
   }

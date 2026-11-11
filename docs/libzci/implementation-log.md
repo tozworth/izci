@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-third slice — main library panel shows the core catalog (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the main-window Library tab renders the live core catalog (part 1: read) instead of the empty legacy library, while selection/grouping/search/DnD/context actions stay legacy-bound until the actions slice follows.
+
+- `catalog-snapshot.ts` `CatalogSnapshotRow` gains `displayPath` (canonical source path, falling back to the title fallback) with facade/snapshot expectation updates.
+- New `library-panel-feed.ts` pure mapper (in-library rows only to skeletal display `TrackItem`s with stable `libzci-media-<id>` ids, centrally inferred extensions, authoritative core kinds `audio→stream`/`module`/`video`/`image`, canonical display paths for folder/format columns and search, artist/album metadata and half-star ratings; sizes/durations/play-counts/last-played read zero/empty until the facade owns richer facts) with 4 tests.
+- `workspace-shell.ts` subscribes the flagged observation and prefers the core feed for `libraryPanelProps.items` (multiplayer clients keep their remote feed through the existing `readOnly` gate; no snapshot yet or binding loss falls back to legacy; an empty core library shows empty, never legacy) with 6 tests in the new `workspace-shell-library.test.ts` (legacy-off, core-on, non-library filter, empty-stays-empty, read-only, binding-close).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 351 files / 2,159 passed (incl. the 10 new library-panel tests: 4 feed + 6 shell); full `npm test`: 351 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0 (re-verified this round via the same reporter; no new violations).
+- No `scripts/smoke-libzci-profile.mjs` change this round (library headless sections await a build/Helium round).
+
+Deliberate limits: library selection/grouping/search/sort/paging/counts/DnD/context actions (favorite/rate/add/remove) stay legacy-bound; durations/play-counts/last-played/year/bitrate/file-size columns read empty; favorites panel stays legacy-fed; toolbar shuffle/repeat stay legacy-forwarded; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-second slice — main queue panel actions reach core (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the main-window Queue tab context actions `randomize-queue`, `remove` and `play-next` now post through the flagged queue when every selected id is core-driven, instead of falling into the empty legacy queue.

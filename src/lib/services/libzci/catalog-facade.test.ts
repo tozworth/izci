@@ -41,6 +41,7 @@ describe('core catalog facade', () => {
         favorite: true,
         rating: 4.5,
         playCount: 4,
+        displayPath: '/music/one.mp3',
         restorable: true
       }
     ]);

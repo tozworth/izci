@@ -52,6 +52,8 @@ export interface CatalogSnapshotRow {
   /** Svelte half-star rating 0.5..5; undefined when core rating is 0 (cleared). */
   rating: number | undefined;
   playCount: number;
+  /** Canonical core display path (source display path, falling back to the title fallback). */
+  displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
   restorable: boolean;
 }
@@ -153,6 +155,7 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
       favorite: row.facts.favorite,
       rating: toSvelteRating(row.facts.rating),
       playCount: Math.max(0, Math.trunc(row.facts.play_count)),
+      displayPath: row.source.display_path || title,
       restorable: row.source.kind === 'browser_handle'
     } satisfies CatalogSnapshotRow;
   });
