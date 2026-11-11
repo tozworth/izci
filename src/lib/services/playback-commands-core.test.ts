@@ -12,7 +12,8 @@ const coreMocks = vi.hoisted(() => ({
   flaggedStore: null as unknown,
   previousFlagged: vi.fn(async () => undefined),
   nextFlagged: vi.fn(async () => undefined),
-  playFlagged: vi.fn(async () => undefined)
+  playFlagged: vi.fn(async () => undefined),
+  activateLibrary: vi.fn((_id: string) => false)
 }));
 
 vi.mock('$lib/services/player-controller', () => ({
@@ -27,6 +28,10 @@ vi.mock('$lib/services/libzci/flagged-queue', () => ({
   previousFlaggedTrack: coreMocks.previousFlagged,
   nextFlaggedTrack: coreMocks.nextFlagged,
   playFlaggedOccurrence: coreMocks.playFlagged
+}));
+
+vi.mock('$lib/services/libzci/library-panel-actions', () => ({
+  tryCoreLibraryActivate: coreMocks.activateLibrary
 }));
 
 vi.mock('$lib/stores/queue', () => ({
@@ -176,6 +181,13 @@ describe('core-driven transport actions', () => {
     expect(coreMocks.playFlagged).not.toHaveBeenCalled();
     await controller.activateQueueTrack('legacy-1');
     expect(coreMocks.playFlagged).not.toHaveBeenCalled();
+  });
+
+  it('routes core library activation through the catalog helper, skipping legacy lookup', async () => {
+    coreMocks.activateLibrary.mockReturnValue(true);
+    const controller = commands();
+    await controller.activateLibraryTrack('libzci-media-7');
+    expect(coreMocks.activateLibrary).toHaveBeenCalledWith('libzci-media-7');
   });
 
   it('reports core activation failures visibly instead of throwing', async () => {

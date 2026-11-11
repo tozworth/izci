@@ -21,6 +21,7 @@ import { prepareImportedFiles } from '$lib/services/file-verification';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
 import { isCoreDrivenTrackId, parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { nextFlaggedTrack, playFlaggedOccurrence, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
+import { tryCoreLibraryActivate } from '$lib/services/libzci/library-panel-actions';
 import { videoSettings } from '$lib/stores/video-settings';
 import { imageSession } from './image-session';
 import type { AbLoopRange } from '$lib/services/ab-loop';
@@ -335,6 +336,12 @@ export function createPlaybackCommandsController({
   }
 
   async function activateLibraryTrack(id: string): Promise<void> {
+    // Flag-gated core rows (Oda, library fall-through) append their own
+    // catalog source and start the new occurrence instead of resolving
+    // against the empty legacy library.
+    if (tryCoreLibraryActivate(id)) {
+      return;
+    }
     const track = getTrackById('library', id);
 
     if (!track) {

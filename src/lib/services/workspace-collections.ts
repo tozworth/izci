@@ -16,6 +16,14 @@ import {
 } from '$lib/services/workspace-actions';
 import type { TrackLibraryNavigationTarget } from '$lib/services/library-navigation';
 import { favoritesStore, libraryStore, queueStore } from '$lib/stores/queue';
+import { get } from 'svelte/store';
+import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
+import { moveFlaggedOccurrence, removeFlaggedOccurrence } from '$lib/services/libzci/flagged-queue';
+import { removeFlaggedMedia } from '$lib/services/libzci/flagged-catalog-remove';
+import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { parseCoreOccurrenceIds } from '$lib/services/libzci/queue-panel-feed';
+import { parseCoreMediaIds } from '$lib/services/libzci/library-panel-feed';
+import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 import { upNext } from '$lib/stores/up-next';
 import { trackSettings } from '$lib/stores/track-settings';
 import { normalizeTrackRating, parseTrackRatingAction } from '$lib/services/track-ratings';
@@ -110,9 +118,28 @@ export function createWorkspaceCollectionsController({
     }
   }
 
+  function reportCoreFailure(actionId: string, error: unknown): void {
+    logWarning('library', `Core ${actionId} failed`, { error: String(error) });
+  }
+
   function removeTrackItems(ids: string[]): void {
     if (ids.length === 0) {
       return;
+    }
+
+    // Flag-gated core queue rows remove through core (Oda, keyboard Delete).
+    // Core owns removal-unload, so the legacy path below is skipped.
+    const occurrences = parseCoreOccurrenceIds(ids);
+    if (occurrences) {
+      const store = getFlaggedProfileStore();
+      if (store) {
+        void (async () => {
+          for (const occurrence of occurrences) {
+            await removeFlaggedOccurrence(occurrence);
+          }
+        })().catch((error: unknown) => reportCoreFailure('remove', error));
+        return;
+      }
     }
 
     const removedSet = new Set(ids);
@@ -126,12 +153,34 @@ export function createWorkspaceCollectionsController({
   }
 
   function removeLibraryItems(ids: string[]): void {
+    // Flag-gated core catalog rows remove through core (keyboard Delete).
+    const mediaIds = parseCoreMediaIds(ids);
+    if (mediaIds && getFlaggedProfileStore()) {
+      void removeFlaggedMedia(mediaIds).catch((error: unknown) => reportCoreFailure('remove', error));
+      return;
+    }
     if (ids.length > 0) {
       cleanupRemovedItems(libraryStore.remove(ids));
     }
   }
 
   function moveQueueTrack(id: string, direction: -1 | 1): boolean {
+    // Flag-gated core rows reorder through core (Oda flyout); the target
+    // index resolves against the live core order.
+    const occurrence = parseCoreDrivenTrackId(id);
+    if (occurrence !== null) {
+      const store = getFlaggedProfileStore();
+      const order = store ? get(store.observation).queue?.rows.map((row) => row.occurrenceId) ?? null : null;
+      if (order) {
+        const index = order.indexOf(occurrence);
+        const target = index + direction;
+        if (index >= 0 && target >= 0 && target < order.length) {
+          void moveFlaggedOccurrence(occurrence, target).catch((error: unknown) => reportCoreFailure('move', error));
+          return true;
+        }
+        return false;
+      }
+    }
     return queueStore.moveBy(id, direction);
   }
 
@@ -372,6 +421,11 @@ export function createWorkspaceCollectionsController({
   }
 
   function handleFavoriteContextAction(actionId: string, ids: string[]): void {
+    // Flag-gated core favorites rows act through core (keyboard Delete in the
+    // favorites view); everything else keeps the legacy collections path below.
+    if (actionId === 'remove-favorite' && tryCoreFavoritesContextAction(actionId, ids)) {
+      return;
+    }
     const selected = buildSelectedWorkspaceTracks(getState().favoriteItems, ids);
     const queueAction = ['add-to-queue', 'replace-queue', 'play-next'].includes(actionId);
     const tracks = queueAction ? selected.filter((item) => item.kind !== 'image') : selected;

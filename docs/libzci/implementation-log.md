@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twentieth slice — Oda and keyboard Delete work in flag mode via core-routed mutators (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + shared mutators + one playback entry point + two Oda prop wires; legacy default feed untouched). This slice unblocks two flag-mode dead ends at once: Oda's queue remove/reorder and keyboard Delete now post through core instead of no-oping against the empty legacy stores.
+
+- `workspace-collections.ts` `removeTrackItems`/`removeLibraryItems`/`moveQueueTrack` and the favorites `remove-favorite` branch route fully core-driven ids through the flagged queue/catalog first (core owns removal-unload; reorder resolves against the live core order with boundary no-ops); mixed/legacy/unknown and missing bindings keep the exact legacy path.
+- `playback-commands.ts` `activateLibraryTrack` tries the catalog activation helper first, so Oda library activation (which falls through to it after the legacy lookup misses) appends and starts instead of staying silent; queue activation already routed core.
+- `App.svelte` passes the shell-served panel props (core-aware, legacy-identical fallback in every mode) as Oda's queue/library lists instead of the legacy-empty collections.
+- 5 new tests: 4 in the new `workspace-collections.test.ts` (core remove queue/library/favorites + reorder, legacy fall-through, no legacy unload) + 1 playback-core library-activation routing test.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-collections.test.ts playback-commands-core.test.ts playback-commands.test.ts main-window-handlers.test.ts`: 4 files / 44 passed (incl. the 5 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (Oda/keyboard headless sections await a build/Helium round).
+
+Deliberate limits: keyboard Enter still reads legacy selection (shortcut state wiring stays legacy-bound); up-next panel stays legacy-fed (no core single-remove command); details/lyrics content stays legacy-fed; Oda favorites edge cases follow the library path; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-nineteenth slice — context menus resolve against the effective panel feed (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + menu builders only; legacy default feed untouched). This slice unlocks the previous five: menus previously resolved tracks from the empty legacy collections behind the flag, so conditional actions (ratings, multi-select replace-queue, group shuffle-play, go-to-library) never appeared for core rows even though their dispatchers already routed core.

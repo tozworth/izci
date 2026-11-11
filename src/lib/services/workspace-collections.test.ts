@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writable } from 'svelte/store';
+import { createWorkspaceCollectionsController } from './workspace-collections';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './libzci/flagged-binding';
+import type { CoreProfileObservation } from './libzci/profile-observation';
+import type { QueueSnapshotRow } from './libzci/queue-snapshot';
+import { queueStore, libraryStore } from '$lib/stores/queue';
+import { playerController } from '$lib/services/player-controller';
+
+const channels = vi.hoisted(() => ({
+  removeOccurrence: vi.fn(async (_occurrence: number) => ({})),
+  moveOccurrence: vi.fn(async (_occurrence: number, _index: number) => ({})),
+  removeMedia: vi.fn(async (_mediaIds: number[]) => []),
+  favorite: vi.fn(async (_media: number, _favorite: boolean) => ({}))
+}));
+
+vi.mock('$lib/services/player-controller', () => ({
+  playerController: { unload: vi.fn() }
+}));
+
+vi.mock('$lib/stores/queue', () => ({
+  queueStore: {
+    remove: vi.fn((_ids: string[]) => []),
+    moveBy: vi.fn((_id: string, _direction: -1 | 1) => false),
+    add: vi.fn(() => []),
+    replaceAll: vi.fn(() => ({ removedItems: [], addedItems: [] })),
+    findEquivalent: vi.fn(() => null)
+  },
+  libraryStore: { remove: vi.fn((_ids: string[]) => []) },
+  favoritesStore: { remove: vi.fn((_ids: string[]) => []) }
+}));
+
+vi.mock('$lib/services/app-install', () => ({
+  appInstallService: { markEngaged: vi.fn() }
+}));
+
+vi.mock('./image-session', () => ({
+  imageSession: { open: vi.fn(async () => undefined) }
+}));
+
+vi.mock('$lib/stores/up-next', () => ({
+  upNext: { add: vi.fn(), remove: vi.fn() }
+}));
+
+vi.mock('$lib/stores/track-settings', () => ({
+  trackSettings: { getSnapshot: () => ({ enableRatings: true }) }
+}));
+
+vi.mock('$lib/services/logging', () => ({
+  logWarning: vi.fn(),
+  logInfo: vi.fn(),
+  logDebug: vi.fn()
+}));
+
+vi.mock('./libzci/flagged-queue', () => ({
+  removeFlaggedOccurrence: channels.removeOccurrence,
+  moveFlaggedOccurrence: channels.moveOccurrence,
+  favoriteFlaggedMedia: channels.favorite
+}));
+
+vi.mock('./libzci/flagged-catalog-remove', () => ({
+  removeFlaggedMedia: channels.removeMedia
+}));
+
+function queueRow(occurrenceId: number): QueueSnapshotRow {
+  return {
+    occurrenceId,
+    title: `track-${occurrenceId}.mp3`,
+    displayPath: `track-${occurrenceId}.mp3`,
+    restorable: false,
+    source: null,
+    subsong: null,
+    isCurrent: false
+  };
+}
+
+function observe(queueOccurrences: number[] | null): void {
+  const observation: CoreProfileObservation = {
+    queue: queueOccurrences === null
+      ? null
+      : {
+          revision: 7,
+          catalogRevision: 3,
+          rows: queueOccurrences.map((occurrenceId) => queueRow(occurrenceId)),
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+    catalog: null,
+    access: 'granted',
+    scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+  };
+  setFlaggedBinding({ store: { observation: writable(observation) } } as unknown as FlaggedBinding);
+}
+
+function controller() {
+  return createWorkspaceCollectionsController({
+    getState: () => ({
+      queueItems: [],
+      libraryItems: [],
+      favoriteItems: [],
+      queueSelectionIds: [],
+      librarySelectionIds: [],
+      favoriteSelectionIds: [],
+      playingTrack: null
+    }),
+    handlers: {
+      focusCollection: vi.fn(),
+      selectTrack: vi.fn(),
+      showTrackDetails: vi.fn(),
+      showTrackLyrics: vi.fn(),
+      showLibraryGroup: vi.fn(),
+      playQueue: vi.fn()
+    }
+  });
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('workspace collections core routing (Oda and keyboard Delete)', () => {
+  it('routes fully core-driven queue removes through core, skipping legacy unload', async () => {
+    observe([1, 2, 3]);
+    controller().removeTrackItems(['libzci-occurrence-3', 'libzci-occurrence-1']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.removeOccurrence.mock.calls.map((call) => call[0])).toEqual([3, 1]);
+    expect(queueStore.remove).not.toHaveBeenCalled();
+    expect(playerController.unload).not.toHaveBeenCalled();
+  });
+
+  it('falls through to the legacy queue store for legacy ids', () => {
+    observe([1, 2, 3]);
+    controller().removeTrackItems(['legacy-9']);
+    expect(channels.removeOccurrence).not.toHaveBeenCalled();
+    expect(queueStore.remove).toHaveBeenCalledWith(['legacy-9']);
+  });
+
+  it('routes fully core-driven library removes and favorites unfavorites through core', async () => {
+    observe(null);
+    controller().removeLibraryItems(['libzci-media-2', 'libzci-media-1']);
+    controller().handleFavoriteContextAction('remove-favorite', ['libzci-media-1']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.removeMedia).toHaveBeenCalledWith([2, 1]);
+    expect(libraryStore.remove).not.toHaveBeenCalled();
+    expect(channels.favorite).toHaveBeenCalledWith(1, false);
+  });
+
+  it('routes core queue reorder through the live core order', async () => {
+    observe([10, 11, 12]);
+    expect(controller().moveQueueTrack('libzci-occurrence-11', 1)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.moveOccurrence).toHaveBeenCalledWith(11, 2);
+    expect(queueStore.moveBy).not.toHaveBeenCalled();
+  });
+});

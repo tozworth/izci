@@ -1041,8 +1041,8 @@
     focus={odaFocus}
     settings={$odaSettings}
     translate={odaTranslate}
-    libraryItems={libraryItems}
-    queueItems={queueItems}
+    libraryItems={$workspaceShellStore.libraryPanelProps.items}
+    queueItems={$workspaceShellStore.queuePanelProps.items}
     playingTrack={livePlayingTrack}
     {playbackSnapshot}
     artworkUrl={artworkPresentationState.displayedArtwork?.url ?? null}
