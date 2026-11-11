@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 big build/test/Helium session after the 219th–224th speedrun (verification only, no behavior change)
+
+Status: **implemented; check/full-matrix/quality/build passed, Helium partially passed with one deterministic battery timing failure (no code change)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change (verification round only — scratch probes deleted after the run). This session closes the build/Helium gap left by the six tests-only slices since the 218th full-matrix consolidation (219th effective-feed menus, 220th core-routed mutators + Oda, 221st keyboard Delete/Enter, 222nd consolidation, 223rd navigation/details entry points, 224th chat sharing).
+
+Evidence on Windows x64 (Helium, muted, fresh temp profiles, production `dist/` on temp ports):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 357 files / 2,260 passed (only exclusion is the pre-existing environmental `multiplayer-server-integration` suite needing `go run ./cmd/izci-server`; stderr lines are expected test log noise, exit code 0).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0. `npm run i18n:validate`: exit 0.
+- `npm run build`: passed in ~11 s (PWA precache 178 entries, 19,684.78 KiB; count differs from the 182-entry reports in older slices — chunking only, no src change).
+- `npm run smoke:libzci-profile` (2 consecutive runs, identical result): 21 sections PASS through `panel-queue-shuffle` (boot, inspector, live, add-to-library, library-browse, library-remove, details, groups, queue-ingest, queue-ingest-more, panel-queue-lists-core, panel-queue-activate, queue-play, panel-queue-marks-current, core-loop, queue-remove-stop, transport-quiet, queue-replay, core-advance, core-advance-playing, panel-queue-shuffle with preserved set+current), then deterministic FAIL at the next step: `transport-pause` — `Pause playback` button missing after the 2 s post-shuffle wait (15 s locator timeout). Fixtures are 2.5 s (`lyrics.mp3`/`lyrics.ogg` duration 2.500136 s via ffprobe): after `core-advance-playing` Live 0s → 1.2s only ~1.3 s remain, so the 2 s shuffle wait crosses Ended, transport stops, and Pause becomes Play. Same Ended-vs-short-fixture race the 193rd slice deferred Previous/Next proof for — not a regression from the 219th–224th slices (Svelte seams only, no transport/timing change). Full battery needs longer-fixture choreography or a pause-before-shuffle guard before it can go green again.
+- Offline probe (scratch script, deleted after the run): online boot PASS, manifest `200` + `name: izci` + `display: standalone` + 2 icons PASS, service-worker controlled `true`, offline reload renders `izci` + `Add files` PASS with zero page/console errors up to the reload. Worker liveness already proven by the 21 passing smoke sections above.
+
+Deliberate limits: no behavior change; smoke battery stays red at `transport-pause` until the fixture-choreography fix; up-next panel, details/lyrics content, persistence/file-access cutover, music DSP, gapless/loadouts, and the shell default flip remain open.
+
 ## 2026-11-11: A2 two-hundred-twenty-fourth slice — chat sharing resolves against the effective feed (tests-only, small slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no new tests (flag-off resolves the identical fallback refs; the helper it feeds is pinned elsewhere). Multiplayer hosts behind the flag silently dropped core rows from Send-to-chat (legacy lookup miss); the lookup now reads the shell-served panel props like Delete/Enter already do.
