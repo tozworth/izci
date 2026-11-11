@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `e50bcf81` (`Resolve favorites selection against core rows (A2)`); prior `4e4a3dd1` resolved queue/library selection against core rows.
+- Implementation commit: `02ecf85a` (`Log full-matrix consolidation after speedrun slices (A2)`); prior `bad26218` carried last-played and queue durations from core.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -40,7 +40,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   `libzci/generated/`). PCM routes through the existing `audioBusService`;
   master/Raf/visualizer/Media Session stay explicit shell-side bridges for now.
   Video stays on the native `<video>` path.
-- ~140 pure Svelte seams plus the live profile-only worker pin the
+- ~150 pure Svelte seams plus the live profile-only worker pin the
   queue/library adoption contract (queue, catalog, scans, jobs, ownership/
   election, bridges, scan-execution + details-query + catalog-browsing +
   entry-reads + output-level + settings-toggle intents plus the owner-call
@@ -68,11 +68,11 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-11 round, 212th slice: core favorites selection — tests-only, no build/Helium):
-  `npm run check` 0/0, `npm test -- --exclude multiplayer-server-integration` 356 files / 2,236 passed (incl. 10 new favorites-selection tests),
-  quality-tools 11 pass, `quality:architecture` exit 0; no `build`, no Helium, smoke untouched per round constraint.
-  The favorites view now resolves click/toggle/range/Ctrl+A/sets against live core favorited rows via shell-owned session-local state (window-selection favorites branches delegate when the shell gate holds; legacy and multiplayer-remote paths unchanged). No Rust or generated-WASM change. Remaining shell-cutover work: shuffle-play, up-next panel, mobile/window bindings. Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
-  Earlier: core favorites selection plus core queue/library selection plus library replace-queue reaches core plus library play-next reaches core plus library add-to-queue reaches core plus library panels show durations and play counts plus main favorites actions reach core plus main favorites view shows core favorites plus main library panel actions reach core plus main library panel shows the core catalog plus main queue panel actions reach core plus main queue panel shows and plays the core queue plus completed module playback-settings adoption plus honored manual transitions on core-driven loads plus core normalization ownership for streams plus Hively finite repeats plus prepared-bundle settings fix, prepared-source switching plus rapid-nav stability,
+- Last evidence (2026-11-11 round, 218th slice: full-matrix consolidation — tests-only, no build/Helium):
+  `npm run check` 0/0, `npm test -- --exclude multiplayer-server-integration` 356 files / 2,250 passed (full matrix green after the 213th–217th speedrun slices),
+  quality-tools 11 pass; no `build`, no Helium, smoke untouched per round constraint.
+  Six speedrun slices since (213th–217th: shuffle-play, queue favorite/rate, library activation, copy-filename x3, metadata richness) closed the panel action/read cutover for everything routable with existing core commands, verified by the 218th full-matrix run (356 files / 2,250 passed). No Rust or generated-WASM change. Remaining shell-cutover work: up-next panel, keyboard Delete/Enter wiring, details/lyrics content, mobile/Oda/window bindings (shuffle-play, copy-filename, activation, queue favorite/rate, metadata richness done in the 213th–217th slices). Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
+  Earlier: full-matrix consolidation plus metadata richness plus copy-filename x3 plus library activation plus queue favorite/rate plus shuffle-play plus core favorites selection plus core queue/library selection plus library replace-queue reaches core plus library play-next reaches core plus library add-to-queue reaches core plus library panels show durations and play counts plus main favorites actions reach core plus main favorites view shows core favorites plus main library panel actions reach core plus main library panel shows the core catalog plus main queue panel actions reach core plus main queue panel shows and plays the core queue plus completed module playback-settings adoption plus honored manual transitions on core-driven loads plus core normalization ownership for streams plus Hively finite repeats plus prepared-bundle settings fix, prepared-source switching plus rapid-nav stability,
   live restore on launch,
   election health (relay + tick),
   options-election inspector,
@@ -144,7 +144,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
    remain.
 5. **Close gapless + loadouts + settings (A2e).** Prepared/next-source overlap,
    fades/crossfades, failure policy, loadout context matching + persistent
-   bundles. Then **cut over the shell (A2f)**: facade stores, mobile/Oda/window
+   bundles. Then **cut over the shell (A2f)**: facade stores, up-next panel, keyboard wiring, details content, mobile/Oda/window
    bindings, worker on by default.
 6. Explicit gaps to close before claiming parity: stream playback-rate, Hively
    tempo/pitch/repeat, full core normalization ownership.
