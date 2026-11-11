@@ -10,12 +10,15 @@ import type { CoreProfileObservation } from './libzci/profile-observation';
 import type { QueueSnapshotRow } from './libzci/queue-snapshot';
 import { queueStore, libraryStore } from '$lib/stores/queue';
 import { playerController } from '$lib/services/player-controller';
+import type { TrackItem } from '$lib/types';
 
 const channels = vi.hoisted(() => ({
   removeOccurrence: vi.fn(async (_occurrence: number) => ({})),
   moveOccurrence: vi.fn(async (_occurrence: number, _index: number) => ({})),
   removeMedia: vi.fn(async (_mediaIds: number[]) => []),
-  favorite: vi.fn(async (_media: number, _favorite: boolean) => ({}))
+  favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
+  showGroup: vi.fn((_target: unknown) => undefined),
+  showDetails: vi.fn(() => undefined)
 }));
 
 vi.mock('$lib/services/player-controller', () => ({
@@ -98,11 +101,11 @@ function observe(queueOccurrences: number[] | null): void {
   setFlaggedBinding({ store: { observation: writable(observation) } } as unknown as FlaggedBinding);
 }
 
-function controller() {
+function controller(items: { queueItems?: TrackItem[]; libraryItems?: TrackItem[] } = {}) {
   return createWorkspaceCollectionsController({
     getState: () => ({
-      queueItems: [],
-      libraryItems: [],
+      queueItems: items.queueItems ?? [],
+      libraryItems: items.libraryItems ?? [],
       favoriteItems: [],
       queueSelectionIds: [],
       librarySelectionIds: [],
@@ -112,9 +115,9 @@ function controller() {
     handlers: {
       focusCollection: vi.fn(),
       selectTrack: vi.fn(),
-      showTrackDetails: vi.fn(),
+      showTrackDetails: channels.showDetails,
       showTrackLyrics: vi.fn(),
-      showLibraryGroup: vi.fn(),
+      showLibraryGroup: channels.showGroup,
       playQueue: vi.fn()
     }
   });
@@ -159,5 +162,52 @@ describe('workspace collections core routing (Oda and keyboard Delete)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(channels.moveOccurrence).toHaveBeenCalledWith(11, 2);
     expect(queueStore.moveBy).not.toHaveBeenCalled();
+  });
+
+  it('navigates core library rows to their artist group', () => {
+    const media: TrackItem = {
+      id: 'libzci-media-1',
+      name: 'track-1.mp3',
+      extension: 'mp3',
+      kind: 'stream',
+      size: 0,
+      lastModified: 0,
+      path: 'track-1.mp3',
+      metadata: { artist: 'Artist', album: 'Album' }
+    };
+    controller({ libraryItems: [media] }).handleLibraryContextAction('go-to-library-artist', ['libzci-media-1']);
+    expect(channels.showGroup).toHaveBeenCalledWith(expect.objectContaining({ view: 'artists' }));
+  });
+
+  it('navigates core queue rows to their format group', () => {
+    const occurrence: TrackItem = {
+      id: 'libzci-occurrence-1',
+      name: 'track-1.mp3',
+      extension: 'mp3',
+      kind: 'stream',
+      size: 0,
+      lastModified: 0,
+      path: 'track-1.mp3'
+    };
+    const media: TrackItem = { ...occurrence, id: 'libzci-media-1' };
+    controller({ queueItems: [occurrence], libraryItems: [media] }).handleQueueContextAction(
+      'go-to-library-format',
+      ['libzci-occurrence-1']
+    );
+    expect(channels.showGroup).toHaveBeenCalledWith(expect.objectContaining({ view: 'formats' }));
+  });
+
+  it('opens track details for core queue rows', () => {
+    const occurrence: TrackItem = {
+      id: 'libzci-occurrence-1',
+      name: 'track-1.mp3',
+      extension: 'mp3',
+      kind: 'stream',
+      size: 0,
+      lastModified: 0,
+      path: 'track-1.mp3'
+    };
+    controller({ queueItems: [occurrence] }).handleQueueContextAction('track-details', ['libzci-occurrence-1']);
+    expect(channels.showDetails).toHaveBeenCalledTimes(1);
   });
 });

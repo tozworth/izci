@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-third slice — navigation and details entry points pinned for core rows (tests-only, small slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no production change at all. This slice pins the round-9 side effect the speedrun left implicit: with menus resolving against the effective feed, `go-to-library` (artist from library, format from queue) and `track-details` now reach `showLibraryGroup`/`showTrackDetails` for core rows instead of dying on empty legacy lookups.
+
+- 3 new tests in `workspace-collections.test.ts` (library artist-group navigation, queue format-group navigation via path identity, details opening for core rows); the production path needed no changes.
+- Verified the remaining fall-throughs stay safe: unrouted mutating actions for core rows are unoffered by the menus (219th) and unreachable elsewhere, so no wrong-realm write exists.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-collections.test.ts`: 1 file / 7 passed (incl. the 3 new entry-point tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (navigation headless sections await a build/Helium round).
+
+Deliberate limits: details/lyrics panel content stays legacy-fed (entry opening is pinned; content is presentation over legacy state); up-next panel stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-twenty-second slice — full-matrix consolidation after menu/mutator/keyboard slices (tests-only verification)
 
 Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change. This slice consolidates the 219th–221st speedrun slices (effective-feed menus, core-routed mutators + Oda lists, keyboard Delete/Enter) with a full unit-matrix run instead of another behavior slice.
