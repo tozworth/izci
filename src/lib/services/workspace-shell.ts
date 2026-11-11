@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import type {
   WorkspacePanelDefinition,
   WorkspacePanelProps,
@@ -52,6 +52,9 @@ import {
 import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
 import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { playingFactsForOccurrence, type PlayingCoreFacts } from '$lib/services/libzci/catalog-source';
+import { CATALOG_QUERY_MAX_PAGE } from '$lib/services/libzci/catalog-query';
+import { queryFlaggedCatalog } from '$lib/services/libzci/flagged-observation';
+import { logWarning } from '$lib/services/logging';
 import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
 import { toLibraryPanelItems, toFavoritesPanelItems, LIBRARY_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/library-panel-feed';
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
@@ -463,6 +466,15 @@ export function createWorkspaceShellController({
   let coreQueueSelection: TrackSelection = { ...emptySelection };
   let coreLibrarySelection: TrackSelection = { ...emptySelection };
   let coreFavoritesSelection: TrackSelection = { ...emptySelection };
+  // Catalog page freshness behind the flag (A2 shell cutover, catalog
+  // foundation). Nothing else in the main realm issues catalog pages — the
+  // inspector queries from its own realm — so without a refresh driver the
+  // core library/favorites panels, now-playing facts, and catalog-joined
+  // appends would stay empty behind the flag. Tracks the last catalog
+  // revision a refresh was issued for; edge-triggered, so steady snapshots
+  // never re-fire and a failed refresh retries on the next revision.
+  let lastCatalogRefreshRevision: number | null = null;
+  let catalogRefreshInFlight = false;
   let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
@@ -558,6 +570,45 @@ export function createWorkspaceShellController({
     const facts = resolvePlayingCoreFacts();
     if (!facts || !facts.favorite) return null;
     return `${LIBRARY_DRIVEN_TRACK_ID_PREFIX}${facts.media}`;
+  }
+
+  /**
+   * Request one bounded library page when the live catalog revision moves
+   * past the loaded snapshot. The owner client pushes the returned page
+   * into the shared facade, so the panels refresh from observation. Fires
+   * at most once per revision (plus one re-check after an in-flight
+   * refresh settles, for mutations that landed mid-flight); a failed
+   * refresh warns and retries on the next revision instead of stalling.
+   */
+  function maybeRefreshCatalog(catalogRevision: number | null): void {
+    if (lastInputs?.readOnly) return;
+    if (catalogRevision === null || catalogRevision === lastCatalogRefreshRevision || catalogRefreshInFlight) {
+      return;
+    }
+    const store = getFlaggedProfileStore();
+    if (!store) return;
+    if ((get(store.observation).catalog?.revision ?? null) === catalogRevision) {
+      lastCatalogRefreshRevision = catalogRevision;
+      return;
+    }
+    lastCatalogRefreshRevision = catalogRevision;
+    catalogRefreshInFlight = true;
+    void queryFlaggedCatalog({
+      collection: 'library',
+      search: '',
+      sort: 'title',
+      descending: false,
+      offset: 0,
+      limit: CATALOG_QUERY_MAX_PAGE
+    })
+      .catch((error: unknown) => {
+        logWarning('library', 'Core catalog refresh failed', { error: String(error) });
+      })
+      .finally(() => {
+        catalogRefreshInFlight = false;
+        const latest = getFlaggedProfileStore();
+        maybeRefreshCatalog(latest ? get(latest.observation).queue?.catalogRevision ?? null : null);
+      });
   }
 
   function setCoreSelection(collection: WorkspaceCollection, selection: TrackSelection): void {
@@ -726,13 +777,15 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null || lastCatalogRefreshRevision !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
         coreUpNextItems = null;
         coreQueueSnapshotRows = null;
         coreCatalogSnapshotRows = null;
+        lastCatalogRefreshRevision = null;
+        catalogRefreshInFlight = false;
         coreQueueSelection = { ...emptySelection };
         coreLibrarySelection = { ...emptySelection };
         coreFavoritesSelection = { ...emptySelection };
@@ -750,6 +803,7 @@ export function createWorkspaceShellController({
       coreUpNextItems = observation.queue ? toUpNextPanelItems(observation.queue.upNext, observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
+      maybeRefreshCatalog(observation.queue?.catalogRevision ?? null);
       recomputeDerivedState();
     });
   }

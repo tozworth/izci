@@ -14,9 +14,29 @@ import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
 import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
 import type { TrackItem, WorkspaceTabFocusMode } from '$lib/types';
 
+const shellMocks = vi.hoisted(() => ({
+  queryCatalog: vi.fn(
+    async (_query: unknown): Promise<{ revision: number; total: number; rows: CatalogSnapshotRow[] }> => ({
+      revision: 0,
+      total: 0,
+      rows: []
+    })
+  )
+}));
+
+vi.mock('./libzci/flagged-observation', () => ({
+  queryFlaggedCatalog: shellMocks.queryCatalog
+}));
+
+vi.mock('$lib/services/logging', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$lib/services/logging')>();
+  return { ...actual, logWarning: vi.fn() };
+});
+
 afterEach(() => {
   workspacePanelState.reset();
   closeFlaggedBinding('test teardown');
+  vi.clearAllMocks();
 });
 
 describe('Queue focus on track change', () => {
@@ -779,6 +799,215 @@ describe('Playing favorite-item id for core occurrences', () => {
       syncPlaying(shell, 'libzci-occurrence-10', 'fav-legacy', true);
       expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
       expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+    } finally {
+      shell.destroy();
+    }
+  });
+});
+
+describe('Flag-gated core catalog refresh', () => {
+  function catalogMedia(mediaId: number, sourceKey: string): CatalogSnapshotRow {
+    return {
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true
+    };
+  }
+
+  function observation(queueCatalogRevision: number | null, catalogRows: CatalogSnapshotRow[] | null) {
+    return {
+      queue: queueCatalogRevision === null
+        ? null
+        : {
+            revision: 7,
+            catalogRevision: queueCatalogRevision,
+            rows: [],
+            currentId: null,
+            upNext: [],
+            positionSeconds: 0,
+            settings: null
+          },
+      catalog: catalogRows === null
+        ? null
+        : {
+            revision: 11,
+            total: catalogRows.length,
+            rows: catalogRows
+          },
+      access: 'granted',
+      scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+    } satisfies CoreProfileObservation;
+  }
+
+  function bind(queueCatalogRevision: number | null, catalogRows: CatalogSnapshotRow[] | null) {
+    const store = { observation: writable(observation(queueCatalogRevision, catalogRows)) };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    return store;
+  }
+
+  function syncShell(
+    shell: ReturnType<typeof createWorkspaceShellController>,
+    readOnly = false
+  ): void {
+    shell.sync({
+      innerWidth: 1600,
+      queueItems: [],
+      libraryItems: [],
+      favoriteItems: [],
+      collectionsReady: true,
+      queueSelectionIds: [],
+      librarySelectionIds: [],
+      librarySelectionAnchorId: null,
+      favoriteSelectionIds: [],
+      favoriteSelectionAnchorId: null,
+      favoritePlayingId: null,
+      playingTrackId: null,
+      shuffleEnabled: false,
+      repeatMode: 'off',
+      keepEmptyWorkspacePanelsOpen: false,
+      readOnly
+    });
+  }
+
+  function createShell() {
+    return createWorkspaceShellController({ getQueueContextActions: () => [], getLibraryContextActions: () => [] });
+  }
+
+  it('fires one bounded library query for an unfed snapshot', () => {
+    bind(7, null);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalog.mock.calls[0]?.[0]).toEqual({
+        collection: 'library',
+        search: '',
+        sort: 'title',
+        descending: false,
+        offset: 0,
+        limit: 500
+      });
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('does not re-fire while the revision is steady', () => {
+    const store = bind(7, null);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      store.observation.set(observation(7, null));
+      store.observation.set(observation(7, null));
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('re-fires when the catalog revision moves', async () => {
+    const store = bind(7, null);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      store.observation.set(observation(8, null));
+      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(2));
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('converges the feed once the page lands', async () => {
+    const store = bind(7, null);
+    shellMocks.queryCatalog.mockImplementationOnce(async () => {
+      const page = { revision: 7, total: 1, rows: [catalogMedia(1, 'key-1')] };
+      store.observation.set({
+        queue: {
+          revision: 8,
+          catalogRevision: 7,
+          rows: [],
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: page,
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      });
+      return page;
+    });
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      await vi.waitFor(() => {
+        expect(shell.getSnapshot().libraryPanelProps.items.map((item) => item.id)).toEqual([
+          'libzci-media-1'
+        ]);
+      });
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('skips without a queue snapshot and without a binding, and gates refires when read-only', async () => {
+    bind(null, null);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shellMocks.queryCatalog).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+    closeFlaggedBinding('test');
+    const unbound = createShell();
+    try {
+      syncShell(unbound);
+      expect(shellMocks.queryCatalog).not.toHaveBeenCalled();
+    } finally {
+      unbound.destroy();
+    }
+    // The pre-sync emission fires once while the binding is live; the
+    // read-only sync then gates every later refresh.
+    const store = bind(7, null);
+    const readonlyShell = createShell();
+    try {
+      syncShell(readonlyShell, true);
+      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1));
+      store.observation.set(observation(8, null));
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+    } finally {
+      readonlyShell.destroy();
+    }
+  });
+
+  it('warns and retries on the next revision after a failure', async () => {
+    const { logWarning } = await import('$lib/services/logging');
+    const store = bind(7, null);
+    shellMocks.queryCatalog.mockRejectedValueOnce(new Error('owner unreachable'));
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1));
+      expect(logWarning).toHaveBeenCalledWith('library', 'Core catalog refresh failed', expect.anything());
+      store.observation.set(observation(8, null));
+      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(2));
     } finally {
       shell.destroy();
     }

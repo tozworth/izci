@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-second slice — main window feeds its own catalog snapshot (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (shell feed driver plus unit coverage; legacy default feed untouched). Audit finding: nothing in the main realm ever issued a catalog query — only the inspector queries from its own realm — so behind the flag the main library/favorites panels, now-playing facts, playing highlight, and catalog-joined appends were all starved (the unit suites inject snapshots directly, which hid it). The shell now keeps its own snapshot fed.
+
+- `workspace-shell.ts` edge-triggered refresh: when the live queue `catalogRevision` moves past the loaded catalog page (or nothing is loaded yet), it issues one bounded `library` page (`sort title`, `limit 500`, the max page); the owner client pushes the result into the shared facade, so every catalog-dependent feed reconciles from observation. At most one query per revision plus one settle re-check for mid-flight mutations; failures warn and retry on the next revision; read-only (multiplayer client) realms never query; binding loss resets the tracker.
+- 6 new shell tests (bounded query shape, no steady-state refire, refire on revision move, feed convergence when the page lands, no-query without snapshot/binding, read-only gating, failure warn + retry).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-shell workspace-shell-library workspace-shell-favorites workspace-collections catalog-source catalog-media-wait main-window-handlers main-window-presentation`: 8 files / 111 passed (incl. the 6 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new seam, no legacy-store imports).
+
+Deliberate limits: single 500-row first page only (larger libraries page later; search/sort/group stay client-side over the loaded page); ephemeral queue sources still have no catalog rows (facts stay null); toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (main library/favorites populate and follow mutations with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-first slice — file-association launches play through core (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one small shared seam plus transport/mutator wiring; legacy default feed untouched). Behind the flag, OS/PWA file-association launches went to the legacy queue — invisible in the core panels with split-brain transport follow-ups — the same gap round 228 closed for picker adds.
