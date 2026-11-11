@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-sixth slice — main favorites actions reach core (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the favorites view context actions `remove-favorite` and `rate:*` now post through the flagged catalog when every selected id is library-driven, instead of falling into the empty legacy favorites.
+
+- New `favorites-panel-actions.ts` narrow dispatcher (`remove-favorite` unfavorites every selected media in order, `rate:*` applies the parsed value (clear included) per media; bare `rate` and every other action pass through; no binding passes through; failures warn and stay handled) with 6 tests. `rate:*` in the favorites view is in practice already claimed by the library dispatcher tried first (identical core call); this module owns `remove-favorite` today.
+- `main-window-handlers.ts` tries the core favorites dispatcher after the library dispatcher and before the legacy collections path (send-to-chat and multiplayer/freeplay keep their existing order after both core gates) with 2 new handler routing tests (8 total in the file).
+- No `scripts/smoke-libzci-profile.mjs` change this round (favorites headless sections await a build/Helium round).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 354 files / 2,186 passed (incl. the 8 new favorites-action tests: 6 dispatcher + 2 handler routing); full `npm test`: 354 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+
+Deliberate limits: favorites `add-to-queue`/`replace-queue`/`play-next` stay legacy-bound (need source refs); `track-details`/`go-to-library`/`copy-filename` stay legacy-bound; durations/play-counts/last-played/year/bitrate/file-size columns read empty; library queue-building actions stay legacy-bound; toolbar shuffle/repeat stay legacy-forwarded; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-fifth slice — main favorites view shows core favorites (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the Library tab favorites view renders the live core favorited catalog instead of the empty legacy favorites, while selection/actions stay legacy-bound until the favorites actions slice follows.

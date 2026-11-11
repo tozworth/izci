@@ -3,6 +3,7 @@ import { createMainWindowPanelHandlers } from './main-window-handlers';
 
 const coreRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
 const libraryRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
+const favoritesRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
 
 vi.mock('$lib/services/libzci/queue-panel-actions', () => ({
   tryCoreQueueContextAction: coreRoute
@@ -10,6 +11,10 @@ vi.mock('$lib/services/libzci/queue-panel-actions', () => ({
 
 vi.mock('$lib/services/libzci/library-panel-actions', () => ({
   tryCoreLibraryContextAction: libraryRoute
+}));
+
+vi.mock('$lib/services/libzci/favorites-panel-actions', () => ({
+  tryCoreFavoritesContextAction: favoritesRoute
 }));
 
 function deps(overrides: Record<string, unknown> = {}) {
@@ -48,6 +53,8 @@ beforeEach(() => {
   coreRoute.mockReturnValue(false);
   libraryRoute.mockReset();
   libraryRoute.mockReturnValue(false);
+  favoritesRoute.mockReset();
+  favoritesRoute.mockReturnValue(false);
 });
 
 describe('main window queue context routing', () => {
@@ -105,5 +112,28 @@ describe('main window library context routing', () => {
     expect(libraryRoute).toHaveBeenCalledWith('send-to-chat', ['libzci-media-1']);
     expect(d.sendTrackToChat).toHaveBeenCalled();
     expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('main window favorites context routing', () => {
+  it('prefers core favorites after the library dispatcher passes', () => {
+    favoritesRoute.mockReturnValue(true);
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'remove-favorite', ids: ['libzci-media-1'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('remove-favorite', ['libzci-media-1']);
+    expect(favoritesRoute).toHaveBeenCalledWith('remove-favorite', ['libzci-media-1']);
+    expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
+    expect(d.workspaceCollections.handleFavoriteContextAction).not.toHaveBeenCalled();
+    expect(d.sendTrackToChat).not.toHaveBeenCalled();
+  });
+
+  it('falls through to legacy favorites when both dispatchers pass', () => {
+    const d = deps({ getActiveView: () => 'favorites' as const });
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'remove-favorite', ids: ['legacy-9'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
+    expect(favoritesRoute).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
+    expect(d.workspaceCollections.handleFavoriteContextAction).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
   });
 });

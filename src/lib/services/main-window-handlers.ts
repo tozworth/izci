@@ -23,6 +23,7 @@ import type {
 import type { MultiplayerCollection } from '$lib/services/multiplayer-protocol';
 import { tryCoreQueueContextAction } from '$lib/services/libzci/queue-panel-actions';
 import { tryCoreLibraryContextAction } from '$lib/services/libzci/library-panel-actions';
+import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 
 interface MainWindowPanelHandlerDeps {
   getIsMultiplayerClient(): boolean;
@@ -145,9 +146,11 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
     activate: (event) => void deps.activateLibraryPanelTrack(event.detail),
     libraryGroupRequestHandled: (event) => deps.workspaceShell.clearLibraryGroupRequest(event.detail),
     contextAction: (event) => {
-      // Flag-gated core rows act through core (see `library-panel-actions.ts`);
+      // Flag-gated core rows act through core (see `library-panel-actions.ts`
+      // and `favorites-panel-actions.ts`);
       // everything else keeps the legacy collections path below.
       if (tryCoreLibraryContextAction(event.detail.actionId, event.detail.ids)) return;
+      if (tryCoreFavoritesContextAction(event.detail.actionId, event.detail.ids)) return;
       if (event.detail.actionId === 'send-to-chat') {
         deps.sendTrackToChat(
           deps.getActiveView() === 'favorites' ? 'favorites' : 'library',

@@ -1,0 +1,60 @@
+import { getFlaggedProfileStore } from './flagged-binding';
+import { favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { parseCoreMediaIds } from './library-panel-feed';
+import { parseTrackRatingAction } from '$lib/services/track-ratings';
+
+/**
+ * Core favorites panel actions for the A2 shell cutover (part 2: actions).
+ *
+ * The favorites view renders core rows behind the flag (see
+ * `toFavoritesPanelItems`), so its context actions must reach core too. This
+ * module owns the narrow dispatch the panel handler calls after the library
+ * dispatcher and before the legacy collections path: `remove-favorite`
+ * unfavorites every selected media in order, `rate:*` applies the parsed
+ * value (clear included) to every selected media. The bare `rate` parent and
+ * every other action id pass through (`false`) — queue-building actions
+ * (add-to-queue/replace-queue/play-next, which need source references the
+ * snapshot does not carry yet) plus presentational ones stay legacy-bound
+ * until later slices. Note `rate:*` in the favorites view is already claimed
+ * by the library dispatcher tried first (identical core call), so in practice
+ * this module owns `remove-favorite` today.
+ *
+ * Only fully library-driven selections route (mixed or legacy ids fall
+ * through); without a live binding everything passes through. Failures warn
+ * and stay caller-side: posts are fire-and-forget from UI dispatch, and the
+ * shared observation reconciles the panel on success.
+ */
+
+function reportFailure(actionId: string, error: unknown): void {
+  console.warn(`[core-favorites-panel-actions] ${actionId} failed`, String(error));
+}
+
+/**
+ * Route one favorites-panel context action to the flagged catalog. Returns
+ * `true` when the action was taken (caller must skip the legacy path),
+ * `false` to fall through to it.
+ */
+export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): boolean {
+  if (actionId !== 'remove-favorite' && !parseTrackRatingAction(actionId).matched) {
+    return false;
+  }
+  const mediaIds = parseCoreMediaIds(ids);
+  if (!mediaIds) return false;
+  const store = getFlaggedProfileStore();
+  if (!store) return false;
+  if (actionId === 'remove-favorite') {
+    void (async () => {
+      for (const media of mediaIds) {
+        await favoriteFlaggedMedia(media, false);
+      }
+    })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  const rating = parseTrackRatingAction(actionId).rating;
+  void (async () => {
+    for (const media of mediaIds) {
+      await rateFlaggedMedia(media, rating);
+    }
+  })().catch((error: unknown) => reportFailure(actionId, error));
+  return true;
+}
