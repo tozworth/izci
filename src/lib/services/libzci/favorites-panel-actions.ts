@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, queueFlaggedNextBatch, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, playFlaggedOccurrence, queueFlaggedNextBatch, rateFlaggedMedia, shuffleFlaggedQueue } from './flagged-queue';
 import { catalogAppendSources } from './catalog-source';
 import { parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
@@ -15,14 +15,14 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * unfavorites every selected media in order, `rate:*` applies the parsed
  * value (clear included) to every selected media, `add-to-queue` appends the
  * entries' own catalog sources in selection order, `play-next` appends then
- * queues the new occurrences next, and `replace-queue` clears the live
- * queue then appends. The bare `rate` parent and
- * every other action id pass through (`false`) — the remaining queue-building
- * action (shuffle-play) plus presentational ones stay legacy-bound until
- * later slices. Note `rate:*`, `add-to-queue`, `play-next` and
- * `replace-queue` in the favorites view are already claimed by the library
- * dispatcher tried first (identical core calls), so in practice this module
- * owns `remove-favorite` today.
+ * queues the new occurrences next, `replace-queue` clears the live
+ * queue then appends, and `shuffle-play` clears, appends, shuffles the new
+ * occurrences and starts a random one. The bare `rate` parent and
+ * every other action id pass through (`false`) — presentational ones stay
+ * legacy-bound until later slices. Note `rate:*`, `add-to-queue`, `play-next`,
+ * `replace-queue` and `shuffle-play` in the favorites view are already claimed
+ * by the library dispatcher tried first (identical core calls), so in practice
+ * this module owns `remove-favorite` today.
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -45,6 +45,7 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
     actionId !== 'add-to-queue' &&
     actionId !== 'play-next' &&
     actionId !== 'replace-queue' &&
+    actionId !== 'shuffle-play' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -88,6 +89,23 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
     void (async () => {
       await clearFlaggedQueueAll(order);
       await appendFlaggedSources(sources);
+    })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'shuffle-play') {
+    const observation = get(store.observation);
+    const order = observation.queue?.rows.map((row) => row.occurrenceId);
+    if (!order) return false;
+    const sources = catalogAppendSources(observation.catalog?.rows ?? null, mediaIds);
+    if (!sources) return false;
+    void (async () => {
+      await clearFlaggedQueueAll(order);
+      const outcomes = await appendFlaggedSources(sources);
+      const appended = outcomes.flatMap((outcome) => outcome.appended);
+      if (appended.length === 0) return;
+      await shuffleFlaggedQueue(appended);
+      const pick = appended[Math.floor(Math.random() * appended.length)]!;
+      await playFlaggedOccurrence(pick);
     })().catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }

@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirteenth slice — library/favorites shuffle-play reaches core (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice closes the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `shuffle-play` now clears the live core queue, appends the entries' own catalog sources, shuffles the new occurrences and starts a random one instead of falling into the empty legacy queue.
+
+- `library-panel-actions.ts` and `favorites-panel-actions.ts` route `shuffle-play` (live queue order for the clear, live catalog lookup for sources, images skipped, nothing-appendable falls through, clear-then-append-then-shuffle-then-play chained in order, failures warn and stay handled; random pick via `Math.random`, shuffle flag itself stays legacy-forwarded per the 195th-slice race). 2 new library tests (ordered clear/append/shuffle/play + fall-through) + 1 new favorites test (ordered clear/shuffle/play).
+- No handler change (both dispatchers already run first; the library dispatcher also claims the favorites view, mirrored for symmetry like `replace-queue`).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/libzci/library-panel-actions.test.ts src/lib/services/libzci/favorites-panel-actions.test.ts`: 2 files / 33 passed (incl. the 3 new shuffle-play tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+- No `scripts/smoke-libzci-profile.mjs` change this round (shuffle-play headless sections await a build/Helium round).
+
+Deliberate limits: shuffle flag stays legacy-forwarded (core-to-legacy settings stays forward-only per the 195th-slice race, so the order shuffle + random start carries the experience for one pass); no selection jump after shuffle-play; images never queue; toolbar shuffle/repeat stay legacy-forwarded; up-next panel stays legacy-fed; details/lyrics/copy/navigation/`reset-play-count` stay legacy-bound.
+
 ## 2026-11-11: A2 two-hundred-twelfth slice — core favorites selection follows the core feed (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice finishes the A2f panel-selection cutover with single-realm means: behind the flag, the favorites view resolves click/toggle/range/Ctrl+A/programmatic sets against live core favorited rows instead of collapsing into the empty legacy favorites selection.

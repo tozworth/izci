@@ -17,7 +17,9 @@ const channels = vi.hoisted(() => ({
   remove: vi.fn(async (_mediaIds: number[]) => []),
   append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
   next: vi.fn(async (_occurrences: number[]) => []),
-  clear: vi.fn(async (_order: number[]) => [])
+  clear: vi.fn(async (_order: number[]) => []),
+  shuffle: vi.fn(async (_occurrences: number[]) => []),
+  play: vi.fn(async (_occurrence: number) => ({}))
 }));
 
 vi.mock('./flagged-queue', () => ({
@@ -25,7 +27,9 @@ vi.mock('./flagged-queue', () => ({
   clearFlaggedQueueAll: channels.clear,
   queueFlaggedNextBatch: channels.next,
   favoriteFlaggedMedia: channels.favorite,
-  rateFlaggedMedia: channels.rate
+  rateFlaggedMedia: channels.rate,
+  shuffleFlaggedQueue: channels.shuffle,
+  playFlaggedOccurrence: channels.play
 }));
 
 vi.mock('./flagged-catalog-remove', () => ({
@@ -211,6 +215,32 @@ describe('core library panel actions', () => {
     expect(channels.append).not.toHaveBeenCalled();
   });
 
+  it('routes shuffle-play by clearing, appending, shuffling and starting a random new occurrence', async () => {
+    observe([catalogRow(1), catalogRow(2)], [9, 3]);
+    channels.append.mockResolvedValueOnce([{ duplicate: false, appended: [7, 8], revision: 1, load: null, stop: false }]);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect(tryCoreLibraryContextAction('shuffle-play', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clear).toHaveBeenCalledWith([9, 3]);
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.shuffle).toHaveBeenCalledWith([7, 8]);
+    expect(channels.play).toHaveBeenCalledWith(7);
+    expect(channels.clear.mock.invocationCallOrder[0]).toBeLessThan(channels.append.mock.invocationCallOrder[0]);
+    expect(channels.append.mock.invocationCallOrder[0]).toBeLessThan(channels.shuffle.mock.invocationCallOrder[0]);
+    expect(channels.shuffle.mock.invocationCallOrder[0]).toBeLessThan(channels.play.mock.invocationCallOrder[0]);
+  });
+
+  it('passes shuffle-play through without a queue snapshot or appendable media', () => {
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryContextAction('shuffle-play', ['libzci-media-1'])).toBe(false);
+    observe([catalogRow(1, false, 'image')], [9]);
+    expect(tryCoreLibraryContextAction('shuffle-play', ['libzci-media-1'])).toBe(false);
+    expect(channels.clear).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
+    expect(channels.shuffle).not.toHaveBeenCalled();
+    expect(channels.play).not.toHaveBeenCalled();
+  });
+
   it('routes rate values and clears per media in order', async () => {
     observe([catalogRow(1)]);
     expect(tryCoreLibraryContextAction('rate:4.5', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
@@ -251,6 +281,7 @@ describe('core library panel actions', () => {
     expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreLibraryContextAction('shuffle-play', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();

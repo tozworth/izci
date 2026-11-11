@@ -16,7 +16,9 @@ const channels = vi.hoisted(() => ({
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
   append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
   next: vi.fn(async (_occurrences: number[]) => []),
-  clear: vi.fn(async (_order: number[]) => [])
+  clear: vi.fn(async (_order: number[]) => []),
+  shuffle: vi.fn(async (_occurrences: number[]) => []),
+  play: vi.fn(async (_occurrence: number) => ({}))
 }));
 
 vi.mock('./flagged-queue', () => ({
@@ -24,7 +26,9 @@ vi.mock('./flagged-queue', () => ({
   clearFlaggedQueueAll: channels.clear,
   queueFlaggedNextBatch: channels.next,
   favoriteFlaggedMedia: channels.favorite,
-  rateFlaggedMedia: channels.rate
+  rateFlaggedMedia: channels.rate,
+  shuffleFlaggedQueue: channels.shuffle,
+  playFlaggedOccurrence: channels.play
 }));
 
 function catalogRow(mediaId: number, kind: CatalogSnapshotRow['kind'] = 'audio'): CatalogSnapshotRow {
@@ -153,6 +157,17 @@ describe('core favorites panel actions', () => {
     expect(channels.append).not.toHaveBeenCalled();
   });
 
+  it('routes shuffle-play by clearing, appending, shuffling and starting a random new occurrence', async () => {
+    observe([catalogRow(1), catalogRow(2)], [9, 3]);
+    channels.append.mockResolvedValueOnce([{ duplicate: false, appended: [7, 8], revision: 1, load: null, stop: false }]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.6);
+    expect(tryCoreFavoritesContextAction('shuffle-play', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clear).toHaveBeenCalledWith([9, 3]);
+    expect(channels.shuffle).toHaveBeenCalledWith([7, 8]);
+    expect(channels.play).toHaveBeenCalledWith(8);
+  });
+
   it('routes add-to-queue by appending catalog sources in order', async () => {
     observe([catalogRow(1), catalogRow(2), catalogRow(3, 'image')]);
     expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-2', 'libzci-media-3', 'libzci-media-1'])).toBe(true);
@@ -184,6 +199,7 @@ describe('core favorites panel actions', () => {
     expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(tryCoreFavoritesContextAction('play-next', ['libzci-media-1'])).toBe(false);
     expect(tryCoreFavoritesContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreFavoritesContextAction('shuffle-play', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();

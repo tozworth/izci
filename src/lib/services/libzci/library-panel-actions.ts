@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, queueFlaggedNextBatch, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, playFlaggedOccurrence, queueFlaggedNextBatch, rateFlaggedMedia, shuffleFlaggedQueue } from './flagged-queue';
 import { catalogAppendSources } from './catalog-source';
 import { removeFlaggedMedia } from './flagged-catalog-remove';
 import { parseCoreMediaIds } from './library-panel-feed';
@@ -13,15 +13,13 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * `library-panel-feed.ts`), so its context actions must reach core too. This
  * module owns the narrow dispatch the panel handler calls before the legacy
  * collections path: `toggle-favorite`, `remove`, `rate:*`, `add-to-queue`,
- * `play-next` and `replace-queue` post through the flagged catalog/queue helpers (favorite flips per the live catalog
+ * `play-next`, `replace-queue` and `shuffle-play` post through the flagged catalog/queue helpers (favorite flips per the live catalog
  * state — all-favorited clears, otherwise favorites — rating applies to every
  * selected media, removals post as one selection-ordered batch, and
  * `add-to-queue` appends the entries' own catalog sources in selection
  * order, `play-next` appends then queues the new occurrences next,
- * `replace-queue` clears the live queue then appends). Every other action id passes through (`false`) — presentational
- * actions (details/lyrics/copy/navigation), the remaining queue-building one
- * (shuffle-play, which needs shuffle + autoplay flows) plus
- * `reset-play-count` stay legacy-bound until later slices.
+ * `replace-queue` clears the live queue then appends, `shuffle-play` clears, appends, shuffles the new occurrences and starts a random one). Every other action id passes through (`false`) — presentational
+ * actions (details/lyrics/copy/navigation) plus `reset-play-count` stay legacy-bound until later slices.
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -29,7 +27,7 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * shared observation reconciles the panel on success.
  */
 
-export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate' | 'add-to-queue' | 'play-next' | 'replace-queue';
+export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate' | 'add-to-queue' | 'play-next' | 'replace-queue' | 'shuffle-play';
 
 function reportFailure(actionId: string, error: unknown): void {
   console.warn(`[core-library-panel-actions] ${actionId} failed`, String(error));
@@ -47,6 +45,7 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
     actionId !== 'add-to-queue' &&
     actionId !== 'play-next' &&
     actionId !== 'replace-queue' &&
+    actionId !== 'shuffle-play' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -94,6 +93,23 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
     void (async () => {
       await clearFlaggedQueueAll(order);
       await appendFlaggedSources(sources);
+    })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'shuffle-play') {
+    const observation = get(store.observation);
+    const order = observation.queue?.rows.map((row) => row.occurrenceId);
+    if (!order) return false;
+    const sources = catalogAppendSources(observation.catalog?.rows ?? null, mediaIds);
+    if (!sources) return false;
+    void (async () => {
+      await clearFlaggedQueueAll(order);
+      const outcomes = await appendFlaggedSources(sources);
+      const appended = outcomes.flatMap((outcome) => outcome.appended);
+      if (appended.length === 0) return;
+      await shuffleFlaggedQueue(appended);
+      const pick = appended[Math.floor(Math.random() * appended.length)]!;
+      await playFlaggedOccurrence(pick);
     })().catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
