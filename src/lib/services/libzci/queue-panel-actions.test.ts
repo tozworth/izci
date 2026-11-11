@@ -15,7 +15,8 @@ const channels = vi.hoisted(() => ({
   remove: vi.fn(async (_occurrence: number) => ({})),
   nextBatch: vi.fn(async (_occurrences: number[]) => []),
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
-  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({}))
+  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
+  clipboard: vi.fn(async (_text: string) => undefined)
 }));
 
 vi.mock('./flagged-queue', () => ({
@@ -86,6 +87,7 @@ function observe(rows: QueueSnapshotRow[], catalogRows: CatalogSnapshotRow[] | n
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   closeFlaggedBinding('test teardown');
 });
@@ -134,7 +136,7 @@ describe('core queue panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe([row(1)]);
-    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'toggle-library', 'separate-subsongs', 'remove-favorite']) {
+    for (const actionId of ['track-details', 'track-lyrics', 'toggle-library', 'separate-subsongs', 'remove-favorite']) {
       expect(tryCoreQueueContextAction(actionId, ['libzci-occurrence-1'])).toBe(false);
     }
     expect(channels.shuffle).not.toHaveBeenCalled();
@@ -157,6 +159,15 @@ describe('core queue panel actions', () => {
     expect(tryCoreQueueContextAction('randomize-queue', ['libzci-occurrence-1'])).toBe(false);
     expect(channels.shuffle).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('routes copy-filename by copying live queue display paths in order', async () => {
+    observe([row(10, 'key-a'), row(11, 'key-b')]);
+    vi.stubGlobal('navigator', { clipboard: { writeText: channels.clipboard } });
+    expect(tryCoreQueueContextAction('copy-filename', ['libzci-occurrence-11', 'libzci-occurrence-10'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clipboard).toHaveBeenCalledWith('track-11.mp3\ntrack-10.mp3');
+    expect(tryCoreQueueContextAction('copy-filename', ['libzci-occurrence-99'])).toBe(false);
   });
 
   it('warns and stays handled when a post rejects', async () => {

@@ -18,7 +18,8 @@ const channels = vi.hoisted(() => ({
   next: vi.fn(async (_occurrences: number[]) => []),
   clear: vi.fn(async (_order: number[]) => []),
   shuffle: vi.fn(async (_occurrences: number[]) => []),
-  play: vi.fn(async (_occurrence: number) => ({}))
+  play: vi.fn(async (_occurrence: number) => ({})),
+  clipboard: vi.fn(async (_text: string) => undefined)
 }));
 
 vi.mock('./flagged-queue', () => ({
@@ -88,6 +89,7 @@ function observe(rows: CatalogSnapshotRow[] = [catalogRow(1)], queueOccurrences:
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   closeFlaggedBinding('test teardown');
 });
 
@@ -112,7 +114,7 @@ describe('core favorites panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe();
-    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'copy-filename', 'rate']) {
+    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'rate']) {
       expect(tryCoreFavoritesContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
@@ -205,6 +207,14 @@ describe('core favorites panel actions', () => {
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
     expect(channels.clear).not.toHaveBeenCalled();
+  });
+
+  it('routes copy-filename by copying live catalog display paths in order', async () => {
+    observe([catalogRow(1), catalogRow(2)]);
+    vi.stubGlobal('navigator', { clipboard: { writeText: channels.clipboard } });
+    expect(tryCoreFavoritesContextAction('copy-filename', ['libzci-media-2', 'libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clipboard).toHaveBeenCalledWith('track-2.mp3\ntrack-1.mp3');
   });
 
   it('warns and stays handled when a post rejects', async () => {

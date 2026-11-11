@@ -18,14 +18,16 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * `queue-panel-feed.ts`), so its context actions must reach core too. This
  * module owns the narrow dispatch the panel handler calls before the legacy
  * collections path: `randomize-queue`, `remove`, `play-next`,
- * `toggle-favorite` and `rate:*` post through the flagged queue helpers (live
- * occurrence order comes from the current observation, removals post in
- * selection order, play-next preserves it, favorites/ratings join occurrences
- * to catalog media via the shared source key and post per media in selection
- * order with the live catalog favorite state deciding the toggle). Every
- * other action id passes through (`false`) — presentational actions
- * (details/lyrics) and legacy-bound ones (library copies) stay harmless
- * no-ops for core rows on the legacy path until later slices.
+ * `toggle-favorite`, `rate:*` and `copy-filename` post through the flagged
+ * queue helpers or the clipboard (live occurrence order comes from the
+ * current observation, removals post in selection order, play-next preserves
+ * it, favorites/ratings join occurrences to catalog media via the shared
+ * source key and post per media in selection order with the live catalog
+ * favorite state deciding the toggle, filenames copy the live queue display
+ * paths in selection order). Every other action id passes through (`false`)
+ * — presentational actions (details/lyrics) and legacy-bound ones (library
+ * copies) stay harmless no-ops for core rows on the legacy path until later
+ * slices.
  *
  * Only fully core-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -33,13 +35,14 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * shared observation reconciles the panel on success.
  */
 
-export type CoreQueuePanelAction = 'randomize-queue' | 'remove' | 'play-next' | 'toggle-favorite' | 'rate';
+export type CoreQueuePanelAction = 'randomize-queue' | 'remove' | 'play-next' | 'toggle-favorite' | 'rate' | 'copy-filename';
 
 function isRoutableAction(actionId: string): actionId is CoreQueuePanelAction {
   return actionId === 'randomize-queue' ||
     actionId === 'remove' ||
     actionId === 'play-next' ||
     actionId === 'toggle-favorite' ||
+    actionId === 'copy-filename' ||
     parseTrackRatingAction(actionId).matched;
 }
 
@@ -69,6 +72,20 @@ export function tryCoreQueueContextAction(actionId: string, ids: string[]): bool
         await removeFlaggedOccurrence(occurrence);
       }
     })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'copy-filename') {
+    const rows = get(store.observation).queue?.rows ?? null;
+    if (!rows) return false;
+    const pathByOccurrence = new Map(rows.map((row) => [row.occurrenceId, row.displayPath]));
+    const paths: string[] = [];
+    for (const occurrence of occurrences) {
+      const path = pathByOccurrence.get(occurrence);
+      if (!path) return false;
+      paths.push(path);
+    }
+    if (paths.length === 0) return false;
+    void navigator.clipboard.writeText(paths.join('\n')).catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   if (actionId === 'toggle-favorite' || parseTrackRatingAction(actionId).matched) {

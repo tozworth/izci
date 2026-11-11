@@ -13,13 +13,13 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * `library-panel-feed.ts`), so its context actions must reach core too. This
  * module owns the narrow dispatch the panel handler calls before the legacy
  * collections path: `toggle-favorite`, `remove`, `rate:*`, `add-to-queue`,
- * `play-next`, `replace-queue` and `shuffle-play` post through the flagged catalog/queue helpers (favorite flips per the live catalog
+ * `play-next`, `replace-queue`, `shuffle-play` and `copy-filename` post through the flagged catalog/queue helpers or the clipboard (favorite flips per the live catalog
  * state — all-favorited clears, otherwise favorites — rating applies to every
  * selected media, removals post as one selection-ordered batch, and
  * `add-to-queue` appends the entries' own catalog sources in selection
  * order, `play-next` appends then queues the new occurrences next,
- * `replace-queue` clears the live queue then appends, `shuffle-play` clears, appends, shuffles the new occurrences and starts a random one). Every other action id passes through (`false`) — presentational
- * actions (details/lyrics/copy/navigation) plus `reset-play-count` stay legacy-bound until later slices.
+ * `replace-queue` clears the live queue then appends, `shuffle-play` clears, appends, shuffles the new occurrences and starts a random one, filenames copy the live catalog display paths in selection order). Every other action id passes through (`false`) — presentational
+ * actions (details/lyrics/navigation) plus `reset-play-count` stay legacy-bound until later slices.
  *
  * Activation (`tryCoreLibraryActivate` below) covers double-click/Enter on
  * core library/favorites rows: the entry's own catalog source is appended
@@ -32,7 +32,7 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * shared observation reconciles the panel on success.
  */
 
-export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate' | 'add-to-queue' | 'play-next' | 'replace-queue' | 'shuffle-play';
+export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate' | 'add-to-queue' | 'play-next' | 'replace-queue' | 'shuffle-play' | 'copy-filename';
 
 function reportFailure(actionId: string, error: unknown): void {
   console.warn(`[core-library-panel-actions] ${actionId} failed`, String(error));
@@ -51,6 +51,7 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
     actionId !== 'play-next' &&
     actionId !== 'replace-queue' &&
     actionId !== 'shuffle-play' &&
+    actionId !== 'copy-filename' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -116,6 +117,20 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
       const pick = appended[Math.floor(Math.random() * appended.length)]!;
       await playFlaggedOccurrence(pick);
     })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'copy-filename') {
+    const rows = get(store.observation).catalog?.rows ?? null;
+    if (!rows) return false;
+    const pathByMedia = new Map(rows.map((row) => [row.mediaId, row.displayPath]));
+    const paths: string[] = [];
+    for (const media of mediaIds) {
+      const path = pathByMedia.get(media);
+      if (!path) return false;
+      paths.push(path);
+    }
+    if (paths.length === 0) return false;
+    void navigator.clipboard.writeText(paths.join('\n')).catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   if (actionId === 'remove') {

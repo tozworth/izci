@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-sixteenth slice — copy-filename reaches core in queue/library/favorites (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice fixes the same silent breakage in all three panels at once: behind the flag, `copy-filename` now copies the live core display paths in selection order instead of resolving against the empty legacy collections and copying nothing.
+
+- `queue-panel-actions.ts` joins occurrences to live queue display paths; `library-panel-actions.ts` and `favorites-panel-actions.ts` join media ids to live catalog display paths (images copy too, mirroring the legacy filename copy). Failures warn and stay handled.
+- No handler change (all three dispatchers already run first).
+- 3 new dispatcher tests (ordered copy per panel + unknown fall-through), clipboard stubbed per test.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/libzci/queue-panel-actions.test.ts src/lib/services/libzci/library-panel-actions.test.ts src/lib/services/libzci/favorites-panel-actions.test.ts`: 3 files / 47 passed (incl. the 3 new copy tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (copy headless sections await a build/Helium round).
+
+Deliberate limits: `track-details`/`track-lyrics`/`go-to-library` stay legacy-bound (panels open; content stays legacy-fed); images copy paths but never queue; queue `toggle-library`/`separate-subsongs` stay legacy-bound; toolbar shuffle/repeat stay legacy-forwarded; up-next panel stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-fifteenth slice — library/favorites double-click activation reaches core (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice fixes the most visible flag-mode breakage after the queue-building cutover: double-click/Enter on Library and favorites rows now appends the entry's own catalog source and starts the new occurrence instead of resolving against the empty legacy library and staying silent.

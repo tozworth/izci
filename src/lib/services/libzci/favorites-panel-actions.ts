@@ -17,10 +17,10 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * entries' own catalog sources in selection order, `play-next` appends then
  * queues the new occurrences next, `replace-queue` clears the live
  * queue then appends, and `shuffle-play` clears, appends, shuffles the new
- * occurrences and starts a random one. The bare `rate` parent and
+ * occurrences and starts a random one, and `copy-filename` copies the live catalog display paths. The bare `rate` parent and
  * every other action id pass through (`false`) — presentational ones stay
  * legacy-bound until later slices. Note `rate:*`, `add-to-queue`, `play-next`,
- * `replace-queue` and `shuffle-play` in the favorites view are already claimed
+ * `replace-queue`, `shuffle-play` and `copy-filename` in the favorites view are already claimed
  * by the library dispatcher tried first (identical core calls), so in practice
  * this module owns `remove-favorite` today.
  *
@@ -46,6 +46,7 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
     actionId !== 'play-next' &&
     actionId !== 'replace-queue' &&
     actionId !== 'shuffle-play' &&
+    actionId !== 'copy-filename' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -107,6 +108,20 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
       const pick = appended[Math.floor(Math.random() * appended.length)]!;
       await playFlaggedOccurrence(pick);
     })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'copy-filename') {
+    const rows = get(store.observation).catalog?.rows ?? null;
+    if (!rows) return false;
+    const pathByMedia = new Map(rows.map((row) => [row.mediaId, row.displayPath]));
+    const paths: string[] = [];
+    for (const media of mediaIds) {
+      const path = pathByMedia.get(media);
+      if (!path) return false;
+      paths.push(path);
+    }
+    if (paths.length === 0) return false;
+    void navigator.clipboard.writeText(paths.join('\n')).catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   const rating = parseTrackRatingAction(actionId).rating;
