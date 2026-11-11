@@ -7,7 +7,9 @@ import {
 } from '$lib/types';
 import { prepareImportedFiles } from '$lib/services/file-verification';
 import { filesystemFolders } from '$lib/services/filesystem-folders';
-import { logError, logInfo } from '$lib/services/logging';
+import { logError, logInfo, logWarning } from '$lib/services/logging';
+import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
+import { addFlaggedRoot, beginFlaggedScan } from '$lib/services/libzci/flagged-scan';
 import { trackSettings } from '$lib/stores/track-settings';
 import { filesystem } from '$platform';
 import { readFilesystemFolderFiles } from './filesystem-folder-files';
@@ -131,12 +133,30 @@ export function createImportController(options: ImportControllerOptions) {
 
       try {
         const directoryHandle = await filesystem.pickFolder({ targetWindow: pickerWindow });
-        const folder = directoryHandle ? await filesystemFolders.remember(directoryHandle) : null;
-        const discoveredFiles = folder
-          ? await readFilesystemFolderFiles(folder, trackSettings.getSnapshot().folderNestingLimit)
-          : [];
+        if (!directoryHandle) {
+          logInfo('files', 'Folder import completed', { target, folder: null, discovered: 0, accepted: 0 });
+          return;
+        }
+        // Flag-gated core managed root (A2 roots cutover): the scan owns
+        // enumeration, probing, and reconciliation worker-side with stable
+        // ids and per-root attribution, so the legacy remember+read path is
+        // skipped. Queue-target folders keep the legacy one-shot read (a
+        // scan ingests into the library; queue fills stay manual one-shots).
+        if (target === 'library' && getFlaggedProfileStore()) {
+          try {
+            const outcome = await addFlaggedRoot(directoryHandle.handle);
+            logInfo('files', 'Folder root import completed', { target, folder: directoryHandle.name, root: outcome.root });
+            if (outcome.root !== null) await beginFlaggedScan(outcome.root);
+            else logWarning('files', 'Folder root import created no root', { target, folder: directoryHandle.name });
+          } catch (error) {
+            logWarning('files', 'Folder root import failed', { target, error });
+          }
+          return;
+        }
+        const folder = await filesystemFolders.remember(directoryHandle);
+        const discoveredFiles = await readFilesystemFolderFiles(folder, trackSettings.getSnapshot().folderNestingLimit);
         const files = await prepareImportedFiles(discoveredFiles);
-        logInfo('files', 'Folder import completed', { target, folder: directoryHandle?.name, discovered: discoveredFiles.length, accepted: files.length });
+        logInfo('files', 'Folder import completed', { target, folder: directoryHandle.name, discovered: discoveredFiles.length, accepted: files.length });
 
         if (files.length > 0) {
           options.addFiles(files, target);

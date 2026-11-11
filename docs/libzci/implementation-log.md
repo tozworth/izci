@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-fourth slice — picker folder imports create core roots (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one import-controller branch plus unit coverage; legacy default feed untouched). This slice cuts over the first main-realm folder intake: behind the flag, library-target folder picks stage the picked handle worker-side and start its managed scan instead of the legacy remember+read path, so enumeration, probing, and reconciliation run worker-side with stable ids and per-root attribution.
+
+- `import-controller.ts` `openFolder`: when the target is `library` and a flagged binding is live, `addFlaggedRoot(handle)` then `beginFlaggedScan(outcome.root)` (warn-and-stay on post failure or a null-root outcome, mirroring the established core-action pattern); everything else keeps the exact legacy path — including queue-target folders, which stay one-shot reads since scans ingest into the library.
+- 5 new `import-controller.test.ts` tests (root+scan routing with legacy skips, null-root no-scan, failure stays handled, queue-target legacy, flag-off legacy).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/import-controller.test.ts`: 1 file / 10 passed (incl. the 5 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new seam, no legacy-store imports).
+
+Deliberate limits: panel drag-drop folders and the Options folders UI stay legacy-bound (drops pair handles with separately-dispatched file batches, which need directory-aware routing before they can move); no scan progress UI in the main realm (the flagged scan observation already exists; surfaces follow); launch-rescan follows the persistence flip; queue-target folders stay manual one-shots; headless proof (pick a folder, root scans and reconciles into the core library) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-third slice — shell chrome follows the effective feed (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure presentation resolver plus App/runtime wiring; legacy default feed untouched). This slice closes the most visible flag-mode staleness left after the panel cutover: panels showed core rows while Now Playing, lyrics, artwork/details, video theater, chat now-playing, player-bar has-items/favorite, and Oda activation still resolved against the legacy mirrors.

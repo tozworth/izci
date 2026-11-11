@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   FILE_INPUT_ACCEPT,
@@ -14,6 +14,38 @@ import {
   VIDEO_EXTENSIONS,
   type WorkspaceCollection
 } from '$lib/types';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './libzci/flagged-binding';
+import { filesystemFolders } from '$lib/services/filesystem-folders';
+
+const scanChannels = vi.hoisted(() => ({
+  addRoot: vi.fn(),
+  beginScan: vi.fn()
+}));
+
+vi.mock('$lib/services/libzci/flagged-scan', () => ({
+  addFlaggedRoot: scanChannels.addRoot,
+  beginFlaggedScan: scanChannels.beginScan
+}));
+
+vi.mock('$lib/services/filesystem-folders', () => ({
+  filesystemFolders: { remember: vi.fn(async () => ({ id: 'folder-1' })), rememberMany: vi.fn() }
+}));
+
+vi.mock('./filesystem-folder-files', () => ({
+  readFilesystemFolderFiles: vi.fn(async () => [])
+}));
+
+vi.mock('$lib/services/file-verification', () => ({
+  prepareImportedFiles: vi.fn(async (files: File[]) => files)
+}));
+
+function flagOn(): void {
+  setFlaggedBinding({ store: {} } as unknown as FlaggedBinding);
+}
 
 type PickerWindow = Window & typeof globalThis;
 
@@ -115,5 +147,97 @@ describe('import controller', () => {
     await controller.openFiles('queue');
 
     expect(addFiles).not.toHaveBeenCalled();
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('folder imports through core roots', () => {
+  const dirHandle = { kind: 'directory', name: 'Music' };
+
+  function folderController(addFiles = vi.fn()) {
+    return {
+      controller: createImportController({
+        addFiles,
+        clickFileInput: vi.fn(),
+        getWindow: () => pickerWindow({ showDirectoryPicker: async () => dirHandle })
+      }),
+      addFiles
+    };
+  }
+
+  it('routes library-target folders to a core root and scan', async () => {
+    flagOn();
+    scanChannels.addRoot.mockResolvedValueOnce({
+      duplicate: false,
+      revision: 1,
+      media: [],
+      bookmark: null,
+      root: 7,
+      scan: null
+    });
+    scanChannels.beginScan.mockResolvedValueOnce({ token: 'scan-1' });
+    const { controller, addFiles } = folderController();
+
+    await controller.openFolder('library');
+
+    expect(scanChannels.addRoot).toHaveBeenCalledWith(dirHandle);
+    expect(scanChannels.beginScan).toHaveBeenCalledWith(7);
+    expect(filesystemFolders.remember).not.toHaveBeenCalled();
+    expect(addFiles).not.toHaveBeenCalled();
+  });
+
+  it('skips the scan when the root outcome carries no id', async () => {
+    flagOn();
+    scanChannels.addRoot.mockResolvedValueOnce({
+      duplicate: false,
+      revision: 1,
+      media: [],
+      bookmark: null,
+      root: null,
+      scan: null
+    });
+
+    await folderController().controller.openFolder('library');
+
+    expect(scanChannels.addRoot).toHaveBeenCalled();
+    expect(scanChannels.beginScan).not.toHaveBeenCalled();
+    expect(filesystemFolders.remember).not.toHaveBeenCalled();
+  });
+
+  it('stays handled when the root post fails', async () => {
+    flagOn();
+    scanChannels.addRoot.mockRejectedValueOnce(new Error('nope'));
+
+    await expect(folderController().controller.openFolder('library')).resolves.toBeUndefined();
+
+    expect(scanChannels.beginScan).not.toHaveBeenCalled();
+    expect(filesystemFolders.remember).not.toHaveBeenCalled();
+  });
+
+  it('keeps the legacy one-shot read for queue-target folders while flagged', async () => {
+    flagOn();
+    const { readFilesystemFolderFiles } = await import('./filesystem-folder-files');
+    vi.mocked(readFilesystemFolderFiles).mockResolvedValueOnce([new File(['audio'], 'a.flac')]);
+    const { controller, addFiles } = folderController();
+
+    await controller.openFolder('queue');
+
+    expect(scanChannels.addRoot).not.toHaveBeenCalled();
+    expect(filesystemFolders.remember).toHaveBeenCalled();
+    expect(addFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the legacy path while the flag is off', async () => {
+    const { readFilesystemFolderFiles } = await import('./filesystem-folder-files');
+    vi.mocked(readFilesystemFolderFiles).mockResolvedValueOnce([]);
+
+    await folderController().controller.openFolder('library');
+
+    expect(scanChannels.addRoot).not.toHaveBeenCalled();
+    expect(filesystemFolders.remember).toHaveBeenCalled();
   });
 });
