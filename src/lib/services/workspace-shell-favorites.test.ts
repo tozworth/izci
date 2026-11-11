@@ -29,6 +29,7 @@ describe('Flag-gated core favorites panel feed', () => {
       favorite,
       rating: undefined,
       playCount: 0,
+      durationSeconds: null,
       displayPath: `track-${mediaId}.mp3`,
       restorable: true
     };

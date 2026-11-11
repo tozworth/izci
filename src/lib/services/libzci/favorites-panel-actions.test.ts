@@ -30,6 +30,7 @@ function catalogRow(mediaId: number): CatalogSnapshotRow {
     favorite: true,
     rating: undefined,
     playCount: 0,
+    durationSeconds: null,
     displayPath: `track-${mediaId}.mp3`,
     restorable: true
   };

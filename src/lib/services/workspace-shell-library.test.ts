@@ -35,6 +35,7 @@ describe('Flag-gated core library panel feed', () => {
       favorite: false,
       rating: undefined,
       playCount: 0,
+      durationSeconds: null,
       displayPath,
       restorable: true
     };

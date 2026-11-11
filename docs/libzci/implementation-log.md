@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-seventh slice — library panels show durations and play counts (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice deepens the A2f library read cutover with single-realm means: behind the flag, Library and favorites rows now carry core durations and play counts into the duration/plays columns instead of reading empty.
+
+- `catalog-snapshot.ts` `CatalogSnapshotRow` gains `durationSeconds` (core `duration_seconds` probe value, `null` when absent) with facade/snapshot expectation updates.
+- `library-panel-feed.ts` maps `durationSeconds` → `metadata.duration` and `playCount` → `metadata.playCount` (both omitted when empty so unplayed/untimed rows keep rendering blank like legacy); favorites inherit the mapping automatically. Doc limits updated (sizes/bitrates/last-played/file-size still empty). 1 new feed test (empty-facts blanking) plus updated mapping expectations.
+- No shell, handler, or smoke-script change (the feed is already wired; columns pick the new metadata up with no further wiring).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 354 files / 2,187 passed (incl. the 1 new facts test); full `npm test`: 354 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+- No `scripts/smoke-libzci-profile.mjs` change this round (facts render inline; headless proof awaits a build/Helium round).
+
+Deliberate limits: sizes/bitrates/last-played/file-size/year still read empty (snapshot drops them); library/favorites queue-building actions stay legacy-bound (need source refs); toolbar shuffle/repeat stay legacy-forwarded; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-sixth slice — main favorites actions reach core (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the favorites view context actions `remove-favorite` and `rate:*` now post through the flagged catalog when every selected id is library-driven, instead of falling into the empty legacy favorites.

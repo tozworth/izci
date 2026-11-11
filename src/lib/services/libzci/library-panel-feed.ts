@@ -10,10 +10,10 @@ import type { TrackItem, TrackKind } from '$lib/types';
  * shapes: stable `libzci-media-<id>` ids, titles, centrally inferred
  * extensions with the authoritative core kind (`audio` renders as `stream`),
  * canonical display paths (so folder/format columns and search keep working),
- * artist/album metadata and half-star ratings. Sizes, durations, play counts
- * and last-played read zero/empty until the facade owns richer facts;
- * selection, grouping, search, DnD and context actions stay legacy-bound
- * until the actions slice follows.
+ * artist/album metadata, half-star ratings, durations and play counts. Sizes,
+ * bitrates, last-played and file sizes read zero/empty until the facade owns
+ * richer facts; selection, grouping, search, DnD and context actions stay
+ * legacy-bound until the actions slice follows.
  *
  * Only `inLibrary` rows become items (the catalog can also carry
  * non-library entries such as plain File inputs). Pure: no stores, no
@@ -67,7 +67,11 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
       metadata: {
         title: row.title,
         artist: row.artist,
-        album: row.album
+        album: row.album,
+        duration: typeof row.durationSeconds === 'number' && Number.isFinite(row.durationSeconds) && row.durationSeconds > 0
+          ? row.durationSeconds
+          : undefined,
+        playCount: row.playCount > 0 ? row.playCount : undefined
       }
     };
     if (row.rating !== undefined) item.rating = row.rating;

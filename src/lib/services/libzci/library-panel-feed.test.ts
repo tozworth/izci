@@ -13,6 +13,7 @@ function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
     favorite: false,
     rating: 4.5,
     playCount: 3,
+    durationSeconds: 180,
     displayPath: '/music/one.mp3',
     restorable: true,
     ...overrides
@@ -32,7 +33,13 @@ describe('library panel feed', () => {
     });
     expect(item!.size).toBe(0);
     expect(item!.lastModified).toBe(0);
-    expect(item!.metadata).toMatchObject({ title: 'One', artist: 'Artist', album: 'Album' });
+    expect(item!.metadata).toMatchObject({ title: 'One', artist: 'Artist', album: 'Album', duration: 180, playCount: 3 });
+  });
+
+  it('leaves duration and play count empty when core reports none', () => {
+    const [item] = toLibraryPanelItems([row({ durationSeconds: null, playCount: 0 })]);
+    expect(item!.metadata?.duration).toBeUndefined();
+    expect(item!.metadata?.playCount).toBeUndefined();
   });
 
   it('filters out non-library rows', () => {
