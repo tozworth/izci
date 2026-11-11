@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-third slice — shell chrome follows the effective feed (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure presentation resolver plus App/runtime wiring; legacy default feed untouched). This slice closes the most visible flag-mode staleness left after the panel cutover: panels showed core rows while Now Playing, lyrics, artwork/details, video theater, chat now-playing, player-bar has-items/favorite, and Oda activation still resolved against the legacy mirrors.
+
+- New `resolveEffectiveLivePlayingTrack` in `main-window-presentation.ts` (selected snapshot wins on id match, then shell queue, then shell library, else the transport track; null without a playing track); 3 new resolver tests.
+- `App.svelte` derives `effectiveQueueItems` / `effectiveLibraryItems` / `effectiveFavoriteItems` from the shell panel props (core behind the flag, legacy-identical otherwise) and resolves `livePlayingTrack`, the chat now-playing link, `hasCollectionItems`, the player-bar favorite fallback, and both Oda activators against them. Play counts stay legacy-bound until a core play-count command exists (documented inline).
+- `main-window-runtime.ts` artwork snapshot resolves against the shell panel props instead of the legacy stores, so displayed/details artwork read fresh catalog-joined metadata flag-on.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/main-window-presentation.test.ts`: 1 file / 17 passed (incl. the 3 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new seam, no legacy-store imports).
+
+Deliberate limits: shell `sync` inputs and host-state publishing stay legacy-fed (shell merges core internally; host catalog remains legacy until the multiplayer cutover); legacy `upNext` prune stays legacy-bound (core up-next is separate); restoration/video-pending lookups stay legacy-bound (transport-adjacent, needs its own slice); toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (Now Playing/lyrics/artwork/chat/Oda follow core rows with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-second slice — main window feeds its own catalog snapshot (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (shell feed driver plus unit coverage; legacy default feed untouched). Audit finding: nothing in the main realm ever issued a catalog query — only the inspector queries from its own realm — so behind the flag the main library/favorites panels, now-playing facts, playing highlight, and catalog-joined appends were all starved (the unit suites inject snapshots directly, which hid it). The shell now keeps its own snapshot fed.

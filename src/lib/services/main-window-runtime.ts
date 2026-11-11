@@ -543,8 +543,17 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
     prepareFileAccess: filesystem.prepareFileAccess
   });
   const artworkPresentation = createArtworkPresentationController({
+    // Effective-feed snapshot: the shell props already prefer live core rows
+    // behind the flag and mirror the legacy collections otherwise, so artwork
+    // and details read fresh catalog-joined metadata flag-on while staying
+    // identical flag-off.
     resolveTrackSnapshot: (track) =>
-      resolveTrackSnapshot(track, deps.getSelectedItem(), state.queueItems, state.libraryItems),
+      resolveTrackSnapshot(
+        track,
+        deps.getSelectedItem(),
+        state.workspaceShellState.queuePanelProps.items,
+        state.workspaceShellState.libraryPanelProps.items
+      ),
     isPlaybackDetailsPending: (trackId) =>
       state.playbackCommandsState?.pendingPlaybackTrackId === trackId
       || state.playingTrack?.id === trackId,

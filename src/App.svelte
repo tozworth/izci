@@ -27,8 +27,7 @@
     type AppBackdropPresentation
   } from '$lib/services/app-backdrops';
   import {
-    hasSameTrackMetadata,
-    resolveTrackSnapshot
+    hasSameTrackMetadata
   } from '$lib/services/artwork-presentation';
   import { FILE_INPUT_ACCEPT } from '$lib/services/import-controller';
   import {
@@ -102,6 +101,7 @@
     resolveClientPlayback,
     resolveClientSelections,
     resolveClientSelectedItems,
+    resolveEffectiveLivePlayingTrack,
     resolveEffectiveSelectedItem,
     resolveLyricsPresentation,
     resolveMultiplayerDialogPresentation,
@@ -524,6 +524,14 @@
       $view.selectedFavoriteItem
     );
   $: playingTrack = isMultiplayerClient ? multiplayerState.remotePlayback.track : localPlayingTrack;
+  // Effective shell collections: the panel props already prefer live core rows
+  // behind the flag and mirror the legacy stores otherwise, so these read core
+  // flag-on while staying identical flag-off. All shell chrome below (live
+  // snapshot, chat link, has-items, Oda activation) resolves against them.
+  // Play counts stay legacy-bound until a core play-count command exists.
+  $: effectiveQueueItems = $workspaceShellStore.queuePanelProps.items;
+  $: effectiveLibraryItems = $workspaceShellStore.libraryPanelProps.items;
+  $: effectiveFavoriteItems = $workspaceShellStore.libraryPanelProps.favoriteItems ?? favoriteItems;
   $: if (!isMultiplayerClient && queueItems.length > 0) {
     upNext.prune(queueItems.map((item) => item.id));
   }
@@ -611,13 +619,13 @@
     $workspaceShellStore.activeCollection === 'library'
       ? $libraryViewSettings.activeView === 'favorites' ? selectedFavoriteItem : selectedLibraryItem
       : selectedTrackItem;
-  $: livePlayingTrack = resolveTrackSnapshot(playingTrack, selectedItem, queueItems, libraryItems);
+  $: livePlayingTrack = resolveEffectiveLivePlayingTrack(playingTrack, selectedItem, effectiveQueueItems, effectiveLibraryItems);
   $: if (isMultiplayerClient && multiplayerState.hostProtocol && livePlayingTrack) multiplayerSession.requestTrackInfo(livePlayingTrack.id);
   $: if (isMultiplayerClient && multiplayerState.hostProtocol && selectedItem) multiplayerSession.requestTrackInfo(selectedItem.id);
   $: chatNowPlayingTrack = resolveMultiplayerChatTrackLink(livePlayingTrack, [
-    { collection: 'queue', items: queueItems },
-    { collection: 'library', items: libraryItems },
-    { collection: 'favorites', items: favoriteItems }
+    { collection: 'queue', items: effectiveQueueItems },
+    { collection: 'library', items: effectiveLibraryItems },
+    { collection: 'favorites', items: effectiveFavoriteItems }
   ]);
   $: miniPlayerTrack.set(livePlayingTrack);
   $: miniPlayerSelectedTrack.set(selectedTrackItem);
@@ -884,7 +892,7 @@
   // the desktop Library view (favorites/ratings/...) the user left selected.
   // Returns the effective track so Oda can route to the right presentation.
   async function activateOdaLibraryTrack(id: string): Promise<TrackItem | null> {
-    const track = libraryItems.find((item) => item.id === id) ?? null;
+    const track = effectiveLibraryItems.find((item) => item.id === id) ?? null;
     if (isFreeplayClient) {
       freeplayActions.addToFreeplayQueue([id]);
       multiplayerController.activateTrack('queue', id);
@@ -896,7 +904,7 @@
   }
 
   async function activateOdaQueueTrack(id: string): Promise<TrackItem | null> {
-    const track = queueItems.find((item) => item.id === id) ?? null;
+    const track = effectiveQueueItems.find((item) => item.id === id) ?? null;
     if (multiplayerController.activateTrack('queue', id)) return track;
     await playbackCommands.activateQueueTrack(id);
     return track;
@@ -1365,10 +1373,10 @@
       backdropEffect={$appearanceSettings.backdropZones.player}
       backdropArtworkSettings={$appearanceSettings.backdropZoneArtwork.player}
       artworkBackgroundBright={backdropPresentation.artworkBackgroundBrightByZone.player}
-      hasCollectionItems={queueItems.length > 0 || libraryItems.length > 0 || favoriteItems.length > 0}
+      hasCollectionItems={effectiveQueueItems.length > 0 || effectiveLibraryItems.length > 0 || effectiveFavoriteItems.length > 0}
       {collectionsReady}
       showFavoriteToggle={!isMultiplayerClient && $trackSettings.showFavoriteToggleInPlayerBar}
-      favorite={favoriteTargetTrack ? ($workspaceShellStore.playingCoreFacts?.favorite ?? favoritesHaveAllTracks(favoriteItems, [favoriteTargetTrack])) : false}
+      favorite={favoriteTargetTrack ? ($workspaceShellStore.playingCoreFacts?.favorite ?? favoritesHaveAllTracks(effectiveFavoriteItems, [favoriteTargetTrack])) : false}
       ratingsEnabled={!isMultiplayerClient && $trackSettings.enableRatings}
       rating={$workspaceShellStore.playingCoreFacts?.rating ?? favoriteTargetTrack?.rating ?? 0}
       showRafToggle={$playbackSettings.enableRaf && $playbackSettings.showRafToggleInPlayerBar}

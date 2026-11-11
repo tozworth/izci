@@ -3,6 +3,7 @@ import {
   resolveClientCollections,
   resolveClientPlayback,
   resolveClientSelections,
+  resolveEffectiveLivePlayingTrack,
   resolveEffectiveSelectedItem
 } from './main-window-presentation';
 import { EMPTY_PLAYBACK } from './multiplayer-types';
@@ -253,5 +254,35 @@ describe('resolveEffectiveSelectedItem', () => {
 
   it('resolves to null when a fully core-driven selection has no matching row', () => {
     expect(resolveEffectiveSelectedItem(items, ['libzci-occurrence-9'], isCore, fallback)).toBeNull();
+  });
+});
+
+describe('resolveEffectiveLivePlayingTrack', () => {
+  const playing = track('libzci-occurrence-1');
+  const shellQueue = [track('libzci-occurrence-1'), track('libzci-occurrence-2')];
+  const shellLibrary = [track('libzci-media-7')];
+
+  it('prefers the selected snapshot when it matches the playing id', () => {
+    const selected = { ...track('libzci-occurrence-1'), name: 'fresh.mp3' };
+    expect(resolveEffectiveLivePlayingTrack(playing, selected, shellQueue, shellLibrary)).toBe(
+      selected
+    );
+  });
+
+  it('resolves queue rows before library rows before the transport fallback', () => {
+    expect(resolveEffectiveLivePlayingTrack(playing, track('other'), shellQueue, shellLibrary)).toEqual(
+      track('libzci-occurrence-1')
+    );
+    const libraryPlaying = track('libzci-media-7');
+    expect(
+      resolveEffectiveLivePlayingTrack(libraryPlaying, track('other'), shellQueue, shellLibrary)
+    ).toEqual(track('libzci-media-7'));
+    expect(
+      resolveEffectiveLivePlayingTrack(track('legacy-9'), track('other'), shellQueue, shellLibrary)
+    ).toEqual(track('legacy-9'));
+  });
+
+  it('returns null without a playing track', () => {
+    expect(resolveEffectiveLivePlayingTrack(null, track('other'), shellQueue, shellLibrary)).toBeNull();
   });
 });

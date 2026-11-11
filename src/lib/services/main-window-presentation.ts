@@ -227,6 +227,39 @@ export function resolveEffectiveSelectedItem(
   return fallback;
 }
 
+/**
+ * Resolve the live playing snapshot against the effective panel feed.
+ *
+ * The workspace shell already serves core rows behind the flag and mirrors
+ * the legacy collections otherwise, so the panel props are the feed of
+ * record. A core-driven playing track resolves against those props first
+ * (selected snapshot wins when it matches, then the queue feed, then the
+ * library feed) so Now Playing / lyrics / artwork / video theater all read
+ * the freshest catalog-joined metadata. Anything else falls back to the
+ * transport track untouched, which keeps flag-off identical by construction
+ * (shell props mirror the legacy stores there).
+ */
+export function resolveEffectiveLivePlayingTrack(
+  playingTrack: TrackItem | null,
+  selectedItem: TrackItem | null,
+  shellQueueItems: TrackItem[],
+  shellLibraryItems: TrackItem[]
+): TrackItem | null {
+  if (!playingTrack) {
+    return null;
+  }
+
+  if (selectedItem?.id === playingTrack.id) {
+    return selectedItem;
+  }
+
+  return (
+    shellQueueItems.find((item) => item.id === playingTrack.id) ??
+    shellLibraryItems.find((item) => item.id === playingTrack.id) ??
+    playingTrack
+  );
+}
+
 // ── Client playback ──────────────────────────────────────────────────────
 
 interface ClientPlaybackLocal {
