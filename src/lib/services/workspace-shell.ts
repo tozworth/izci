@@ -39,6 +39,11 @@ import type {
 import { WORKSPACE_PANEL_IDS } from '$lib/types';
 import { getOtherWorkspaceCollection } from '$lib/services/workspace-actions';
 import { moveDockTab } from '$lib/services/dock-layout';
+import {
+  getFlaggedProfileStore,
+  onFlaggedBindingChange
+} from '$lib/services/libzci/flagged-binding';
+import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
 
 type TrackCollectionStore = typeof queueStore;
 
@@ -417,6 +422,12 @@ export function createWorkspaceShellController({
   let savedPanelState = workspacePanelState.getSnapshot();
   let resizeState: PanelResizeState | null = null;
   let lastInputs: WorkspaceShellInputs | null = null;
+  // Flag-gated core queue feed (A2 shell cutover, part 1: read). Non-null
+  // while a live profile binding publishes queue snapshots; the panel then
+  // renders core rows instead of the legacy queue. Multiplayer clients keep
+  // their remote feed through the `readOnly` gate below.
+  let coreQueueItems: TrackItem[] | null = null;
+  let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
   const store = writable(state);
@@ -554,7 +565,7 @@ export function createWorkspaceShellController({
       ),
       workspaceTabs: buildWorkspaceTabs(savedPanelState),
       queuePanelProps: {
-        items: lastInputs.queueItems,
+        items: lastInputs.readOnly || coreQueueItems === null ? lastInputs.queueItems : coreQueueItems,
         selectedIds: lastInputs.queueSelectionIds,
         keyboardActive: savedPanelState.activeCollection === 'queue',
         playingId: lastInputs.playingTrackId,
@@ -602,6 +613,33 @@ export function createWorkspaceShellController({
     }
 
     applySavedPanelState(value);
+  });
+
+  function attachFlaggedQueueFeed(): void {
+    if (unsubscribeFlaggedQueue) {
+      unsubscribeFlaggedQueue();
+      unsubscribeFlaggedQueue = null;
+    }
+    const store = getFlaggedProfileStore();
+    if (!store) {
+      if (coreQueueItems !== null) {
+        coreQueueItems = null;
+        recomputeDerivedState();
+      }
+      return;
+    }
+    unsubscribeFlaggedQueue = store.observation.subscribe((observation) => {
+      // No queue snapshot yet: keep the legacy feed until the first one
+      // lands (an empty core queue maps to empty items, never legacy).
+      const next = observation.queue ? toQueuePanelItems(observation.queue.rows) : null;
+      coreQueueItems = next;
+      recomputeDerivedState();
+    });
+  }
+
+  attachFlaggedQueueFeed();
+  const detachFlaggedQueueFeed = onFlaggedBindingChange(() => {
+    attachFlaggedQueueFeed();
   });
 
   return {
@@ -887,6 +925,8 @@ export function createWorkspaceShellController({
     destroy(): void {
       unsubscribePanelLayout();
       unsubscribePanelState();
+      if (unsubscribeFlaggedQueue) unsubscribeFlaggedQueue();
+      detachFlaggedQueueFeed();
     }
   };
 }

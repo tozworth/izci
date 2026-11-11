@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-first slice — main queue panel shows and plays the core queue
+
+Status: **implemented; full matrix + headless panel evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice starts the A2f shell cutover with single-realm means: behind the flag, the main-window Queue tab renders the live core queue (part 1: read + activate) instead of the empty legacy queue, while selection/search/DnD/context actions stay legacy-bound until the actions slice follows.
+
+- New `queue-panel-feed.ts` pure mapper (joined core rows to skeletal display `TrackItem`s with stable `libzci-occurrence-<id>` ids shared with the transport adapter, centrally inferred extension/kind with a `stream` fallback that fails loudly through the failure policy, canonical display path; sizes/durations read zero until the facade owns richer facts) with 4 tests. New `parseCoreDrivenTrackId` on the id-owning adapter with 1 test (strict positive integers, no leading zeros).
+- `workspace-shell.ts` subscribes the flagged observation and prefers the core feed for `queuePanelProps.items` (multiplayer clients keep their remote feed through the existing `readOnly` gate; no snapshot yet or binding loss falls back to legacy; an empty core queue shows empty, never legacy) with 5 tests. `playingId` already arrives core-correct through the controller track, so the marker follows with no extra wiring.
+- `playback-commands.ts` `activateQueueTrack` routes core ids to `playFlaggedOccurrence` (failures report visibly, never throw out of the UI dispatch; flag off keeps the silent legacy miss) with 3 tests in the mocking core suite.
+- Battery: new `panel-queue-lists-core` (tab lists 3 core rows), `panel-queue-activate` (double-click plays #1 with zero legacy touches), `panel-queue-marks-current` (marker follows the advance to #2) sections; the activate choreography reuses the existing paired-click convergence, so downstream sections are unaffected.
+- Deliberate limits: remove/move/shuffle/clear/queue-next/context actions on main-panel rows stay legacy-bound (documented papel cuts for the actions slice); up-next panel and Library stay legacy-fed.
+- Round note: one full-battery run stalled at the pre-existing `queue-checkpoint` Live wait after all three new sections had passed; a fresh-port re-run went SMOKE PASS with zero code changes.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5431; Rust 1.98.1/MSVC + Emscripten 4.0.10 per the recipes):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 348 files / 2,145 passed (incl. the 13 new panel-slice tests); `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,673.56 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-8 sections plus `panel-queue-lists-core`, `panel-queue-activate`, `panel-queue-marks-current`, and a clean console.
+
 ## 2026-11-11: A2 two-hundredth slice — complete module playback-settings adoption
 
 Status: **implemented; full matrix + headless module transport evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + pure seam only; both providers already accept every control sent here). This slice forwards the last unforwarded playback knobs so every user-facing setting now reaches the engine except the documented DSP gaps (stream playback-rate, Hively tempo/pitch, stereo separation/pan): Hively modules finally receive the interpolation filter (both providers advertise the control and accept it — the shell seam just never sent it), and module loads carry the live ReplayGain console mode instead of hardcoded `off` (tagless modules resolve to unity via the missing-gain path, so no audible default changes; tagged modules follow settings like streams).

@@ -70,6 +70,20 @@ export function isCoreDrivenTrackId(id: unknown): id is string {
 }
 
 /**
+ * Parse a core-driven track/panel id back to its queue occurrence (`null`
+ * for foreign ids). Occurrence ids are positive safe integers without
+ * leading zeros (mirrors the adapter default); the core validates them again
+ * on post, so this stays a syntactic gate for routing display actions.
+ */
+export function parseCoreDrivenTrackId(id: unknown): number | null {
+  if (typeof id !== 'string' || !id.startsWith(CORE_DRIVEN_TRACK_ID_PREFIX)) return null;
+  const raw = id.slice(CORE_DRIVEN_TRACK_ID_PREFIX.length);
+  if (!/^[1-9][0-9]*$/.test(raw)) return null;
+  const occurrence = Number(raw);
+  return Number.isSafeInteger(occurrence) ? occurrence : null;
+}
+
+/**
  * Build the `TrackItem` + load options for `playerController.load` from a
  * resolved queue load. Throws for unplayable kinds.
  */

@@ -3,7 +3,8 @@ import type { ResolvedQueuePlayback } from './queue-playback';
 import {
   buildTrackItemForPlayback,
   CORE_DRIVEN_TRACK_ID_PREFIX,
-  isCoreDrivenTrackId
+  isCoreDrivenTrackId,
+  parseCoreDrivenTrackId
 } from './queue-track-adapter';
 
 function resolved(overrides: Partial<ResolvedQueuePlayback> = {}): ResolvedQueuePlayback {
@@ -88,5 +89,19 @@ describe('queue-load to TrackItem playback adapter', () => {
     expect(isCoreDrivenTrackId('')).toBe(false);
     expect(isCoreDrivenTrackId(null)).toBe(false);
     expect(isCoreDrivenTrackId(undefined)).toBe(false);
+  });
+
+  it('parses core-driven ids back to occurrences for display routing', () => {
+    expect(parseCoreDrivenTrackId('libzci-occurrence-3')).toBe(3);
+    expect(parseCoreDrivenTrackId('libzci-occurrence-9007199254740991')).toBe(9007199254740991);
+    expect(parseCoreDrivenTrackId('queue-track-3')).toBeNull();
+    expect(parseCoreDrivenTrackId('libzci-occurrence-0')).toBeNull();
+    expect(parseCoreDrivenTrackId('libzci-occurrence-007')).toBeNull();
+    expect(parseCoreDrivenTrackId('libzci-occurrence-')).toBeNull();
+    expect(parseCoreDrivenTrackId('libzci-occurrence-1.5')).toBeNull();
+    expect(parseCoreDrivenTrackId('libzci-occurrence-abc')).toBeNull();
+    expect(parseCoreDrivenTrackId('')).toBeNull();
+    expect(parseCoreDrivenTrackId(null)).toBeNull();
+    expect(parseCoreDrivenTrackId(undefined)).toBeNull();
   });
 });

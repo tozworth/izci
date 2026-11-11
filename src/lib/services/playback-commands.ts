@@ -19,8 +19,8 @@ import {
 } from '$lib/utils/files';
 import { prepareImportedFiles } from '$lib/services/file-verification';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
-import { isCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
-import { nextFlaggedTrack, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
+import { isCoreDrivenTrackId, parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { nextFlaggedTrack, playFlaggedOccurrence, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
 import { videoSettings } from '$lib/stores/video-settings';
 import { imageSession } from './image-session';
 import type { AbLoopRange } from '$lib/services/ab-loop';
@@ -306,6 +306,23 @@ export function createPlaybackCommandsController({
   }
 
   async function activateQueueTrack(id: string): Promise<void> {
+    const coreOccurrence = parseCoreDrivenTrackId(id);
+    if (coreOccurrence !== null && getFlaggedProfileStore() !== null) {
+      // Main-window queue panel under the flag renders core rows with
+      // occurrence ids (see `queue-panel-feed.ts`): activation plays the
+      // occurrence through core instead of resolving a legacy track (which
+      // would miss and stay silent). Failures report visibly and never throw
+      // out of the UI dispatch.
+      logDebug('playback', 'Queue track activation (core occurrence)', { id, occurrence: coreOccurrence });
+      try {
+        await playFlaggedOccurrence(coreOccurrence);
+      } catch (error) {
+        playerController.reportError(
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+      return;
+    }
     const track = getTrackById('queue', id);
 
     if (!track) {

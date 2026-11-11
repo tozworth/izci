@@ -6,11 +6,13 @@ const coreMocks = vi.hoisted(() => ({
     play: vi.fn(),
     pause: vi.fn(),
     seek: vi.fn(),
+    reportError: vi.fn(),
     currentTrack: undefined as unknown
   },
   flaggedStore: null as unknown,
   previousFlagged: vi.fn(async () => undefined),
-  nextFlagged: vi.fn(async () => undefined)
+  nextFlagged: vi.fn(async () => undefined),
+  playFlagged: vi.fn(async () => undefined)
 }));
 
 vi.mock('$lib/services/player-controller', () => ({
@@ -23,7 +25,8 @@ vi.mock('$lib/services/libzci/flagged-binding', () => ({
 
 vi.mock('$lib/services/libzci/flagged-queue', () => ({
   previousFlaggedTrack: coreMocks.previousFlagged,
-  nextFlaggedTrack: coreMocks.nextFlagged
+  nextFlaggedTrack: coreMocks.nextFlagged,
+  playFlaggedOccurrence: coreMocks.playFlagged
 }));
 
 vi.mock('$lib/stores/queue', () => ({
@@ -154,5 +157,33 @@ describe('core-driven transport actions', () => {
     expect(coreMocks.previousFlagged).toHaveBeenCalledTimes(1);
     controller.pause();
     expect(coreMocks.player.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('activates core occurrences from the main queue panel through the flagged queue', async () => {
+    coreMocks.flaggedStore = {};
+    const controller = commands();
+    await controller.activateQueueTrack('libzci-occurrence-3');
+    expect(coreMocks.playFlagged).toHaveBeenCalledTimes(1);
+    expect(coreMocks.playFlagged).toHaveBeenCalledWith(3);
+  });
+
+  it('leaves legacy activation untouched without the flag', async () => {
+    coreMocks.flaggedStore = null;
+    const controller = commands();
+    // Unknown to the legacy queue (getTrackById returns null in this
+    // harness): silent, like any other unresolvable activation.
+    await controller.activateQueueTrack('libzci-occurrence-3');
+    expect(coreMocks.playFlagged).not.toHaveBeenCalled();
+    await controller.activateQueueTrack('legacy-1');
+    expect(coreMocks.playFlagged).not.toHaveBeenCalled();
+  });
+
+  it('reports core activation failures visibly instead of throwing', async () => {
+    coreMocks.flaggedStore = {};
+    coreMocks.playFlagged.mockRejectedValueOnce(new Error('owner unreachable'));
+    const controller = commands();
+    await expect(controller.activateQueueTrack('libzci-occurrence-3')).resolves.toBeUndefined();
+    expect(coreMocks.playFlagged).toHaveBeenCalledTimes(1);
+    expect(coreMocks.player.reportError).toHaveBeenCalledTimes(1);
   });
 });

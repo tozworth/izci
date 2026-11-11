@@ -1,10 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writable } from 'svelte/store';
 import { createWorkspaceShellController } from './workspace-shell';
 import { workspacePanelState } from '$lib/stores/workspace-panel-state';
 import { normalizePlaybackSettings } from '$lib/stores/playback-settings';
-import type { WorkspaceTabFocusMode } from '$lib/types';
+import {
+  closeFlaggedBinding,
+  getFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from '$lib/services/libzci/flagged-binding';
+import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
+import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
+import type { TrackItem, WorkspaceTabFocusMode } from '$lib/types';
 
-afterEach(() => workspacePanelState.reset());
+afterEach(() => {
+  workspacePanelState.reset();
+  closeFlaggedBinding('test teardown');
+});
 
 describe('Queue focus on track change', () => {
   it.each<{
@@ -67,8 +79,7 @@ describe('Queue focus on track change', () => {
   });
 });
 
-describe('Visualizer docking', () => {
-  it('opens, moves, closes, and reopens in the remembered panel without changing the collection', () => {
+describe('Visualizer docking', () => {  it('opens, moves, closes, and reopens in the remembered panel without changing the collection', () => {
     const shell = createWorkspaceShellController({ getQueueContextActions: () => [], getLibraryContextActions: () => [] });
     shell.sync({
       innerWidth: 1600, queueItems: [], libraryItems: [], favoriteItems: [], collectionsReady: true,
@@ -88,6 +99,128 @@ describe('Visualizer docking', () => {
       expect(workspacePanelState.getSnapshot().panels.right).toEqual(['visualizer']);
       expect(shell.getSnapshot().activeWorkspaceTab).toBe('visualizer');
       expect(shell.getSnapshot().activeCollection).toBe('queue');
+    } finally {
+      shell.destroy();
+    }
+  });
+});
+
+describe('Flag-gated core queue panel feed', () => {
+  function row(occurrenceId: number, title: string, isCurrent: boolean): QueueSnapshotRow {
+    return {
+      occurrenceId,
+      title,
+      displayPath: title,
+      restorable: false,
+      source: null,
+      subsong: null,
+      isCurrent
+    };
+  }
+
+  function observation(rows: QueueSnapshotRow[]): CoreProfileObservation {
+    return {
+      queue: {
+        revision: 7,
+        catalogRevision: 3,
+        rows,
+        currentId: rows.find((candidate) => candidate.isCurrent)?.occurrenceId ?? null,
+        upNext: [],
+        positionSeconds: 0,
+        settings: null
+      },
+      catalog: null,
+      access: 'granted',
+      scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+    };
+  }
+
+  function legacyTrack(id: string): TrackItem {
+    return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 100, lastModified: 1 };
+  }
+
+  function bind(rows: QueueSnapshotRow[]) {
+    const store = { observation: writable(observation(rows)) };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    return store;
+  }
+
+  function syncShell(shell: ReturnType<typeof createWorkspaceShellController>, items: TrackItem[], readOnly = false): void {
+    shell.sync({
+      innerWidth: 1600, queueItems: items, libraryItems: [], favoriteItems: [], collectionsReady: true,
+      queueSelectionIds: [], librarySelectionIds: [], librarySelectionAnchorId: null,
+      favoriteSelectionIds: [], favoriteSelectionAnchorId: null, favoritePlayingId: null,
+      playingTrackId: null, shuffleEnabled: false, repeatMode: 'off', keepEmptyWorkspacePanelsOpen: false,
+      readOnly
+    });
+  }
+
+  function createShell() {
+    return createWorkspaceShellController({ getQueueContextActions: () => [], getLibraryContextActions: () => [] });
+  }
+
+  it('shows legacy queue items while the flag is off', () => {
+    expect(getFlaggedBinding()).toBeNull();
+    const shell = createShell();
+    try {
+      syncShell(shell, [legacyTrack('legacy-1')]);
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['legacy-1']);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('shows core rows once a live binding publishes', () => {
+    const store = bind([row(1, 'one.mp3', false), row(2, 'two.ogg', true)]);
+    const shell = createShell();
+    try {
+      syncShell(shell, [legacyTrack('legacy-1')]);
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => [item.id, item.name])).toEqual([
+        ['libzci-occurrence-1', 'one.mp3'],
+        ['libzci-occurrence-2', 'two.ogg']
+      ]);
+      // Live core updates flow without another sync.
+      store.observation.set(observation([row(1, 'one.mp3', false)]));
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['libzci-occurrence-1']);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('keeps an empty core queue empty instead of falling back to legacy', () => {
+    bind([row(1, 'one.mp3', false)]);
+    const shell = createShell();
+    try {
+      syncShell(shell, [legacyTrack('legacy-1')]);
+      expect(shell.getSnapshot().queuePanelProps.items).toHaveLength(1);
+      setFlaggedBinding({
+        store: { observation: writable(observation([])) }
+      } as unknown as FlaggedBinding);
+      expect(shell.getSnapshot().queuePanelProps.items).toEqual([]);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('keeps the remote feed for read-only (multiplayer client) panels', () => {
+    bind([row(1, 'one.mp3', false)]);
+    const shell = createShell();
+    try {
+      syncShell(shell, [legacyTrack('legacy-1')], true);
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['legacy-1']);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('falls back to legacy when the binding closes', () => {
+    bind([row(1, 'one.mp3', false)]);
+    const shell = createShell();
+    try {
+      syncShell(shell, [legacyTrack('legacy-1')]);
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['libzci-occurrence-1']);
+      closeFlaggedBinding('test');
+      expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['legacy-1']);
     } finally {
       shell.destroy();
     }

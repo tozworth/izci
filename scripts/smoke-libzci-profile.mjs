@@ -308,6 +308,32 @@ async function main() {
     );
     pass('queue-ingest-more', '3 occurrences');
 
+    // Main queue panel (A2 shell cutover, part 1: read + activate): the
+    // workspace Queue tab renders the live core queue behind the flag, and
+    // double-clicking a row plays it through core with no legacy touches.
+    await waitFn(page, () => document.querySelectorAll('[aria-label="Queue list"] li[data-track-id]').length >= 3, null, 90000);
+    pass('panel-queue-lists-core', 'workspace Queue tab lists 3 core rows');
+    const panelIds = await readQueueIds();
+    await page.locator('[aria-label="Queue list"] li[data-track-id="libzci-occurrence-1"] [data-track-row-button]').first().dblclick({ timeout: 15000 });
+    await waitFn(
+      options,
+      (ids) => {
+        const h2s = [...document.querySelectorAll('h2')];
+        const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+        let node = q?.nextElementSibling;
+        while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+        if (!node || ids.length < 1) return false;
+        const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+          el.textContent?.includes('(current)')
+        );
+        if (!li) return false;
+        const match = /#(\d+)/.exec(li.textContent ?? '');
+        return match !== null && Number(match[1]) === ids[0];
+      },
+      panelIds
+    );
+    pass('panel-queue-activate', `double-click plays #${panelIds[0]} through core`);
+
     // Play the first two rows in turn and settle on row two: ingest-select
     // may already hold either one, so the pair guarantees an occurrence
     // change (and an executor run) with a known landing row.
@@ -336,6 +362,20 @@ async function main() {
       playedIds
     );
     pass('queue-play', `current → #${playedIds[1]}`);
+
+    // The workspace marker follows the same core current through the panel feed.
+    await waitFn(
+      page,
+      (ids) => {
+        const marked = [...document.querySelectorAll('[aria-label="Queue list"] li.playing')];
+        return (
+          marked.length === 1 &&
+          marked[0].getAttribute('data-track-id') === `libzci-occurrence-${ids[1]}`
+        );
+      },
+      playedIds
+    );
+    pass('panel-queue-marks-current', `workspace marks #${playedIds[1]} playing`);
 
     // Core loop: the executor materialized the played occurrence into the
     // main transport, whose checkpoints move Live with zero legacy touches
