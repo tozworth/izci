@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogAppendSources, catalogSourceForRow, mediaIdsForOccurrences, playingFactsForOccurrence } from './catalog-source';
+import { catalogAppendSources, catalogSourceForRow, mediaIdsForOccurrences, playingFactsForOccurrence, resolveCoreMediaIdForTrackId } from './catalog-source';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 import type { QueueSnapshotRow } from './queue-snapshot';
 
@@ -108,5 +108,15 @@ describe('catalog source mapping', () => {
     expect(playingFactsForOccurrence(queueRows, catalogRows, 99)).toBeNull();
     expect(playingFactsForOccurrence(queueRows, null, 10)).toBeNull();
     expect(playingFactsForOccurrence(null, catalogRows, 10)).toBeNull();
+  });
+
+  it('resolves any panel track id to its catalog media', () => {
+    const queueRows = [queueRow(10, 'key-1')];
+    const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1' })];
+    expect(resolveCoreMediaIdForTrackId('libzci-media-1', null, null)).toBe(1);
+    expect(resolveCoreMediaIdForTrackId('libzci-occurrence-10', queueRows, catalogRows)).toBe(1);
+    expect(resolveCoreMediaIdForTrackId('libzci-occurrence-11', queueRows, catalogRows)).toBeNull();
+    expect(resolveCoreMediaIdForTrackId('libzci-occurrence-10', null, catalogRows)).toBeNull();
+    expect(resolveCoreMediaIdForTrackId('legacy-9', queueRows, catalogRows)).toBeNull();
   });
 });

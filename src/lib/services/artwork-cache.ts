@@ -3,9 +3,7 @@ import type { TrackItem } from '$lib/types';
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './libzci/flagged-binding';
 import { queryFlaggedArtwork } from './libzci/flagged-details';
-import { mediaIdsForOccurrences } from './libzci/catalog-source';
-import type { CatalogSnapshotRow } from './libzci/catalog-snapshot';
-import type { QueueSnapshotRow } from './libzci/queue-snapshot';
+import { resolveCoreMediaIdForTrackId } from './libzci/catalog-source';
 import { parseCoreMediaId } from './libzci/library-panel-feed';
 import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
 import type { CoreEncodedArtwork } from './libzci/artwork-job';
@@ -63,31 +61,6 @@ export function getArtworkRenditionKey(assetId: string, maxEdge: number): string
 }
 
 /**
- * Resolve a track id to its core catalog media id (`null` for legacy ids and
- * unmapped occurrences). Library rows carry the id directly; queue rows join
- * occurrence -> source key -> catalog media. Pure: no stores, no posting.
- */
-export function resolveCoreThumbnailMedia(
-  id: unknown,
-  queueRows: QueueSnapshotRow[] | null | undefined,
-  catalogRows: CatalogSnapshotRow[] | null | undefined
-): number | null {
-  const direct = parseCoreMediaId(id);
-
-  if (direct !== null) {
-    return direct;
-  }
-
-  const occurrence = parseCoreDrivenTrackId(id);
-
-  if (occurrence === null) {
-    return null;
-  }
-
-  return mediaIdsForOccurrences(queueRows, catalogRows, [occurrence])?.[0] ?? null;
-}
-
-/**
  * Map validated core artwork bytes to a Blob (`null` for empty payloads).
  * Pure: lets the byte mapping stay pinned without canvas or storage.
  */
@@ -120,7 +93,7 @@ async function loadCoreArtworkSource(track: TrackItem): Promise<{ blob: Blob } |
   }
 
   const observation = get(store.observation);
-  const media = resolveCoreThumbnailMedia(
+  const media = resolveCoreMediaIdForTrackId(
     track.id,
     observation.queue?.rows ?? null,
     observation.catalog?.rows ?? null

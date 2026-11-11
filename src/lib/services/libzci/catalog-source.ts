@@ -1,6 +1,8 @@
 import { validateSourceReference, type CoreSourceReference } from './source-reference';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 import type { QueueSnapshotRow } from './queue-snapshot';
+import { parseCoreMediaId } from './library-panel-feed';
+import { parseCoreDrivenTrackId } from './queue-track-adapter';
 
 /**
  * Catalog source mapping for queue-building (A2 library/favorites
@@ -73,6 +75,33 @@ export function mediaIdsForOccurrences(
     mediaIds.push(media);
   }
   return mediaIds.length > 0 ? mediaIds : null;
+}
+
+/**
+ * Resolve any panel track id to its catalog media id (`null` for legacy ids
+ * and unmapped occurrences). Library rows carry the id directly; queue rows
+ * join occurrence -> source key -> media. Single choke point for core content
+ * reads (lyrics, artwork, thumbnails) so future callers cannot drift on join
+ * order. Pure: no stores, no posting.
+ */
+export function resolveCoreMediaIdForTrackId(
+  id: unknown,
+  queueRows: QueueSnapshotRow[] | null | undefined,
+  catalogRows: CatalogSnapshotRow[] | null | undefined
+): number | null {
+  const direct = parseCoreMediaId(id);
+
+  if (direct !== null) {
+    return direct;
+  }
+
+  const occurrence = parseCoreDrivenTrackId(id);
+
+  if (occurrence === null) {
+    return null;
+  }
+
+  return mediaIdsForOccurrences(queueRows, catalogRows, [occurrence])?.[0] ?? null;
 }
 
 /**

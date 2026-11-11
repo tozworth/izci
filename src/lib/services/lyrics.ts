@@ -5,9 +5,7 @@ import type { TrackItem } from '$lib/types';
 import { resolveTrackFile } from './file-access';
 import { getFlaggedProfileStore } from './libzci/flagged-binding';
 import { queryFlaggedLyrics } from './libzci/flagged-details';
-import { mediaIdsForOccurrences } from './libzci/catalog-source';
-import { parseCoreMediaId } from './libzci/library-panel-feed';
-import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
+import { resolveCoreMediaIdForTrackId } from './libzci/catalog-source';
 
 interface TimedLyricLine {
   time: number;
@@ -231,8 +229,12 @@ async function tryLoadCoreTrackLyrics(track: TrackItem): Promise<LoadedLyrics | 
     return null;
   }
 
-  const direct = parseCoreMediaId(track.id);
-  const media = direct ?? mediaIdForCoreOccurrence(track.id, store);
+  const observation = get(store.observation);
+  const media = resolveCoreMediaIdForTrackId(
+    track.id,
+    observation.queue?.rows ?? null,
+    observation.catalog?.rows ?? null
+  );
 
   if (media === null) {
     return null;
@@ -253,24 +255,6 @@ async function tryLoadCoreTrackLyrics(track: TrackItem): Promise<LoadedLyrics | 
   }
 
   return { raw: document.raw, lines, source: 'embedded-metadata' };
-}
-
-function mediaIdForCoreOccurrence(
-  id: string,
-  store: NonNullable<ReturnType<typeof getFlaggedProfileStore>>
-): number | null {
-  const occurrence = parseCoreDrivenTrackId(id);
-
-  if (occurrence === null) {
-    return null;
-  }
-
-  const observation = get(store.observation);
-  return (
-    mediaIdsForOccurrences(observation.queue?.rows ?? null, observation.catalog?.rows ?? null, [
-      occurrence
-    ])?.[0] ?? null
-  );
 }
 
 async function loadTrackLyricsUncached(track: TrackItem): Promise<LoadedLyrics | null> {

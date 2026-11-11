@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import { resolveTrackFile } from './file-access';
 import { getFlaggedProfileStore } from './libzci/flagged-binding';
 import { queryFlaggedArtwork } from './libzci/flagged-details';
-import { mediaIdsForOccurrences } from './libzci/catalog-source';
+import { resolveCoreMediaIdForTrackId } from './libzci/catalog-source';
 import { parseCoreMediaId } from './libzci/library-panel-feed';
 import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
 
@@ -176,25 +176,15 @@ async function tryLoadCoreTrackArtwork(track: TrackItem): Promise<LoadedStreamAr
     return null;
   }
 
-  const direct = parseCoreMediaId(track.id);
-  let media = direct;
+  const observation = get(store.observation);
+  const media = resolveCoreMediaIdForTrackId(
+    track.id,
+    observation.queue?.rows ?? null,
+    observation.catalog?.rows ?? null
+  );
 
   if (media === null) {
-    const occurrence = parseCoreDrivenTrackId(track.id);
-
-    if (occurrence === null) {
-      return null;
-    }
-
-    const observation = get(store.observation);
-    media =
-      mediaIdsForOccurrences(observation.queue?.rows ?? null, observation.catalog?.rows ?? null, [
-        occurrence
-      ])?.[0] ?? null;
-
-    if (media === null) {
-      return null;
-    }
+    return null;
   }
 
   const artwork = await queryFlaggedArtwork(media);

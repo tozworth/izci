@@ -6,8 +6,7 @@ import {
   fitArtworkRenditionSize,
   getArtworkRenditionKey,
   getArtworkSourceFingerprint,
-  getCachedArtworkThumbnail,
-  resolveCoreThumbnailMedia
+  getCachedArtworkThumbnail
 } from './artwork-cache';
 import {
   closeFlaggedBinding,
@@ -109,18 +108,6 @@ describe('core thumbnails through the owner queries', () => {
       }
     } as unknown as FlaggedBinding);
   }
-
-  it('resolves media ids for library rows and joined occurrences', () => {
-    const queueRows = [
-      { occurrenceId: 3, source: { key: 'cap/1', kind: 'browser_handle', locator: 'cap/1', display_path: 'a.flac' } }
-    ] as never;
-    const catalogRows = [{ mediaId: 9, sourceKey: 'cap/1' }] as never;
-
-    expect(resolveCoreThumbnailMedia('libzci-media-7', null, null)).toBe(7);
-    expect(resolveCoreThumbnailMedia('libzci-occurrence-3', queueRows, catalogRows)).toBe(9);
-    expect(resolveCoreThumbnailMedia('libzci-occurrence-12', [], [])).toBeNull();
-    expect(resolveCoreThumbnailMedia('legacy-9', queueRows, catalogRows)).toBeNull();
-  });
 
   it('maps core bytes to blobs', async () => {
     const blob = coreArtworkToBlob(encodedArtwork('image/jpeg', new Uint8Array([1, 2, 3])));

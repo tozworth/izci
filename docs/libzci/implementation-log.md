@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-ninth slice — shared occurrence→media join plus full-matrix consolidation (tests-only verification)
+
+Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change. The 235th–237th content slices each grew their own copy of the occurrence→media join; this slice folds them into one tested choke point and consolidates the six-slice run (233rd–238th) with a full unit-matrix run instead of another behavior slice.
+
+- New `resolveCoreMediaIdForTrackId` in `catalog-source.ts` (direct media parse, else occurrence join through the live rows; null for legacy/unmapped) with unit coverage; `lyrics.ts`, `stream-artwork.ts`, and `artwork-cache.ts` route through it (net −27 lines, identical behavior — all three focused suites stay green unchanged).
+- Full matrix: 360 files / 2,336 passed; the only exclusion is the pre-existing environmental `multiplayer-server-integration` suite needing `go run ./izci-server`.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 360 files / 2,336 passed (stderr lines are expected test log noise; exit code 0).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: seam coverage intact, no new cycles, no legacy-store imports).
+
+Deliberate limits: no behavior change; the per-call-site doc comments stay (join contract now stated once on the shared helper); build/headless proof for the consolidated slices still awaits an authorized build/Helium round; the Rust-gated gaps (membership, play-count reset, subsongs, wire publication, persistence flip, DSP, gapless/loadouts, default flip) remain open.
+
 ## 2026-11-11: A2 two-hundred-thirty-eighth slice — queue rows carry catalog facts (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one feed join plus unit coverage; legacy default feed untouched). Behind the flag the queue table showed titles and durations while artist/album/rating/plays columns sat empty — the feed joined only durations even though the catalog publishes the rest. `toQueuePanelItems` now joins artist/album/rating/play-count/last-played by source key with the library feed's validity guards, so queue, up-next, and playing-track metadata all read the same joined facts.
