@@ -507,6 +507,13 @@ async function main() {
       { timeout: 45000, polling: 1000 }
     );
     pass('core-advance-playing', `Live ${advancedLive} → ${await readLive()}`);
+    // Core-driven transport pauses via the main PlayerControls first (facade
+    // covers libzci occurrences, not just the legacy queue). Pausing here —
+    // before the 2 s shuffle wait below — freezes the 2.5 s fixture so Ended
+    // cannot fire mid-shuffle and flip Pause back to Play.
+    await page.getByRole('button', { name: 'Pause playback', exact: true }).click({ timeout: 15000 });
+    await waitFn(page, () => !!document.querySelector('button[aria-label="Play playback"]'), null);
+    pass('transport-pause', 'core-driven transport pauses');
     // Main queue panel actions (A2 shell cutover, part 2): randomizing
     // from the workspace Queue tab shuffles the live core queue (set and
     // current preserved, mirroring the inspector proof).
@@ -548,11 +555,11 @@ async function main() {
     });
     if (panelShuffledCurrent !== panelShuffleCurrent) throw new Error('workspace Randomize moved current');
     pass('panel-queue-shuffle', 'workspace Randomize preserves set+current');
-    // Core-driven transport pauses and resumes via the main PlayerControls
-    // (facade covers libzci occurrences, not just the legacy queue).
-    await page.getByRole('button', { name: 'Pause playback', exact: true }).click({ timeout: 15000 });
-    await waitFn(page, () => !!document.querySelector('button[aria-label="Play playback"]'), null);
-    pass('transport-pause', 'core-driven transport pauses');
+    // Resume after the paused shuffle so the checkpoint/restart/seek steps
+    // below run on playing transport as before.
+    await page.getByRole('button', { name: 'Play playback', exact: true }).click({ timeout: 15000 });
+    await waitFn(page, () => !!document.querySelector('button[aria-label="Pause playback"]'), null);
+    pass('transport-resume', 'core-driven transport resumes after shuffle');
 
     // Manual checkpoint posts the reported position into the core load.
     await options.locator('p.folder-row:has(button:has-text("Checkpoint")) input[type="number"]').fill('1');

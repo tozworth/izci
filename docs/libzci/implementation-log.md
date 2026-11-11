@@ -2,6 +2,15 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 smoke-battery timing fix — pause before shuffle, full green re-run (scripts only)
+
+Status: **implemented; full matrix + SMOKE PASS (no product change)**. No persistence-default, Rust, generated-WASM, or Svelte change (scripts + log only). Fixes the deterministic `transport-pause` failure from the big session above: the 2 s post-shuffle wait crossed Ended on the 2.5 s `lyrics` fixtures, flipping Pause back to Play before the click.
+
+- Battery (`scripts/smoke-libzci-profile.mjs`): `transport-pause` now runs immediately after `core-advance-playing` (while the track is provably playing), the workspace `Randomize` shuffle runs while paused (order-only, executor silent — time frozen, no Ended race), and a new `transport-resume` step replays and re-proves Pause before the checkpoint/restart/seek sequence continues on playing transport as before.
+- Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/` on temp port, no rebuild): `npm run smoke:libzci-profile` SMOKE PASS first try — all sections green including `transport-pause`, `panel-queue-shuffle`, `transport-resume`, `queue-checkpoint`, `queue-restart`, `queue-seek-forward`, queue order proofs, settings, `transport-loop`, Hively repeat, failure policy/banner, `prep-stability`, `panel-queue-remove`, `oda-boot`, and `console` zero page/console errors. `npm run check` 0/0, `npm test -- --exclude multiplayer-server-integration` 357 files / 2,260 passed, `test:quality-tools` 11 passed. `node --check` clean on the edited battery.
+
+Deliberate limits: battery-only fix; the 2.5 s-fixture Ended race note from the 193rd slice still applies to any future playing-while-waiting choreography; up-next panel, details/lyrics content, persistence/file-access cutover, music DSP, gapless/loadouts, and the shell default flip remain open.
+
 ## 2026-11-11: A2 big build/test/Helium session after the 219th–224th speedrun (verification only, no behavior change)
 
 Status: **implemented; check/full-matrix/quality/build passed, Helium partially passed with one deterministic battery timing failure (no code change)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change (verification round only — scratch probes deleted after the run). This session closes the build/Helium gap left by the six tests-only slices since the 218th full-matrix consolidation (219th effective-feed menus, 220th core-routed mutators + Oda, 221st keyboard Delete/Enter, 222nd consolidation, 223rd navigation/details entry points, 224th chat sharing).
