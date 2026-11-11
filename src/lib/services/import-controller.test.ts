@@ -158,14 +158,16 @@ afterEach(() => {
 describe('folder imports through core roots', () => {
   const dirHandle = { kind: 'directory', name: 'Music' };
 
-  function folderController(addFiles = vi.fn()) {
+  function folderController(addFiles = vi.fn(), onScanStarted = vi.fn()) {
     return {
       controller: createImportController({
         addFiles,
         clickFileInput: vi.fn(),
+        onScanStarted,
         getWindow: () => pickerWindow({ showDirectoryPicker: async () => dirHandle })
       }),
-      addFiles
+      addFiles,
+      onScanStarted
     };
   }
 
@@ -239,5 +241,41 @@ describe('folder imports through core roots', () => {
 
     expect(scanChannels.addRoot).not.toHaveBeenCalled();
     expect(filesystemFolders.remember).toHaveBeenCalled();
+  });
+
+  it('reports the started scan so the shell can offer cancel', async () => {
+    flagOn();
+    scanChannels.addRoot.mockResolvedValueOnce({
+      duplicate: false,
+      revision: 1,
+      media: [],
+      bookmark: null,
+      root: 7,
+      scan: null
+    });
+    scanChannels.beginScan.mockResolvedValueOnce({ token: 'scan-1' });
+    const { controller, onScanStarted } = folderController();
+
+    await controller.openFolder('library');
+
+    expect(onScanStarted).toHaveBeenCalledWith({ root: 7, token: 'scan-1' });
+  });
+
+  it('stays silent when the scan never starts', async () => {
+    flagOn();
+    scanChannels.addRoot.mockResolvedValueOnce({
+      duplicate: false,
+      revision: 1,
+      media: [],
+      bookmark: null,
+      root: null,
+      scan: null
+    });
+    const { controller, onScanStarted } = folderController();
+
+    await controller.openFolder('library');
+
+    expect(scanChannels.beginScan).not.toHaveBeenCalled();
+    expect(onScanStarted).not.toHaveBeenCalled();
   });
 });

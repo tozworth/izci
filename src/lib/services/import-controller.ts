@@ -17,6 +17,7 @@ import { readFilesystemFolderFiles } from './filesystem-folder-files';
 interface ImportControllerOptions {
   addFiles: (files: FileList | File[], target: WorkspaceCollection) => void;
   clickFileInput: () => void;
+  onScanStarted?: (scan: { root: number; token: string }) => void;
   getWindow?: () => Window | null;
   getOpenFilePickerDescription?: () => string;
 }
@@ -146,8 +147,10 @@ export function createImportController(options: ImportControllerOptions) {
           try {
             const outcome = await addFlaggedRoot(directoryHandle.handle);
             logInfo('files', 'Folder root import completed', { target, folder: directoryHandle.name, root: outcome.root });
-            if (outcome.root !== null) await beginFlaggedScan(outcome.root);
-            else logWarning('files', 'Folder root import created no root', { target, folder: directoryHandle.name });
+            if (outcome.root !== null) {
+              const plan = await beginFlaggedScan(outcome.root);
+              options.onScanStarted?.({ root: outcome.root, token: plan.token });
+            } else logWarning('files', 'Folder root import created no root', { target, folder: directoryHandle.name });
           } catch (error) {
             logWarning('files', 'Folder root import failed', { target, error });
           }

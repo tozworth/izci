@@ -71,6 +71,7 @@
     on:viewImage={(event) => content.libraryPanelHandlers.viewImage?.(event)}
     on:contextAction={content.libraryPanelHandlers.contextAction}
     on:libraryGroupRequestHandled={(event) => content.libraryPanelHandlers.libraryGroupRequestHandled?.(event)}
+    on:cancelScan={() => content.libraryPanelHandlers.cancelScan?.()}
   />
 {:else if tab === 'details'}
   <TrackDetailsPanel

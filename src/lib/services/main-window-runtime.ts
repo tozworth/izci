@@ -661,6 +661,7 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
   const importController = createImportController({
     addFiles: (files, target) => workspaceCollections.handleAddFiles(files, target),
     clickFileInput: () => fileInputRef.current?.click(),
+    onScanStarted: (scan) => workspaceShell.noteScanToken(scan.token, scan.root),
     getOpenFilePickerDescription: () =>
       get(t)('main.import.supportedMediaFiles', { default: 'Supported media files' })
   });

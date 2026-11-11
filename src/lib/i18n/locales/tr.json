@@ -2825,7 +2825,8 @@
       "scanning": "Taranıyor…",
       "scanningDetail": "Taranıyor… {detail}",
       "failed": "Tarama başarısız",
-      "failedDetail": "Tarama başarısız: {detail}"
+      "failedDetail": "Tarama başarısız: {detail}",
+      "cancel": "Taramayı iptal et"
     },
     "pinToTop": "Üste sabitle",
     "noResults": "\"{query}\" ile eşleşen kütüphane ögesi yok.",

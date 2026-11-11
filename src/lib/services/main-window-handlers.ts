@@ -44,6 +44,7 @@ interface MainWindowPanelHandlerDeps {
       options: { range: boolean; toggle: boolean }
     ): void;
     setCollectionSelection(collection: WorkspaceCollection, selection: TrackSelection): void;
+    cancelScan(): void;
   };
   filesystemFolders: {
     rememberMany(handles: FileSystemDirectoryHandle[]): Promise<FilesystemFolder[]>;
@@ -147,6 +148,7 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
     setSelection: (event) => deps.windowSelection.handleLibraryPanelSetSelection(event),
     activate: (event) => { if (!tryCoreLibraryActivate(event.detail)) void deps.activateLibraryPanelTrack(event.detail); },
     libraryGroupRequestHandled: (event) => deps.workspaceShell.clearLibraryGroupRequest(event.detail),
+    cancelScan: () => deps.workspaceShell.cancelScan(),
     contextAction: (event) => {
       // Flag-gated core rows act through core (see `library-panel-actions.ts`
       // and `favorites-panel-actions.ts`);

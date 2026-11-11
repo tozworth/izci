@@ -25,6 +25,7 @@
   export let showPrimaryActions = true;
   export let visibleViews: LibraryViewId[] = LIBRARY_VIEW_IDS;
   export let scanLabel: string | null = null;
+  export let scanCancellable = false;
 
   const dispatch = createEventDispatcher<{
     viewChange: LibraryViewId;
@@ -35,6 +36,7 @@
     searchInput: string;
     searchClose: void;
     openFiles: void;
+    cancelScan: void;
   }>();
 
   const LIBRARY_VIEW_DRAG_MIME = 'application/x-izci-library-view';
@@ -324,6 +326,17 @@
     <div class="library-scan-row" role="status">
       <span class="material-symbols-outlined" aria-hidden="true">sync</span>
       <span class="library-scan-label">{scanLabel}</span>
+      {#if scanCancellable}
+        <button
+          type="button"
+          class="library-scan-cancel hover-tooltip-anchor"
+          aria-label={$t('library.scan.cancel', { default: 'Cancel scan' })}
+          on:click={() => dispatch('cancelScan')}
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          <HoverTooltip align="center" nowrap>{$t('library.scan.cancel', { default: 'Cancel scan' })}</HoverTooltip>
+        </button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -686,6 +699,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .library-scan-cancel {
+    width: 1.35rem;
+    height: 1.35rem;
+    flex-shrink: 0;
+  }
+
+  .library-scan-cancel .material-symbols-outlined {
+    font-size: 0.9rem;
   }
 
   .library-back-button {

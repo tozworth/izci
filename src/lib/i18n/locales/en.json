@@ -2817,7 +2817,8 @@
       "scanning": "Scanning…",
       "scanningDetail": "Scanning… {detail}",
       "failed": "Scan failed",
-      "failedDetail": "Scan failed: {detail}"
+      "failedDetail": "Scan failed: {detail}",
+      "cancel": "Cancel scan"
     },
     "pinToTop": "Pin to top",
     "noResults": "No library results match \"{query}\".",

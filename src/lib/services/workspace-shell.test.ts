@@ -22,11 +22,16 @@ const shellMocks = vi.hoisted(() => ({
       total: 0,
       rows: []
     })
-  )
+  ),
+  cancelScan: vi.fn(async (_token: string): Promise<void> => undefined)
 }));
 
 vi.mock('./libzci/flagged-observation', () => ({
   queryFlaggedCatalog: shellMocks.queryCatalog
+}));
+
+vi.mock('./libzci/flagged-scan', () => ({
+  cancelFlaggedScan: shellMocks.cancelScan
 }));
 
 vi.mock('$lib/services/logging', async (importOriginal) => {
@@ -1090,6 +1095,65 @@ describe('library scan state', () => {
       setFlaggedBinding({ store } as unknown as FlaggedBinding);
       syncShell(shell, true);
       expect(shell.getSnapshot().libraryPanelProps.scanState).toBeNull();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('offers cancel only while the noted scan is the live one', () => {
+    const store = {
+      observation: writable(scanObservation({ state: 'scanning' as const, root: 4, visited: 3, accepted: 1, ignored: 0, detail: 'Music' }))
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shell.getSnapshot().libraryPanelProps.scanCancellable).toBe(false);
+      shell.noteScanToken('scan-1', 4);
+      expect(shell.getSnapshot().libraryPanelProps.scanCancellable).toBe(true);
+      store.observation.set(scanObservation({ state: 'scanning' as const, root: 9, visited: 1, accepted: 0, ignored: 0, detail: 'Other' }));
+      expect(shell.getSnapshot().libraryPanelProps.scanCancellable).toBe(false);
+      store.observation.set(scanObservation({ state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }));
+      shell.noteScanToken('scan-2', 4);
+      expect(shell.getSnapshot().libraryPanelProps.scanCancellable).toBe(false);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('cancels the noted scan and drops the token', async () => {
+    const store = {
+      observation: writable(scanObservation({ state: 'scanning' as const, root: 4, visited: 3, accepted: 1, ignored: 0, detail: '' }))
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      shell.noteScanToken('scan-1', 4);
+      shell.cancelScan();
+      expect(shellMocks.cancelScan).toHaveBeenCalledWith('scan-1');
+      await Promise.resolve();
+      expect(shell.getSnapshot().libraryPanelProps.scanCancellable).toBe(false);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('ignores cancel without a live scan and ignores foreign tokens', () => {
+    const store = {
+      observation: writable(scanObservation({ state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }))
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      shell.cancelScan();
+      expect(shellMocks.cancelScan).not.toHaveBeenCalled();
+      shell.noteScanToken('', 0);
+      shell.noteScanToken('scan-9', 9);
+      syncShell(shell, true);
+      shell.cancelScan();
+      expect(shellMocks.cancelScan).not.toHaveBeenCalled();
     } finally {
       shell.destroy();
     }

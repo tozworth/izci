@@ -40,7 +40,8 @@ function deps(overrides: Record<string, unknown> = {}) {
     workspaceShell: {
       clearLibraryGroupRequest: vi.fn(),
       selectTrack: vi.fn(),
-      setCollectionSelection: vi.fn()
+      setCollectionSelection: vi.fn(),
+      cancelScan: vi.fn()
     },
     filesystemFolders: { rememberMany: vi.fn() },
     importController: { openFiles: vi.fn() },
@@ -203,5 +204,12 @@ describe('main window up-next routing', () => {
     expect(upnextActivateRoute).toHaveBeenCalledWith('libzci-occurrence-2');
     expect(d.upNext.remove).not.toHaveBeenCalled();
     expect(d.playbackCommands.activateQueueTrack).not.toHaveBeenCalled();
+  });
+
+  it('forwards scan cancel to the workspace shell', () => {
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.cancelScan?.();
+    expect(d.workspaceShell.cancelScan).toHaveBeenCalledTimes(1);
   });
 });

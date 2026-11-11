@@ -54,6 +54,7 @@ import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter
 import { playingFactsForOccurrence, type PlayingCoreFacts } from '$lib/services/libzci/catalog-source';
 import { CATALOG_QUERY_MAX_PAGE } from '$lib/services/libzci/catalog-query';
 import { queryFlaggedCatalog } from '$lib/services/libzci/flagged-observation';
+import { cancelFlaggedScan } from '$lib/services/libzci/flagged-scan';
 import { logWarning } from '$lib/services/logging';
 import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
 import { toLibraryPanelItems, toFavoritesPanelItems, LIBRARY_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/library-panel-feed';
@@ -456,6 +457,12 @@ export function createWorkspaceShellController({
   // header renders progress/failure from it; cleared with the feeds on
   // binding loss so a stale scan never sticks to the panel.
   let coreScanState: CoreScanObservation | null = null;
+  // Token of the picker-triggered scan started from this realm, paired with
+  // its root. The header offers cancel only while the live observation still
+  // shows that same root scanning (a finished, failed, or foreign scan is
+  // never cancelled with a stale token); cleared with the feeds on binding
+  // loss. Mirrors the inspector single-token behavior.
+  let coreScanToken: { token: string; root: number } | null = null;
   // Raw snapshot rows behind the mapped feeds above: the playing-track facts
   // join (occurrence -> source key -> catalog media) needs source keys and
   // facts the display items drop. Retained alongside the mapped feeds and
@@ -754,6 +761,10 @@ export function createWorkspaceShellController({
         libraryGroupRequest: state.libraryGroupRequest,
         readOnly: lastInputs.readOnly,
         scanState: lastInputs.readOnly ? null : coreScanState,
+        scanCancellable: !lastInputs.readOnly
+          && coreScanState?.state === 'scanning'
+          && coreScanToken !== null
+          && coreScanToken.root === coreScanState.root,
         getContextMenuActions: getLibraryContextActions
       },
       upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems,
@@ -783,7 +794,7 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null || coreScanState !== null || lastCatalogRefreshRevision !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null || coreScanState !== null || coreScanToken !== null || lastCatalogRefreshRevision !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
@@ -791,6 +802,7 @@ export function createWorkspaceShellController({
         coreQueueSnapshotRows = null;
         coreCatalogSnapshotRows = null;
         coreScanState = null;
+        coreScanToken = null;
         lastCatalogRefreshRevision = null;
         catalogRefreshInFlight = false;
         coreQueueSelection = { ...emptySelection };
@@ -811,6 +823,9 @@ export function createWorkspaceShellController({
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
       coreScanState = observation.scan ?? null;
+      if (coreScanToken !== null && (observation.scan?.state !== 'scanning' || observation.scan.root !== coreScanToken.root)) {
+        coreScanToken = null;
+      }
       maybeRefreshCatalog(observation.queue?.catalogRevision ?? null);
       recomputeDerivedState();
     });
@@ -837,6 +852,34 @@ export function createWorkspaceShellController({
 
       lastInputs = { ...lastInputs, queueItems };
       recomputeDerivedState();
+    },
+    noteScanToken(token: string, root: number): void {
+      if (lastInputs?.readOnly) {
+        return;
+      }
+
+      if (typeof token !== 'string' || token.length === 0 || !Number.isSafeInteger(root) || root <= 0) {
+        return;
+      }
+
+      coreScanToken = { token, root };
+      recomputeDerivedState();
+    },
+    cancelScan(): void {
+      const pending = coreScanToken;
+      const store = getFlaggedProfileStore();
+
+      if (lastInputs?.readOnly || !pending || !store) {
+        coreScanToken = null;
+        recomputeDerivedState();
+        return;
+      }
+
+      coreScanToken = null;
+      recomputeDerivedState();
+      void cancelFlaggedScan(pending.token).catch((error: unknown) => {
+        logWarning('library', 'Core scan cancel failed', { error: String(error) });
+      });
     },
     clearSelection,
     selectTrack(

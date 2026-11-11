@@ -53,6 +53,7 @@ export interface WorkspacePanelProps {
   readOnly?: boolean;
   mobilePresentation?: boolean;
   scanState?: CoreScanObservation | null;
+  scanCancellable?: boolean;
   getContextMenuActions?: (ids: string[]) => MenuActionItem[];
 }
 
@@ -80,6 +81,7 @@ export interface WorkspacePanelHandlers {
   viewImage?: (event: CustomEvent<{ item: TrackItem; items: TrackItem[] }>) => void;
   toggleShuffle?: () => void;
   cycleRepeat?: () => void;
+  cancelScan?: () => void;
 }
 
 export interface WorkspaceTabDefinition {

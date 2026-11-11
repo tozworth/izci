@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-forty-first slice — main-realm scan cancel (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (import-controller callback plus shell token lifecycle plus panel cancel wiring; legacy default feed untouched). Since the 234th slice, picker-triggered scans run worker-side with main-realm progress (240th) but only the inspector could stop one. The picker now reports its scan token, the shell holds it while the live observation still shows that same root scanning, and the library header pill offers Cancel through the panel handlers.
+
+- `import-controller.ts` accepts `onScanStarted` and reports `{ root, token }` after a successful `beginFlaggedScan` (silent on null-root, failure, legacy, and flag-off paths); `main-window-runtime.ts` wires it to `workspaceShell.noteScanToken`.
+- `workspace-shell.ts` owns the token (`noteScanToken` validates and ignores read-only realms, `cancelScan` posts the token and clears it optimistically with warn-and-stay failure, staleness cleared when the observation leaves that root scanning, on binding loss, and after cancel); `libraryPanelProps.scanCancellable` gates the header button.
+- `TrackListPanel`/`LibraryPanelHeader`/`WorkspaceTabContent` forward a new optional `cancelScan` panel action; `en.json` + `tr.json` gain `library.scan.cancel`.
+- 6 new tests (callback report + silence, token lifecycle incl. root-mismatch/idle/detach/readOnly, cancel posts + clears, no-op without token/binding, handler routing).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- import-controller.test.ts workspace-shell.test.ts main-window-handlers.test.ts search.test.ts`: 4 files / 73 passed (incl. the 6 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds). `npm run i18n:validate`: clean.
+
+Deliberate limits: inspector-initiated scans stay inspector-cancellable (no token crosses realms); a scan that finishes between note and click cancels nothing (worker rejects, warned); failure visibility for the cancel itself is warn-only; mobile has no pill; headless proof (start a folder scan from the picker, watch progress, cancel it from the library) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-fortieth slice — scan progress surfaces in the library panel (tests-only, small slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one shell field plus label helper and header render; legacy default feed untouched). Since the 234th slice, picker folder imports trigger worker scans with zero main-realm visibility — files only trickle in via the catalog driver. The shell now carries the live scan observation on the library panel props and the header renders a status pill while a scan runs or has failed.

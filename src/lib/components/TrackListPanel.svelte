@@ -120,6 +120,7 @@
   export let readOnly = false;
   export let mobilePresentation = false;
   export let scanState: CoreScanObservation | null = null;
+  export let scanCancellable = false;
   export let getContextMenuActions: (ids: string[]) => MenuActionItem[] = () => [
     { id: 'remove', label: 'Remove', icon: 'delete' }
   ];
@@ -136,6 +137,7 @@
     libraryGroupRequestHandled: number;
     toggleShuffle: void;
     cycleRepeat: void;
+    cancelScan: void;
   }>();
 
   const COLUMN_GAP = 4;
@@ -722,7 +724,9 @@
           {searchQuery}
           {readOnly}
           {scanLabel}
+          {scanCancellable}
           showPrimaryActions={!mobilePresentation}
+          on:cancelScan={() => dispatch('cancelScan')}
           on:viewChange={(event) => handleLibraryViewChange(event.detail)}
           on:viewVisibilityToggle={(event) => libraryViewSettings.toggleViewVisibility(event.detail)}
           on:viewMove={(event) => libraryViewSettings.moveView(event.detail.view, event.detail.targetView, event.detail.position)}
