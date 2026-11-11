@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `02ecf85a` (`Log full-matrix consolidation after speedrun slices (A2)`); prior `bad26218` carried last-played and queue durations from core.
+- Implementation commit: `c1a5cc0a` (`Surface scan progress in the library panel (A2)`); prior `6130fbad` shared the occurrence→media join plus full-matrix consolidation.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -68,10 +68,10 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-11 round, 218th slice: full-matrix consolidation — tests-only, no build/Helium):
-  `npm run check` 0/0, `npm test -- --exclude multiplayer-server-integration` 356 files / 2,250 passed (full matrix green after the 213th–217th speedrun slices),
-  quality-tools 11 pass; no `build`, no Helium, smoke untouched per round constraint.
-  Six speedrun slices since (213th–217th: shuffle-play, queue favorite/rate, library activation, copy-filename x3, metadata richness) closed the panel action/read cutover for everything routable with existing core commands, verified by the 218th full-matrix run (356 files / 2,250 passed). No Rust or generated-WASM change. Remaining shell-cutover work: up-next panel, keyboard Delete/Enter wiring, details/lyrics content, mobile/Oda/window bindings (shuffle-play, copy-filename, activation, queue favorite/rate, metadata richness done in the 213th–217th slices). Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
+- Last evidence (2026-11-11 round, 240th slice: scan progress pill in the library panel — tests-only, no build/Helium):
+  `npm run check` 0/0, focused suites green (workspace-shell 36 + search 8), quality-tools 11 pass, i18n:validate clean;
+  full matrix last verified green at the 239th slice (360 files / 2,336 passed, only the pre-existing environmental suite excluded).
+  Eight behavior slices since the 232nd catalog-snapshot feed (233rd shell chrome follows the effective feed, 234th picker folder imports create core roots, 235th core lyrics, 236th core artwork, 237th core thumbnail covers, 238th queue rows carry catalog facts, 240th scan pill) plus the 239th shared-join consolidation all passed unit gates only; build/headless proof for all of them awaits an authorized build/Helium round. No Rust or generated-WASM change. Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
   Earlier: full-matrix consolidation plus metadata richness plus copy-filename x3 plus library activation plus queue favorite/rate plus shuffle-play plus core favorites selection plus core queue/library selection plus library replace-queue reaches core plus library play-next reaches core plus library add-to-queue reaches core plus library panels show durations and play counts plus main favorites actions reach core plus main favorites view shows core favorites plus main library panel actions reach core plus main library panel shows the core catalog plus main queue panel actions reach core plus main queue panel shows and plays the core queue plus completed module playback-settings adoption plus honored manual transitions on core-driven loads plus core normalization ownership for streams plus Hively finite repeats plus prepared-bundle settings fix, prepared-source switching plus rapid-nav stability,
   live restore on launch,
   election health (relay + tick),
@@ -104,27 +104,42 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   persistence, ingest-batch posting, document-post step,
   owner-command router, settings-toggle applier, owner-call
   executor, two-document handoff, ingest/restore +
-  OPFS reopen, offline launch;
+  OPFS reopen, offline launch plus effective-feed context menus plus
+  core-routed mutators and Oda lists plus keyboard Delete/Enter over the
+  effective feed plus menu/mutator/keyboard consolidation plus navigation and
+  details entry points for core rows plus chat sharing against the effective
+  feed plus big build/test/Helium verification session plus smoke-battery
+  timing fix plus core up-next panel plus effective selected items and details
+  targets plus now-playing favorite/rate through core plus picker file adds
+  reach core plus favorites-view playing row follows the flag plus
+  selection/facts consolidation plus file-association launches through core
+  plus main-window catalog snapshot feed plus shell chrome follows the
+  effective feed plus picker folder imports create core roots plus core lyrics
+  reach the lyrics tab plus core artwork reaches the artwork surfaces plus
+  core covers reach the thumbnail cache plus queue rows carry catalog facts
+  plus shared occurrence-to-media join plus full-matrix consolidation plus
+  scan progress in the library panel;
   headed Helium played real `C:\Users\Toz\Music` tracks across
   streams/OpenMPT/Hively. Still open: picker-granted folder proof with a real
   user gesture (the scan pipeline itself — staging, enumeration, probing,
   reconciliation, per-root attribution — is now evidenced headless).
-- Open: managed scans, persistence cutover, music-processing ownership,
-  gapless/loadouts, and the remaining domain/transport/window wiring
-  (ingest/restore, OPFS reopen, offline launch, owner handoff,
-  catalog/settings persistence, live settings/output actions, picker catalog
-  adds, the library browser, legacy settings sync, live position checkpoints,
-  event edges, and queue reorder are evidenced). Full commit list is in the
+- Open: persistence cutover (OPFS-as-truth flip), core DSP ownership,
+  gapless/loadouts/settings bundles, shell default flip, Rust-gated commands
+  (library membership, play-count reset, subsong occurrences, wire publication
+  for sizes/bitrates/genre/source_revision), panel drop plus Options folder
+  routing, scan cancel/rescan surfaces, renditions/bookmarks/image-viewer
+  content, and build/Helium proof for the 233rd–240th slices (unit gates green,
+  picker-granted folder gesture still wanted). Full commit list is in the log.
 
 ## Next (do in this order)
 
-1. **Evidence the live worker (A2c foundation).** Ingest/restore, OPFS
-   reopen, offline launch, owner handoff, folder add/remove/scan wiring,
-   queue play/next/shuffle/remove plus facts wiring, and per-root managed
-   scans with idempotent reconciliation are now evidenced headless (see
-   Last evidence). Remaining headed item: a picker-granted folder run with
-   a real user gesture (no headless path for the native picker dialog).
-   Log commands + results; this gates everything after it.
+1. **Evidence the live worker (A2c foundation).** Content reads (lyrics/artwork/thumbnails/queue facts), shell chrome, picker files/folders, and scan progress are now wired main-realm through the flagged worker (see Last evidence). Remaining headed items: a picker-granted folder run with a real user gesture (no headless path for the native picker dialog), plus headless proof for the 233rd–240th slices.
+   Log commands + results; headed proof gates the default flip.
+
+
+
+
+
 2. **Cut over persistence and file access (A2c).** OPFS profile as truth
    (Svelte IDBs become migration sources/read caches); real `File`/FSA/native
    access with one profile owner; orphan recovery; fresh libzci state, no
@@ -135,13 +150,13 @@ Subphases (logical, not a strict sequence — persistence foundation first):
    master/mute, analysis taps in shared native/WASM code; delete the second JS
    engine path instead of bridging around it. Keep the `auto-amp` video bypass
    and the existing `<video>` path.
-4. **Wire details and counts (A2d).** Probe-time normalization, lyrics/artwork/
-   rendition jobs + cache + viewer, play-count sync from engine observations,
-   groups/scan/bookmark execution, `Add` builder from probe `Metadata`. The
-   lyric/artwork/rendition/bookmark/sequence reads plus bookmark writes are
-   now evidenced headless through the inspector Details section (see Last
-   evidence); viewer polish, cache behavior under load, and play-count sync
-   remain.
+4. **Wire details and counts (A2d).** Main-realm reads now cover lyrics/artwork/thumbnails/queue facts plus scan progress display (see Last evidence);
+   remaining: rendition jobs + cache + viewer, play-count sync from engine
+   observations, groups/bookmark execution, image navigation, panel drop plus
+   Options folder routing, scan cancel/rescan surfaces, and wire publication
+   for sizes/bitrates/genre/source_revision.
+
+
 5. **Close gapless + loadouts + settings (A2e).** Prepared/next-source overlap,
    fades/crossfades, failure policy, loadout context matching + persistent
    bundles. Then **cut over the shell (A2f)**: facade stores, up-next panel, keyboard wiring, details content, mobile/Oda/window
