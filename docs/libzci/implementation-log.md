@@ -2,6 +2,18 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-fourth slice — chat sharing resolves against the effective feed (tests-only, small slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no new tests (flag-off resolves the identical fallback refs; the helper it feeds is pinned elsewhere). Multiplayer hosts behind the flag silently dropped core rows from Send-to-chat (legacy lookup miss); the lookup now reads the shell-served panel props like Delete/Enter already do.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- main-window-handlers.test.ts workspace-actions.test.ts workspace-collections.test.ts freeplay-ui-actions.test.ts`: 4 files / 21 passed.
+- No `scripts/smoke-libzci-profile.mjs` change this round (chat headless sections await a build/Helium round).
+
+Deliberate limits: multiplayer-only path (single-player menus hide it); up-next panel stays legacy-fed; details/lyrics content stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-twenty-third slice — navigation and details entry points pinned for core rows (tests-only, small slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no production change at all. This slice pins the round-9 side effect the speedrun left implicit: with menus resolving against the effective feed, `go-to-library` (artist from library, format from queue) and `track-details` now reach `showLibraryGroup`/`showTrackDetails` for core rows instead of dying on empty legacy lookups.

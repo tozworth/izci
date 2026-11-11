@@ -857,11 +857,14 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
 
   function sendTrackToChat(collection: MultiplayerCollection, id: string): void {
     if (!id || !canSendTrackToChat()) return;
+    // Resolve against the effective panel feed so flag-mode hosts can share
+    // live core rows; the props fall back to the legacy collections otherwise.
+    const shellState = state.workspaceShellState;
     const items = collection === 'queue'
-      ? state.queueItems
+      ? shellState.queuePanelProps.items
       : collection === 'favorites'
-        ? state.favoriteItems
-        : state.libraryItems;
+        ? (shellState.libraryPanelProps.favoriteItems ?? state.favoriteItems)
+        : shellState.libraryPanelProps.items;
     const track = items.find((item) => item.id === id);
     if (!track) return;
     multiplayerSession.sendChatTrack({
