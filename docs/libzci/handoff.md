@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `c1a5cc0a` (`Surface scan progress in the library panel (A2)`); prior `6130fbad` shared the occurrence→media join plus full-matrix consolidation.
+- Implementation commit: `0490e019` (`Fix smoke-battery workspace dblclick background throttling (A2)`); prior `8aa3ffed` matched file loadouts across realms plus `46eae91a` scan cancel, all after `c1a5cc0a` scan pill.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -68,10 +68,10 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   typechecked/unit-tested/built; the worker boots a live profile
   behind `?libzci-profile=1` (spawn → profile-init → ready →
   snapshot rev 0 witnessed live) — no default behavior change; the permanent `smoke:libzci-profile` battery drives the whole inspector plus the transport loop headless.
-- Last evidence (2026-11-11 round, 240th slice: scan progress pill in the library panel — tests-only, no build/Helium):
-  `npm run check` 0/0, focused suites green (workspace-shell 36 + search 8), quality-tools 11 pass, i18n:validate clean;
-  full matrix last verified green at the 239th slice (360 files / 2,336 passed, only the pre-existing environmental suite excluded).
-  Eight behavior slices since the 232nd catalog-snapshot feed (233rd shell chrome follows the effective feed, 234th picker folder imports create core roots, 235th core lyrics, 236th core artwork, 237th core thumbnail covers, 238th queue rows carry catalog facts, 240th scan pill) plus the 239th shared-join consolidation all passed unit gates only; build/headless proof for all of them awaits an authorized build/Helium round. No Rust or generated-WASM change. Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
+- Last evidence (2026-11-11 big session after the 233rd-242nd slices: check/matrix/quality/build green, Helium blocked on Rust snapshot OOB):
+  `npm run check` 0/0, quality-tools 11 pass, i18n/architecture/protocol clean;
+  full matrix verified green after the 242nd slice (360 files / 2352 passed, only the pre-existing environmental suite excluded).
+  Eight behavior slices since the 232nd catalog-snapshot feed (233rd shell chrome follows the effective feed, 234th picker folder imports create core roots, 235th core lyrics, 236th core artwork, 237th core thumbnail covers, 238th queue rows carry catalog facts, 240th scan pill) plus the 239th shared-join consolidation all passed unit gates only; build proof done (178 entries, 19696.98 KiB); headless proof blocks on the Rust WebEngine snapshot OOB (see the log). No Rust or generated-WASM change. Core→legacy settings stays forward-only: the 195th-slice reverse attempt proved the options-forward bridge reverts inspector toggles (see the log), so settings cutover needs protocol/provenance work before any retry — keep new slices to single-realm work. Tests-only round note: full `npm test` shows 1 failed suite (`multiplayer-server-integration`, needs `go run` server, pre-existing environmental, unrelated); excluding it is green. Smoke sections are authored (`node --check` clean) but headless proof awaits a build/Helium round.
   Earlier: full-matrix consolidation plus metadata richness plus copy-filename x3 plus library activation plus queue favorite/rate plus shuffle-play plus core favorites selection plus core queue/library selection plus library replace-queue reaches core plus library play-next reaches core plus library add-to-queue reaches core plus library panels show durations and play counts plus main favorites actions reach core plus main favorites view shows core favorites plus main library panel actions reach core plus main library panel shows the core catalog plus main queue panel actions reach core plus main queue panel shows and plays the core queue plus completed module playback-settings adoption plus honored manual transitions on core-driven loads plus core normalization ownership for streams plus Hively finite repeats plus prepared-bundle settings fix, prepared-source switching plus rapid-nav stability,
   live restore on launch,
   election health (relay + tick),
@@ -118,7 +118,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   reach the lyrics tab plus core artwork reaches the artwork surfaces plus
   core covers reach the thumbnail cache plus queue rows carry catalog facts
   plus shared occurrence-to-media join plus full-matrix consolidation plus
-  scan progress in the library panel;
+  scan progress in the library panel plus scan cancel plus file-loadout fallback plus smoke dblclick fix plus big build/test/Helium session;
   headed Helium played real `C:\Users\Toz\Music` tracks across
   streams/OpenMPT/Hively. Still open: picker-granted folder proof with a real
   user gesture (the scan pipeline itself — staging, enumeration, probing,
@@ -128,12 +128,12 @@ Subphases (logical, not a strict sequence — persistence foundation first):
   (library membership, play-count reset, subsong occurrences, wire publication
   for sizes/bitrates/genre/source_revision), panel drop plus Options folder
   routing, scan cancel/rescan surfaces, renditions/bookmarks/image-viewer
-  content, and build/Helium proof for the 233rd–240th slices (unit gates green,
+  content, and Helium proof for the 233rd–242nd slices (matrix/build green, headless blocks on the Rust snapshot OOB;
   picker-granted folder gesture still wanted). Full commit list is in the log.
 
 ## Next (do in this order)
 
-1. **Evidence the live worker (A2c foundation).** Content reads (lyrics/artwork/thumbnails/queue facts), shell chrome, picker files/folders, and scan progress are now wired main-realm through the flagged worker (see Last evidence). Remaining headed items: a picker-granted folder run with a real user gesture (no headless path for the native picker dialog), plus headless proof for the 233rd–240th slices.
+1. **Evidence the live worker (A2c foundation).** Content reads (lyrics/artwork/thumbnails/queue facts), shell chrome, picker files/folders, and scan progress are now wired main-realm through the flagged worker (see Last evidence). Remaining headed items: a picker-granted folder run with a real user gesture (no headless path for the native picker dialog), plus headless proof for the 233rd–242nd slices (blocked on the Rust snapshot OOB fix).
    Log commands + results; headed proof gates the default flip.
 
 
