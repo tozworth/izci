@@ -11,6 +11,7 @@ import {
 } from '$lib/services/libzci/flagged-binding';
 import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
+import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
 import type { TrackItem, WorkspaceTabFocusMode } from '$lib/types';
 
 afterEach(() => {
@@ -221,6 +222,204 @@ describe('Flag-gated core queue panel feed', () => {
       expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['libzci-occurrence-1']);
       closeFlaggedBinding('test');
       expect(shell.getSnapshot().queuePanelProps.items.map((item) => item.id)).toEqual(['legacy-1']);
+    } finally {
+      shell.destroy();
+    }
+  });
+});
+
+describe('Flag-gated core queue selection', () => {
+  function row(occurrenceId: number, title: string): QueueSnapshotRow {
+    return {
+      occurrenceId,
+      title,
+      displayPath: title,
+      restorable: false,
+      source: null,
+      subsong: null,
+      isCurrent: false
+    };
+  }
+
+  function catalogRow(mediaId: number): CatalogSnapshotRow {
+    return {
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey: `key-${mediaId}`,
+      sourceKind: 'browser_handle',
+      locator: `fs:key-${mediaId}`,
+      restorable: true
+    };
+  }
+
+  function observation(queueRows: QueueSnapshotRow[], catalogRows: CatalogSnapshotRow[] | null = null): CoreProfileObservation {
+    return {
+      queue: {
+        revision: 7,
+        catalogRevision: 3,
+        rows: queueRows,
+        currentId: null,
+        upNext: [],
+        positionSeconds: 0,
+        settings: null
+      },
+      catalog: catalogRows === null
+        ? null
+        : { revision: 11, total: catalogRows.length, rows: catalogRows },
+      access: 'granted',
+      scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+    };
+  }
+
+  function legacyTrack(id: string): TrackItem {
+    return { id, name: `${id}.mp3`, extension: 'mp3', kind: 'stream', size: 100, lastModified: 1 };
+  }
+
+  function bind(queueRows: QueueSnapshotRow[], catalogRows: CatalogSnapshotRow[] | null = null) {
+    const store = { observation: writable(observation(queueRows, catalogRows)) };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    return store;
+  }
+
+  function syncShell(
+    shell: ReturnType<typeof createWorkspaceShellController>,
+    options: { queueItems?: TrackItem[]; queueSelectionIds?: string[]; librarySelectionIds?: string[]; readOnly?: boolean } = {}
+  ): void {
+    shell.sync({
+      innerWidth: 1600,
+      queueItems: options.queueItems ?? [],
+      libraryItems: [],
+      favoriteItems: [],
+      collectionsReady: true,
+      queueSelectionIds: options.queueSelectionIds ?? [],
+      librarySelectionIds: options.librarySelectionIds ?? [],
+      librarySelectionAnchorId: null,
+      favoriteSelectionIds: [],
+      favoriteSelectionAnchorId: null,
+      favoritePlayingId: null,
+      playingTrackId: null,
+      shuffleEnabled: false,
+      repeatMode: 'off',
+      keepEmptyWorkspacePanelsOpen: false,
+      readOnly: options.readOnly
+    });
+  }
+
+  function createShell() {
+    const selection = { clear: vi.fn(), select: vi.fn(), set: vi.fn(), selectAll: vi.fn() };
+    const shell = createWorkspaceShellController({
+      getQueueContextActions: () => [],
+      getLibraryContextActions: () => [],
+      collectionSelection: selection
+    });
+    return { shell, selection };
+  }
+
+  it('selects core rows without touching legacy stores', () => {
+    bind([row(1, 'one.mp3'), row(2, 'two.ogg')]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell, { queueItems: [legacyTrack('legacy-1')] });
+      shell.selectTrack('queue', 'libzci-occurrence-2');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-2']);
+      expect(selection.select).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('toggles and range-selects over core rows', () => {
+    bind([row(1, 'one.mp3'), row(2, 'two.ogg'), row(3, 'three.flac')]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell);
+      shell.selectTrack('queue', 'libzci-occurrence-1');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1']);
+      shell.selectTrack('queue', 'libzci-occurrence-3', { range: true });
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1', 'libzci-occurrence-2', 'libzci-occurrence-3']);
+      shell.selectTrack('queue', 'libzci-occurrence-2', { toggle: true });
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1', 'libzci-occurrence-3']);
+      expect(selection.select).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('normalizes set selections against core rows', () => {
+    bind([row(1, 'one.mp3'), row(2, 'two.ogg')]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell);
+      shell.setCollectionSelection('queue', { ids: ['libzci-occurrence-2', 'missing', 'libzci-occurrence-1'], anchorId: 'missing', focusId: 'libzci-occurrence-1' });
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1', 'libzci-occurrence-2']);
+      expect(selection.set).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('selects all core rows at once', () => {
+    bind([row(1, 'one.mp3'), row(2, 'two.ogg')]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell);
+      shell.selectAllTracks('queue');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1', 'libzci-occurrence-2']);
+      expect(selection.selectAll).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('clears the other core collection on select', () => {
+    bind([row(1, 'one.mp3')], [catalogRow(7)]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell);
+      shell.selectTrack('library', 'libzci-media-7');
+      expect(shell.getSnapshot().libraryPanelProps.selectedIds).toEqual(['libzci-media-7']);
+      shell.selectTrack('queue', 'libzci-occurrence-1');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1']);
+      expect(shell.getSnapshot().libraryPanelProps.selectedIds).toEqual([]);
+      expect(selection.clear).not.toHaveBeenCalled();
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('keeps the legacy path for read-only (multiplayer client) panels', () => {
+    bind([row(1, 'one.mp3')]);
+    const { shell, selection } = createShell();
+    try {
+      syncShell(shell, { queueItems: [legacyTrack('legacy-1')], readOnly: true });
+      shell.selectTrack('queue', 'libzci-occurrence-1');
+      expect(selection.select).toHaveBeenCalledWith('queue', 'libzci-occurrence-1', {});
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual([]);
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('falls back to legacy selection when the binding closes', () => {
+    bind([row(1, 'one.mp3')]);
+    const { shell } = createShell();
+    try {
+      syncShell(shell, { queueItems: [legacyTrack('legacy-1')], queueSelectionIds: ['legacy-1'] });
+      // Core feed drives the props while live, so the legacy selection hides.
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual([]);
+      shell.selectTrack('queue', 'libzci-occurrence-1');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['libzci-occurrence-1']);
+      closeFlaggedBinding('test');
+      expect(shell.getSnapshot().queuePanelProps.selectedIds).toEqual(['legacy-1']);
     } finally {
       shell.destroy();
     }

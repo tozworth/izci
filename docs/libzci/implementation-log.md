@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-eleventh slice — core queue/library selection follows the core feed (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, clicking, toggle/range-selecting, Ctrl+A and programmatic set in the Queue/Library tabs now resolve against the live core rows instead of collapsing into the empty legacy selection (the legacy stores normalize unknown ids away, so core clicks previously never stuck).
+
+- `workspace-shell.ts` owns session-local core selection per collection while its feed is live (click/toggle/range via `resolveSelectSelection`, set via `normalizeSelection`, all via `buildSelectAllSelection`; cross-collection clears, the both-selected guard, props `selectedIds`/`selectionAnchorId`, and binding-loss reset all follow the effective feed; read-only/multiplayer keeps the legacy path byte-identical). Favorites-view selection stays legacy-bound (its entry points bypass the shell) as a documented follow-up.
+- 7 new queue-selection tests + 5 new library-selection tests (select without touching legacy stores, toggle/range/setAll, normalization, cross-clear, read-only legacy path, binding-close fallback).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 355 files / 2,226 passed (incl. the 12 new selection tests); full `npm test`: 355 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+- No `scripts/smoke-libzci-profile.mjs` change this round (selection headless sections await a build/Helium round).
+
+Deliberate limits: favorites-view selection stays legacy-bound; keyboard shortcuts operating on legacy selection state and the details panel still read legacy collections; no selection persistence for core mode (resets on binding loss); `shuffle-play` stays legacy-bound; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-tenth slice — library replace-queue reaches core (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `replace-queue` now clears the live core queue and appends the entries' own catalog sources instead of falling into the empty legacy queue.

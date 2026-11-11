@@ -12,6 +12,12 @@ import {
   resolveWidePanelWidths
 } from '$lib/services/workspace-layout';
 import { libraryStore, queueStore } from '$lib/stores/queue';
+import {
+  buildSelectAllSelection,
+  emptySelection,
+  normalizeSelection,
+  resolveSelectSelection
+} from '$lib/stores/queue-selection';
 import { workspacePanelLayout } from '$lib/stores/workspace-panel-layout';
 import { libraryViewSettings } from '$lib/stores/library-view-settings';
 import {
@@ -430,6 +436,14 @@ export function createWorkspaceShellController({
   let coreQueueItems: TrackItem[] | null = null;
   let coreLibraryItems: TrackItem[] | null = null;
   let coreFavoriteItems: TrackItem[] | null = null;
+  // Flag-gated core selection (A2 shell cutover, part 3: selection). Legacy
+  // stores resolve selection against their own (empty-in-flag-mode) item
+  // lists, so single clicks never stick and select-all stays empty behind the
+  // flag. While a core feed drives a panel, selection resolves against the
+  // core items here instead; the favorites view keeps its legacy selection
+  // until its own slice follows. Session-local: reset on binding loss.
+  let coreQueueSelection: TrackSelection = { ...emptySelection };
+  let coreLibrarySelection: TrackSelection = { ...emptySelection };
   let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
@@ -467,6 +481,9 @@ export function createWorkspaceShellController({
   }
 
   function getSelectionIds(collection: WorkspaceCollection): string[] {
+    if (isCoreCollectionActive(collection)) {
+      return coreSelectionFor(collection).ids;
+    }
     if (!lastInputs) {
       return [];
     }
@@ -474,7 +491,34 @@ export function createWorkspaceShellController({
     return collection === 'library' ? lastInputs.librarySelectionIds : lastInputs.queueSelectionIds;
   }
 
+  /** True while the panel renders core rows (flag live, snapshot landed, not remote). */
+  function isCoreCollectionActive(collection: WorkspaceCollection): boolean {
+    if (!lastInputs || lastInputs.readOnly) return false;
+    return collection === 'queue' ? coreQueueItems !== null : coreLibraryItems !== null;
+  }
+
+  function coreItemsFor(collection: WorkspaceCollection): TrackItem[] {
+    if (collection === 'queue') return coreQueueItems ?? [];
+    return coreLibraryItems ?? [];
+  }
+
+  function coreSelectionFor(collection: WorkspaceCollection): TrackSelection {
+    return collection === 'queue' ? coreQueueSelection : coreLibrarySelection;
+  }
+
+  function setCoreSelection(collection: WorkspaceCollection, selection: TrackSelection): void {
+    if (collection === 'queue') coreQueueSelection = selection;
+    else coreLibrarySelection = selection;
+  }
+
   function clearSelection(collection: WorkspaceCollection): void {
+    if (isCoreCollectionActive(collection)) {
+      if (coreSelectionFor(collection).ids.length === 0) {
+        return;
+      }
+      setCoreSelection(collection, { ...emptySelection });
+      return;
+    }
     if (getSelectionIds(collection).length === 0) {
       return;
     }
@@ -514,7 +558,7 @@ export function createWorkspaceShellController({
       return;
     }
 
-    if (lastInputs.queueSelectionIds.length > 0 && lastInputs.librarySelectionIds.length > 0) {
+    if (getSelectionIds('queue').length > 0 && getSelectionIds('library').length > 0) {
       clearSelection(getOtherWorkspaceCollection(state.activeCollection));
     }
 
@@ -569,7 +613,7 @@ export function createWorkspaceShellController({
       workspaceTabs: buildWorkspaceTabs(savedPanelState),
       queuePanelProps: {
         items: lastInputs.readOnly || coreQueueItems === null ? lastInputs.queueItems : coreQueueItems,
-        selectedIds: lastInputs.queueSelectionIds,
+        selectedIds: isCoreCollectionActive('queue') ? coreQueueSelection.ids : lastInputs.queueSelectionIds,
         keyboardActive: savedPanelState.activeCollection === 'queue',
         playingId: lastInputs.playingTrackId,
         jumpToItemRequest: state.queueJumpRequest,
@@ -583,9 +627,9 @@ export function createWorkspaceShellController({
       libraryPanelProps: {
         items: lastInputs.readOnly || coreLibraryItems === null ? lastInputs.libraryItems : coreLibraryItems,
         collectionsReady: lastInputs.collectionsReady,
-        selectedIds: lastInputs.librarySelectionIds,
+        selectedIds: isCoreCollectionActive('library') ? coreLibrarySelection.ids : lastInputs.librarySelectionIds,
         keyboardActive: savedPanelState.activeCollection === 'library',
-        selectionAnchorId: lastInputs.librarySelectionAnchorId,
+        selectionAnchorId: isCoreCollectionActive('library') ? coreLibrarySelection.anchorId : lastInputs.librarySelectionAnchorId,
         playingId: null,
         favoriteItems: lastInputs.readOnly || coreFavoriteItems === null ? lastInputs.favoriteItems : coreFavoriteItems,
         favoriteSelectedIds: lastInputs.favoriteSelectionIds,
@@ -629,6 +673,8 @@ export function createWorkspaceShellController({
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
+        coreQueueSelection = { ...emptySelection };
+        coreLibrarySelection = { ...emptySelection };
         recomputeDerivedState();
       }
       return;
@@ -678,6 +724,14 @@ export function createWorkspaceShellController({
         || (focus === 'focus-only' && isWorkspaceTabOpen(savedPanelState, collection))) {
         updateActiveWorkspaceTab(collection);
       }
+      if (isCoreCollectionActive(collection)) {
+        setCoreSelection(
+          collection,
+          resolveSelectSelection(coreItemsFor(collection), coreSelectionFor(collection), id, selectionOptions)
+        );
+        recomputeDerivedState();
+        return;
+      }
       if (collectionSelection) {
         collectionSelection.select(collection, id, selectionOptions);
         return;
@@ -687,6 +741,11 @@ export function createWorkspaceShellController({
     setCollectionSelection(collection: WorkspaceCollection, nextSelection: TrackSelection): void {
       clearOtherSelection(collection);
       updateActiveWorkspaceTab(collection);
+      if (isCoreCollectionActive(collection)) {
+        setCoreSelection(collection, normalizeSelection(coreItemsFor(collection), nextSelection));
+        recomputeDerivedState();
+        return;
+      }
       if (collectionSelection) {
         collectionSelection.set(collection, nextSelection);
         return;
@@ -696,6 +755,11 @@ export function createWorkspaceShellController({
     selectAllTracks(collection: WorkspaceCollection): void {
       clearOtherSelection(collection);
       updateActiveWorkspaceTab(collection);
+      if (isCoreCollectionActive(collection)) {
+        setCoreSelection(collection, buildSelectAllSelection(coreItemsFor(collection)));
+        recomputeDerivedState();
+        return;
+      }
       if (collectionSelection) {
         collectionSelection.selectAll(collection);
         return;
