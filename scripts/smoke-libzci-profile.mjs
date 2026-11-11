@@ -314,6 +314,10 @@ async function main() {
     await waitFn(page, () => document.querySelectorAll('[aria-label="Queue list"] li[data-track-id]').length >= 3, null, 90000);
     pass('panel-queue-lists-core', 'workspace Queue tab lists 3 core rows');
     const panelIds = await readQueueIds();
+    // Main comes to front before the workspace dblclick so background
+    // throttling cannot stall the actionability check (same guard the
+    // removal stop below already uses).
+    await page.bringToFront();
     await page.locator('[aria-label="Queue list"] li[data-track-id="libzci-occurrence-1"] [data-track-row-button]').first().dblclick({ timeout: 15000 });
     await waitFn(
       options,
@@ -333,6 +337,11 @@ async function main() {
       panelIds
     );
     pass('panel-queue-activate', `double-click plays #${panelIds[0]} through core`);
+    // Inspector returns to front for the console Play pair below: the
+    // workspace dblclick needed main in front for actionability, but the
+    // following Play clicks + current wait drive the inspector while the
+    // previous session proved that arrangement green.
+    await options.bringToFront();
 
     // Play the first two rows in turn and settle on row two: ingest-select
     // may already hold either one, so the pair guarantees an occurrence
