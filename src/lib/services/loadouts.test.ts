@@ -98,6 +98,39 @@ describe('loadout matching', () => {
     expect(getLoadoutFileKey(track())).toBe(getLoadoutFileKey(track()));
     expect(getLoadoutFileKey(track({ lastModified: 457 }))).not.toBe(getLoadoutFileKey(track()));
   });
+
+  it('matches versioned file targets exactly', () => {
+    const target = { type: 'file' as const, fileKey: getLoadoutFileKey(track()) };
+    expect(matchesLoadoutTarget(target, track(), [])).toBe(true);
+    expect(matchesLoadoutTarget(target, track({ size: 124 }), [])).toBe(false);
+    expect(matchesLoadoutTarget(target, track({ path: 'Modules/Album/Other.custom' }), [])).toBe(false);
+  });
+
+  it('matches unknown-version core rows to versioned file targets by path', () => {
+    const legacyKey = getLoadoutFileKey(track());
+    const coreRow = track({ size: 0, lastModified: 0 });
+    expect(getLoadoutFileKey(coreRow)).toBe('modules/album/artist - song.custom:0:0');
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, coreRow, [])).toBe(true);
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track({ size: 0, lastModified: 0, path: 'Elsewhere/Artist - Song.custom' }), [])).toBe(false);
+  });
+
+  it('matches versioned rows to file targets captured without versions', () => {
+    const coreKey = getLoadoutFileKey(track({ size: 0, lastModified: 0 }));
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: coreKey }, track(), [])).toBe(true);
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: coreKey }, track({ path: 'Elsewhere/Artist - Song.custom' }), [])).toBe(false);
+  });
+
+  it('parses drive-letter and colon paths from the right', () => {
+    const legacyKey = getLoadoutFileKey(track({ path: 'C:\\Music\\A: B\\song.flac', size: 10, lastModified: 20 }));
+    expect(legacyKey).toBe('c:/music/a: b/song.flac:10:20');
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track({ path: 'C:/Music/A: B/song.flac', size: 0, lastModified: 0 }), [])).toBe(true);
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: 'not-a-key' }, track({ size: 0, lastModified: 0 }), [])).toBe(false);
+  });
+
+  it('never matches empty paths through the fallback', () => {
+    const empty = track({ path: undefined, name: '' });
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: getLoadoutFileKey(track()) }, empty, [])).toBe(false);
+  });
 });
 
 describe('automatic loadout resolution', () => {

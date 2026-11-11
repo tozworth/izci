@@ -53,6 +53,69 @@ export function getLoadoutFileKey(track: LoadoutTrackContext): string {
   return `${normalizedComparisonText(location)}:${track.size}:${track.lastModified}`;
 }
 
+/**
+ * Normalized track location for identity matching (`null` when empty).
+ */
+function getNormalizedTrackLocation(track: LoadoutTrackContext): string | null {
+  const location = normalizedComparisonText(normalizePath(track.path) || track.name);
+  return location === '' ? null : location;
+}
+
+/**
+ * True for the unknown `0/0` file version core rows carry instead of
+ * size/mtime. Lets a file-scoped loadout captured from either realm match
+ * the same path in the other one; versioned rows keep their exact key match.
+ */
+function isUnknownVersion(size: number, lastModified: number): boolean {
+  return size === 0 && lastModified === 0;
+}
+
+/**
+ * Path half of a stored file key (`<path>:<size>:<lastModified>`), splitting
+ * from the right so Windows drive letters and colon-bearing names survive.
+ * Returns `null` when the key has no numeric version tail.
+ */
+function getFileKeyPath(fileKey: string): { path: string; unknownVersion: boolean } | null {
+  const parts = fileKey.split(':');
+
+  if (parts.length < 3) {
+    return null;
+  }
+
+  const size = Number(parts[parts.length - 2]);
+  const lastModified = Number(parts[parts.length - 1]);
+
+  if (!Number.isFinite(size) || !Number.isFinite(lastModified)) {
+    return null;
+  }
+
+  return {
+    path: normalizedComparisonText(parts.slice(0, -2).join(':')),
+    unknownVersion: size === 0 && lastModified === 0
+  };
+}
+
+/**
+ * File-identity match with a cross-realm fallback: exact versioned keys win,
+ * otherwise an unknown version on either side matches on the normalized path
+ * alone. Keeps per-file loadouts working for core rows (which carry no
+ * size/mtime) without weakening version precision between versioned rows.
+ */
+function matchesLoadoutFileKey(fileKey: string, track: LoadoutTrackContext): boolean {
+  if (fileKey === getLoadoutFileKey(track)) {
+    return true;
+  }
+
+  const location = getNormalizedTrackLocation(track);
+  const stored = getFileKeyPath(fileKey);
+
+  if (location === null || stored === null || stored.path !== location) {
+    return false;
+  }
+
+  return isUnknownVersion(track.size, track.lastModified) || stored.unknownVersion;
+}
+
 export function resolveRecognizedTrackType(track: LoadoutTrackContext): string | null {
   const originalType = track.metadata?.originalType?.trim().toLowerCase();
   if (originalType) return originalType;
@@ -135,7 +198,7 @@ export function matchesLoadoutTarget(
 ): boolean {
   switch (target.type) {
     case 'file':
-      return target.fileKey === getLoadoutFileKey(track);
+      return matchesLoadoutFileKey(target.fileKey, track);
     case 'path': {
       const folder = resolveLoadoutFolderContext(track, folders);
       return Boolean(

@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-forty-second slice — file loadouts follow core rows (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one matcher fallback plus unit coverage; matching semantics otherwise untouched). File-scoped loadouts key on `path:size:mtime`, but core rows carry `0/0` instead of versions — so every per-file loadout silently stopped applying behind the flag, with no fallback until the wire publishes source versions.
+
+- `loadouts.ts` `matchesLoadoutFileKey`: exact versioned keys still win; otherwise an unknown `0/0` version on either side (core row or flag-on capture) matches on the normalized path alone, splitting stored keys from the right so drive letters and colon-bearing names survive. Versioned-vs-versioned precision is unchanged, empty paths never match.
+- 5 new `loadouts.test.ts` tests (exact strictness, core-row fallback, core-captured fallback, drive-letter/colon parsing, empty-path rejection).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/loadouts.test.ts`: 1 file / 22 passed (incl. the 5 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+
+Deliberate limits: folder-scoped loadouts for picker-added core rows still miss (bare filenames carry no folder context — needs materialized paths or wire identity); tag/type loadouts already worked and are untouched; full versioned identity across realms wants `source_revision` on the wire (a later slice); headless proof (file loadout applies to the same track flag-on) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-forty-first slice — main-realm scan cancel (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (import-controller callback plus shell token lifecycle plus panel cancel wiring; legacy default feed untouched). Since the 234th slice, picker-triggered scans run worker-side with main-realm progress (240th) but only the inspector could stop one. The picker now reports its scan token, the shell holds it while the live observation still shows that same root scanning, and the library header pill offers Cancel through the panel handlers.
