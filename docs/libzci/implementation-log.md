@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-fifth slice — core lyrics reach the Lyrics tab (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one `loadTrackLyrics` branch plus unit coverage; legacy file path untouched). Behind the flag every Lyrics consumer (tab, availability automation, Now Playing theater) read legacy files and reported unavailable for core rows even when core owns the lyrics. The single choke point now serves core rows first.
+
+- `lyrics.ts` `tryLoadCoreTrackLyrics`: library rows resolve their media id directly, queue rows join occurrence -> source key -> catalog media through the live observation; the flagged `queryLyrics` document maps to `LoadedLyrics` (core cue times to seconds, renderability gated by the shared helpers, `embedded-metadata` source). Legacy ids, missing bindings, unmapped occurrences, empty/unrenderable documents, and mid-flight binding loss all fall through to the exact legacy file path. Results ride the existing per-track cache, so all three consumers converge without extra queries.
+- 6 new `lyrics.test.ts` tests (media mapping + cache, occurrence join, unmapped fallback, empty doc, unrenderable doc, flag-off skip).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/lyrics.test.ts`: 1 file / 14 passed (incl. the 6 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: legacy service importing seams stays acyclic, no legacy-store imports in seams).
+
+Deliberate limits: core cue offsets stay caller-side (matching the legacy parser, which also ignores LRC offsets); module rows stay lyrics-less on both paths; artwork/renditions/bookmarks stay legacy-bound (viewer plumbing needs its own slice plus Helium proof); panel drop folders and the Options folders UI stay legacy-bound per the 234th slice; headless proof (lyrics render for core rows with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-fourth slice — picker folder imports create core roots (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one import-controller branch plus unit coverage; legacy default feed untouched). This slice cuts over the first main-realm folder intake: behind the flag, library-target folder picks stage the picked handle worker-side and start its managed scan instead of the legacy remember+read path, so enumeration, probing, and reconciliation run worker-side with stable ids and per-root attribution.

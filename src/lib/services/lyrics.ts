@@ -1,7 +1,13 @@
+import { get } from 'svelte/store';
 import { withMediaFileReader } from './media-file-reader';
 import { MAX_EMBEDDED_LYRICS_BYTES, readStreamLyrics } from './stream-lyrics-reader';
 import type { TrackItem } from '$lib/types';
 import { resolveTrackFile } from './file-access';
+import { getFlaggedProfileStore } from './libzci/flagged-binding';
+import { queryFlaggedLyrics } from './libzci/flagged-details';
+import { mediaIdsForOccurrences } from './libzci/catalog-source';
+import { parseCoreMediaId } from './libzci/library-panel-feed';
+import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
 
 interface TimedLyricLine {
   time: number;
@@ -210,7 +216,70 @@ export function getTrackLyricsLoadKey(track: TrackItem | null): string {
   return `${key}:${remoteLyrics.get(key)?.revision ?? 0}`;
 }
 
+/**
+ * Core lyrics for flag-driven rows (A2 details cutover). Library rows carry
+ * their media id directly; queue rows join occurrence -> source key ->
+ * catalog media through the live observation. Returns `null` for legacy ids,
+ * a missing binding, unmapped occurrences, empty documents, and unrenderable
+ * text so callers fall through to the file path. Core cue offsets stay
+ * caller-side (matching the legacy parser, which also ignores LRC offsets).
+ */
+async function tryLoadCoreTrackLyrics(track: TrackItem): Promise<LoadedLyrics | null> {
+  const store = getFlaggedProfileStore();
+
+  if (!store) {
+    return null;
+  }
+
+  const direct = parseCoreMediaId(track.id);
+  const media = direct ?? mediaIdForCoreOccurrence(track.id, store);
+
+  if (media === null) {
+    return null;
+  }
+
+  const document = await queryFlaggedLyrics(media);
+
+  if (!document) {
+    return null;
+  }
+
+  const lines = document.lines
+    .map((line) => ({ time: line.time_ms / 1000, text: line.text }))
+    .sort((left, right) => left.time - right.time);
+
+  if (!hasRenderableLyrics(document.raw, lines)) {
+    return null;
+  }
+
+  return { raw: document.raw, lines, source: 'embedded-metadata' };
+}
+
+function mediaIdForCoreOccurrence(
+  id: string,
+  store: NonNullable<ReturnType<typeof getFlaggedProfileStore>>
+): number | null {
+  const occurrence = parseCoreDrivenTrackId(id);
+
+  if (occurrence === null) {
+    return null;
+  }
+
+  const observation = get(store.observation);
+  return (
+    mediaIdsForOccurrences(observation.queue?.rows ?? null, observation.catalog?.rows ?? null, [
+      occurrence
+    ])?.[0] ?? null
+  );
+}
+
 async function loadTrackLyricsUncached(track: TrackItem): Promise<LoadedLyrics | null> {
+  const coreLyrics = await tryLoadCoreTrackLyrics(track);
+
+  if (coreLyrics) {
+    return coreLyrics;
+  }
+
   const file = await resolveTrackFile(track, { fresh: true });
 
   if (!file) {

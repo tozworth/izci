@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writable } from 'svelte/store';
 import {
   buildTheaterLyricRows,
   findActiveLyricIndex,
@@ -11,6 +12,20 @@ import {
   parseLrcLyrics,
   stripLrcTimestamps
 } from './lyrics';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './libzci/flagged-binding';
+import type { CoreLyricsDocument } from './libzci/lyrics-document';
+
+const lyricsChannels = vi.hoisted(() => ({
+  queryLyrics: vi.fn()
+}));
+
+vi.mock('./libzci/flagged-details', () => ({
+  queryFlaggedLyrics: lyricsChannels.queryLyrics
+}));
 
 describe('lyrics helpers', () => {
   it('makes late multiplayer lyrics visible without a local file', async () => {
@@ -88,5 +103,130 @@ describe('lyrics helpers', () => {
     expect(findActiveTimelineIndex(rows, 13.1)).toBe(2);
     expect(findActiveTimelineIndex(rows, 20)).toBe(3);
     expect(findActiveTimelineIndex(rows, 25.1)).toBe(4);
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('core lyrics through the owner queries', () => {
+  const coreTrack = (id: string) => ({
+    id,
+    name: `${id}.mp3`,
+    extension: 'mp3',
+    kind: 'stream',
+    size: 0,
+    lastModified: 0,
+    path: `${id}.mp3`,
+    metadata: {}
+  }) as never;
+
+  const lyricsDocument = (raw: string, lines: Array<[number, string]>): CoreLyricsDocument => ({
+    raw,
+    plain: raw,
+    lines: lines.map(([time_ms, text]) => ({ time_ms, text })),
+    offset_ms: 0
+  });
+
+  function observe(queueMedia: Array<{ occurrence: number; key: string }>, catalogMedia: Array<{ media: number; key: string }>): void {
+    setFlaggedBinding({
+      store: {
+        observation: writable({
+          queue: {
+            revision: 1,
+            catalogRevision: 1,
+            rows: queueMedia.map(({ occurrence, key }) => ({
+              occurrenceId: occurrence,
+              title: key,
+              displayPath: key,
+              restorable: true,
+              source: { key, kind: 'browser_handle', locator: key, display_path: key },
+              subsong: null,
+              isCurrent: false
+            })),
+            currentId: null,
+            upNext: [],
+            positionSeconds: 0,
+            settings: null
+          },
+          catalog: {
+            revision: 1,
+            total: catalogMedia.length,
+            rows: catalogMedia.map(({ media, key }) => ({ mediaId: media, sourceKey: key }))
+          },
+          access: 'granted',
+          scan: { state: 'idle', root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+        })
+      }
+    } as unknown as FlaggedBinding);
+  }
+
+  function flagOnEmpty(): void {
+    observe([], []);
+  }
+
+  it('loads lyrics for library media rows and caches by track', async () => {
+    flagOnEmpty();
+    lyricsChannels.queryLyrics.mockResolvedValueOnce(
+      lyricsDocument('[00:01.00] One\n[00:02.00] Two', [
+        [2000, 'Two'],
+        [1000, 'One']
+      ])
+    );
+
+    const first = await loadTrackLyrics(coreTrack('libzci-media-7'));
+    expect(lyricsChannels.queryLyrics).toHaveBeenCalledWith(7);
+    expect(first).toMatchObject({
+      raw: '[00:01.00] One\n[00:02.00] Two',
+      lines: [
+        { time: 1, text: 'One' },
+        { time: 2, text: 'Two' }
+      ],
+      source: 'embedded-metadata'
+    });
+
+    await loadTrackLyrics(coreTrack('libzci-media-7'));
+    expect(lyricsChannels.queryLyrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('joins queue occurrences to catalog media through source keys', async () => {
+    observe([{ occurrence: 3, key: 'cap/1' }], [{ media: 9, key: 'cap/1' }]);
+    lyricsChannels.queryLyrics.mockResolvedValueOnce(lyricsDocument('[00:04.00] Four', [[4000, 'Four']]));
+
+    const loaded = await loadTrackLyrics(coreTrack('libzci-occurrence-3'));
+
+    expect(lyricsChannels.queryLyrics).toHaveBeenCalledWith(9);
+    expect(loaded?.lines).toEqual([{ time: 4, text: 'Four' }]);
+  });
+
+  it('falls back to the file path for unmapped occurrences', async () => {
+    observe([], []);
+    const loaded = await loadTrackLyrics(coreTrack('libzci-occurrence-12'));
+
+    expect(lyricsChannels.queryLyrics).not.toHaveBeenCalled();
+    expect(loaded).toBeNull();
+  });
+
+  it('returns null for empty core documents', async () => {
+    flagOnEmpty();
+    lyricsChannels.queryLyrics.mockResolvedValueOnce(null);
+
+    expect(await loadTrackLyrics(coreTrack('libzci-media-8'))).toBeNull();
+  });
+
+  it('returns null for unrenderable core lyrics', async () => {
+    flagOnEmpty();
+    lyricsChannels.queryLyrics.mockResolvedValueOnce(lyricsDocument('One line only', []));
+
+    expect(await loadTrackLyrics(coreTrack('libzci-media-9'))).toBeNull();
+  });
+
+  it('skips core queries while the flag is off', async () => {
+    const loaded = await loadTrackLyrics(coreTrack('libzci-media-10'));
+
+    expect(lyricsChannels.queryLyrics).not.toHaveBeenCalled();
+    expect(loaded).toBeNull();
   });
 });
