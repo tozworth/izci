@@ -2,6 +2,20 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirtieth slice — full-matrix consolidation after five speedrun slices (tests-only verification)
+
+Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change. This slice consolidates the five preceding speedrun slices (225th up-next panel, 226th effective selected items, 227th now-playing favorite/rate, 228th picker file adds, 229th favorites-view playing row) with a full unit-matrix run plus the static gates instead of another behavior slice.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 359 files / 2,293 passed; the only exclusion is the pre-existing environmental suite needing `go run ./cmd/izci-server` (unrelated, fails without the Go server).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0. `npm run i18n:validate`: exit 0.
+- The stderr lines in the run are expected test log noise; exit code 0.
+
+Deliberate limits: no behavior change; build/headless proof for the five slices still awaits an authorized build/Helium round; up-next selection stays panel-local; toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; the Rust-gated gaps from the 229th slice (membership command, play-count reset, subsong occurrences, wire publication, materialization, persistence flip, DSP, gapless/loadouts, default flip) remain open.
+
 ## 2026-11-11: A2 two-hundred-twenty-ninth slice — favorites-view playing row follows the core occurrence (tests-only, small slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one join field plus shell presentation wiring; legacy default feed untouched). Behind the flag the favorites view never marked the now-playing row: `favoritePlayingId` resolved through an identity join against the empty legacy favorites, and cross-realm identities cannot match anyway (materialized tracks are file-identity, panel rows are path-identity).
