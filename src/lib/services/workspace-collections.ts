@@ -25,7 +25,7 @@ import { CORE_DRIVEN_TRACK_ID_PREFIX, parseCoreDrivenTrackId } from '$lib/servic
 import { parseCoreOccurrenceIds } from '$lib/services/libzci/queue-panel-feed';
 import { LIBRARY_DRIVEN_TRACK_ID_PREFIX, parseCoreMediaIds } from '$lib/services/libzci/library-panel-feed';
 import { catalogAppendSources, mediaIdsForOccurrences } from '$lib/services/libzci/catalog-source';
-import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
+import { waitForCatalogMedia } from '$lib/services/libzci/catalog-media-wait';
 import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 import { upNext } from '$lib/stores/up-next';
 import { trackSettings } from '$lib/stores/track-settings';
@@ -104,46 +104,6 @@ export function createWorkspaceCollectionsController({
 
     appInstallService.markEngaged();
     return (target === 'library' ? libraryStore : queueStore).add(nextItems);
-  }
-
-  /**
-   * Wait for the live catalog snapshot to contain every added media id
-   * (bounded — the worker publishes the new page right after the add
-   * outcome, but a slow snapshot round-trip must not stall the action).
-   * Resolves the ready rows, or `null` on timeout/binding loss so callers
-   * can still finish (added files stay in the library either way).
-   */
-  function waitForCatalogMedia(mediaIds: number[], timeoutMs: number): Promise<CatalogSnapshotRow[] | null> {
-    return new Promise((resolve) => {
-      const ready = (rows: CatalogSnapshotRow[] | null): CatalogSnapshotRow[] | null => {
-        if (!rows) return null;
-        const byMedia = new Set(rows.map((row) => row.mediaId));
-        return mediaIds.every((media) => byMedia.has(media)) ? rows : null;
-      };
-      const store = getFlaggedProfileStore();
-      if (!store) {
-        resolve(null);
-        return;
-      }
-      const initial = ready(get(store.observation).catalog?.rows ?? null);
-      if (initial) {
-        resolve(initial);
-        return;
-      }
-      let unsubscribe: () => void = () => undefined;
-      const timer = setTimeout(() => {
-        unsubscribe();
-        const latest = getFlaggedProfileStore();
-        resolve(ready(latest ? get(latest.observation).catalog?.rows ?? null : null));
-      }, timeoutMs);
-      unsubscribe = store.observation.subscribe((observation) => {
-        const rows = ready(observation.catalog?.rows ?? null);
-        if (!rows) return;
-        clearTimeout(timer);
-        unsubscribe();
-        resolve(rows);
-      });
-    });
   }
 
   /**

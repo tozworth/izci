@@ -19,8 +19,11 @@ import {
 } from '$lib/utils/files';
 import { prepareImportedFiles } from '$lib/services/file-verification';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
-import { isCoreDrivenTrackId, parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
-import { nextFlaggedTrack, playFlaggedOccurrence, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
+import { CORE_DRIVEN_TRACK_ID_PREFIX, isCoreDrivenTrackId, parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { appendFlaggedSources, clearFlaggedQueueAll, nextFlaggedTrack, playFlaggedOccurrence, previousFlaggedTrack } from '$lib/services/libzci/flagged-queue';
+import { addFlaggedFiles } from '$lib/services/libzci/flagged-catalog-add';
+import { catalogAppendSources } from '$lib/services/libzci/catalog-source';
+import { waitForCatalogMedia } from '$lib/services/libzci/catalog-media-wait';
 import { tryCoreLibraryActivate } from '$lib/services/libzci/library-panel-actions';
 import { videoSettings } from '$lib/stores/video-settings';
 import { imageSession } from './image-session';
@@ -380,6 +383,59 @@ export function createPlaybackCommandsController({
     await playTrack(queueTrack, { manualTransition: true });
   }
 
+  /**
+   * File-association launch import through the core catalog while the flag is
+   * live (mirroring the picker Add flow): the worker probes and adds every
+   * file, `replace` clears the live core queue first, then the new entries
+   * are appended as occurrences and the first one starts. Added files become
+   * library members (manual-add semantics). Failures report through the
+   * transport error channel and stay; the shared observation reconciles the
+   * panels on success.
+   */
+  async function importLaunchedFilesCore(
+    playbackItems: TrackItem[],
+    action: 'add' | 'replace',
+    prearmedVisualTheater: boolean
+  ): Promise<void> {
+    const audioFiles = playbackItems
+      .map((item) => item.file)
+      .filter((file): file is File => file instanceof File);
+    if (audioFiles.length === 0) {
+      return;
+    }
+    setActiveWorkspaceTab(prearmedVisualTheater ? 'media' : 'queue');
+    try {
+      const outcome = await addFlaggedFiles(audioFiles, []);
+      if (action === 'replace') {
+        const store = getFlaggedProfileStore();
+        const order = store ? get(store.observation).queue?.rows.map((row) => row.occurrenceId) ?? [] : [];
+        if (store) await clearFlaggedQueueAll(order);
+      }
+      const rows = await waitForCatalogMedia(outcome.media, 5000);
+      const sources = catalogAppendSources(rows, outcome.media);
+      if (!sources) {
+        logWarning('files', 'Launch import added no appendable catalog entries', {
+          count: outcome.media.length
+        });
+        return;
+      }
+      const outcomes = await appendFlaggedSources(sources);
+      const appended = outcomes.flatMap((entry) => entry.appended);
+      if (appended.length === 0) {
+        return;
+      }
+      if (action === 'replace') {
+        const first = rows?.find((row) => row.mediaId === outcome.media[0]);
+        if (first?.kind === 'video') {
+          setPendingPlaybackTrackId(`${CORE_DRIVEN_TRACK_ID_PREFIX}${appended[0]}`);
+        }
+      }
+      await playFlaggedOccurrence(appended[0]!);
+    } catch (error) {
+      playerController.reportError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function importLaunchedFiles(files: File[], action: 'add' | 'replace'): Promise<void> {
     logInfo('files', 'Launch import started', { files: files.length, action });
     // Keep the early theater pre-arm (see the launch-handles preview) from
@@ -398,6 +454,11 @@ export function createPlaybackCommandsController({
 
     if (nextItems.length === 0) {
       logWarning('files', 'Launch import contained no playable files', { files: files.length });
+      return;
+    }
+
+    if (getFlaggedProfileStore()) {
+      await importLaunchedFilesCore(playbackItems, action, prearmedVisualTheater);
       return;
     }
 

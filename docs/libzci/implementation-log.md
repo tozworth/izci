@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-first slice — file-association launches play through core (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one small shared seam plus transport/mutator wiring; legacy default feed untouched). Behind the flag, OS/PWA file-association launches went to the legacy queue — invisible in the core panels with split-brain transport follow-ups — the same gap round 228 closed for picker adds.
+
+- New `catalog-media-wait.ts` (`waitForCatalogMedia`: bounded observation wait for a catalog snapshot containing added media ids; immediate-hit, subscription-hit, timeout, and no-binding paths) extracted from the picker flow, which now reuses it; 4 new seam tests.
+- `playback-commands.ts` `importLaunchedFiles` routes through `importLaunchedFilesCore` while flagged: worker probe+add, `replace` clears the live core queue first (clear before append, proven by call order), new entries appended as occurrences once the snapshot lands, first appended occurrence started with the video theater pre-arm preserved for visual launches; images-only launches still open the viewer; probe failures report through the transport error channel and stay.
+- 4 new launch-import tests (add+play with source assertion, replace-clears-first ordering, image-only viewer routing, failure visibility) plus test-harness tightening (typed owner-channel doubles); the legacy launch suite passes unchanged, covering the unflagged path.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- playback-commands playback-commands-core catalog-media-wait workspace-collections workspace-shell`: 5 files / 84 passed (incl. the 8 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: new seam tested, no legacy-store imports).
+
+Deliberate limits: launch-picked files land in the library too (manual-add side effect, same as picker adds); launched tracks do not take core selection (playing marker only, consistent with queue activation); ephemeral re-picks duplicate; toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (launch files, land in core panels/queue) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirtieth slice — full-matrix consolidation after five speedrun slices (tests-only verification)
 
 Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change. This slice consolidates the five preceding speedrun slices (225th up-next panel, 226th effective selected items, 227th now-playing favorite/rate, 228th picker file adds, 229th favorites-view playing row) with a full unit-matrix run plus the static gates instead of another behavior slice.
