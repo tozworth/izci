@@ -22,7 +22,7 @@ import type {
 } from '$lib/types';
 import type { MultiplayerCollection } from '$lib/services/multiplayer-protocol';
 import { tryCoreQueueContextAction } from '$lib/services/libzci/queue-panel-actions';
-import { tryCoreLibraryContextAction } from '$lib/services/libzci/library-panel-actions';
+import { tryCoreLibraryActivate, tryCoreLibraryContextAction } from '$lib/services/libzci/library-panel-actions';
 import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 
 interface MainWindowPanelHandlerDeps {
@@ -143,7 +143,7 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
     },
     select: (event) => deps.windowSelection.handleLibraryPanelSelect(event),
     setSelection: (event) => deps.windowSelection.handleLibraryPanelSetSelection(event),
-    activate: (event) => void deps.activateLibraryPanelTrack(event.detail),
+    activate: (event) => { if (!tryCoreLibraryActivate(event.detail)) void deps.activateLibraryPanelTrack(event.detail); },
     libraryGroupRequestHandled: (event) => deps.workspaceShell.clearLibraryGroupRequest(event.detail),
     contextAction: (event) => {
       // Flag-gated core rows act through core (see `library-panel-actions.ts`

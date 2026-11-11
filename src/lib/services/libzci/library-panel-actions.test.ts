@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writable } from 'svelte/store';
-import { tryCoreLibraryContextAction } from './library-panel-actions';
+import { tryCoreLibraryActivate, tryCoreLibraryContextAction } from './library-panel-actions';
 import {
   closeFlaggedBinding,
   setFlaggedBinding,
@@ -287,6 +287,28 @@ describe('core library panel actions', () => {
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
     expect(channels.clear).not.toHaveBeenCalled();
+  });
+
+  it('routes library activation by appending the entry source and starting the new occurrence', async () => {
+    observe([catalogRow(1), catalogRow(2)]);
+    channels.append.mockResolvedValueOnce([{ duplicate: false, appended: [7], revision: 1, load: null, stop: false }]);
+    expect(tryCoreLibraryActivate('libzci-media-2')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.append.mock.calls[0]?.[0]).toEqual([
+      { key: 'key-2', kind: 'browser_handle', locator: 'fs:key-2', display_path: 'track-2.mp3' }
+    ]);
+    expect(channels.play).toHaveBeenCalledWith(7);
+  });
+
+  it('passes library activation through for images, unknown ids, and missing bindings', async () => {
+    observe([catalogRow(1, false, 'image')]);
+    expect(tryCoreLibraryActivate('libzci-media-1')).toBe(false);
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryActivate('libzci-media-9')).toBe(false);
+    expect(tryCoreLibraryActivate('legacy-9')).toBe(false);
+    expect(channels.append).not.toHaveBeenCalled();
+    expect(channels.play).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {

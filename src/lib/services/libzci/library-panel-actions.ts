@@ -1,9 +1,9 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
 import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, playFlaggedOccurrence, queueFlaggedNextBatch, rateFlaggedMedia, shuffleFlaggedQueue } from './flagged-queue';
-import { catalogAppendSources } from './catalog-source';
+import { catalogAppendSources, catalogSourceForRow } from './catalog-source';
 import { removeFlaggedMedia } from './flagged-catalog-remove';
-import { parseCoreMediaIds } from './library-panel-feed';
+import { parseCoreMediaId, parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
 
 /**
@@ -20,6 +20,11 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * order, `play-next` appends then queues the new occurrences next,
  * `replace-queue` clears the live queue then appends, `shuffle-play` clears, appends, shuffles the new occurrences and starts a random one). Every other action id passes through (`false`) — presentational
  * actions (details/lyrics/copy/navigation) plus `reset-play-count` stay legacy-bound until later slices.
+ *
+ * Activation (`tryCoreLibraryActivate` below) covers double-click/Enter on
+ * core library/favorites rows: the entry's own catalog source is appended
+ * and the new occurrence starts, mirroring the legacy add-then-play. Images
+ * fall through (viewer-owned URLs stay legacy for now).
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -123,5 +128,29 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
       await rateFlaggedMedia(media, rating);
     }
   })().catch((error: unknown) => reportFailure(actionId, error));
+  return true;
+}
+
+/**
+ * Activate one library/favorites panel row through core (double-click/Enter).
+ * Appends the entry's own catalog source and starts the new occurrence,
+ * mirroring the legacy add-then-play. Returns `true` when taken (caller must
+ * skip the legacy activation path), `false` to fall through. Images, unknown
+ * ids, and missing bindings fall through; failures warn and stay handled.
+ */
+export function tryCoreLibraryActivate(id: string): boolean {
+  const media = parseCoreMediaId(id);
+  if (media === null) return false;
+  const store = getFlaggedProfileStore();
+  if (!store) return false;
+  const rows = get(store.observation).catalog?.rows ?? null;
+  const row = rows?.find((entry) => entry.mediaId === media) ?? null;
+  if (!row || row.kind === 'image') return false;
+  void (async () => {
+    const outcomes = await appendFlaggedSources([catalogSourceForRow(row)]);
+    const appended = outcomes.flatMap((outcome) => outcome.appended);
+    if (appended.length === 0) return;
+    await playFlaggedOccurrence(appended[0]!);
+  })().catch((error: unknown) => reportFailure('activate', error));
   return true;
 }
