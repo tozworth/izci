@@ -262,19 +262,17 @@ export interface RafReverbSettings extends RafEffectBase {
   dampingHz: number;
 }
 
-export type RafPitchEngine = 'phase-vocoder' | 'granular';
+export type RafPitchQuality = 'low-latency' | 'high-quality';
 
 export interface RafPitchSettings extends RafEffectBase {
   type: 'pitch';
   semitones: number;
-  engine: RafPitchEngine;
-  // Phase-vocoder engine knobs (FFT size, oscillator cap, peak floor).
-  windowSize: number;
-  maxPeaks: number;
-  peakFloorDb: number;
-  // Granular engine knobs (grain size, WSOLA alignment search range).
-  grainSize: number;
-  alignmentWindow: number;
+  /** Fine tune on top of `semitones`; the total shift stays within an octave. */
+  cents: number;
+  quality: RafPitchQuality;
+  /** 0-100: how readily transients are re-anchored (sharp) instead of phase-locked (smooth). */
+  sharpness: number;
+  preserveFormants: boolean;
 }
 
 export interface RafHeatSettings extends RafEffectBase {

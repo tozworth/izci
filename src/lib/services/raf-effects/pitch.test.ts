@@ -1,38 +1,36 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createPitchNode, disposePitchNode, semitoneToFactor, updatePitchNode } from './pitch';
+import { RAF_EFFECT_REGISTRY } from '../raf-effect-registry';
+import {
+  PITCH_LATENCY_FRAMES,
+  createPitchNode,
+  disposePitchNode,
+  pitchShiftSemitones,
+  semitoneToFactor,
+  updatePitchNode
+} from './pitch';
 import { FakeContext } from './test-audio-context';
-import type { RafPitchSettings } from '$lib/types';
+import type { RafPitchQuality, RafPitchSettings } from '$lib/types';
 
 const SAMPLE_RATE = 48_000;
-const ANALYSIS_WINDOW = 2048; // FFT size in the phase-vocoder worklet
-const HOP = ANALYSIS_WINDOW / 4;
-// Skip the stream fade-in and the first frames' phase-lock transient.
-const SEGMENT_START = ANALYSIS_WINDOW + 4096;
-const SEGMENT_LENGTH = 16_384;
+const QUALITY_VALUES: Record<RafPitchQuality, number> = { 'low-latency': 0, 'high-quality': 1 };
+
+interface WorkletParameters {
+  pitch: number;
+  quality?: number;
+  sharpness?: number;
+  formants?: number;
+}
 
 interface MockProcessor {
-  process: (inputs: Float32Array[][], outputs: Float32Array[][], parameters: { pitch: Float32Array }) => boolean;
+  config: { latency: number } | null;
+  process: (inputs: Float32Array[][], outputs: Float32Array[][], parameters: Record<string, Float32Array>) => boolean;
 }
 
-class MockAudioWorkletProcessor {
-  port = {
-    messages: [] as unknown[],
-    onmessage: null,
-    postMessage: (message: unknown) => { this.port.messages.push(message); }
-  };
-}
-
-function loadPitchProcessor(path = 'public/raf-pitch.worklet.js'): new () => MockProcessor {
+function loadPitchProcessor(): new () => MockProcessor {
   let Processor: (new () => MockProcessor) | undefined;
-  const loadWorklet = new Function(
-    'AudioWorkletProcessor',
-    'registerProcessor',
-    'sampleRate',
-    readFileSync(path).toString()
-  );
-  loadWorklet(
-    MockAudioWorkletProcessor,
+  new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', readFileSync('public/raf-pitch.worklet.js').toString())(
+    class { port = { postMessage: () => undefined, onmessage: null }; },
     (_name: string, value: typeof Processor) => { Processor = value; },
     SAMPLE_RATE
   );
@@ -40,293 +38,235 @@ function loadPitchProcessor(path = 'public/raf-pitch.worklet.js'): new () => Moc
   return Processor as NonNullable<typeof Processor>;
 }
 
-function runProcessor(processor: MockProcessor, input: Float32Array, factor: number): Float32Array {
-  const output = new Float32Array(input.length);
-  for (let offset = 0; offset < input.length; offset += 128) {
-    const block = input.subarray(offset, offset + 128);
-    const inBlock = [new Float32Array(128)];
-    inBlock[0].set(block);
-    const outBlock = [new Float32Array(128)];
-    const parameters = { pitch: new Float32Array(128).fill(factor) };
-    processor.process([inBlock], [outBlock], parameters);
-    output.set(outBlock[0].subarray(0, block.length), offset);
+const PitchProcessor = loadPitchProcessor();
+
+function render(channels: Float32Array[], parameters: WorkletParameters, outputChannels = channels.length): { output: Float32Array[]; processor: MockProcessor } {
+  const processor = new PitchProcessor();
+  const length = channels[0].length;
+  const output = Array.from({ length: outputChannels }, () => new Float32Array(length));
+  const parameterArrays = Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, new Float32Array([value])]));
+  for (let offset = 0; offset < length; offset += 128) {
+    const inBlock = channels.map((channel) => {
+      const block = new Float32Array(128);
+      block.set(channel.subarray(offset, offset + 128));
+      return block;
+    });
+    const outBlock = output.map(() => new Float32Array(128));
+    processor.process([inBlock], [outBlock], parameterArrays);
+    outBlock.forEach((block, index) => output[index].set(block.subarray(0, Math.min(128, length - offset)), offset));
   }
-  return output;
+  return { output, processor };
 }
 
-function sine(seconds: number, frequency: number, amplitude = 0.8): Float32Array {
+function sine(seconds: number, frequency: number, amplitude = 0.5, phase = 0): Float32Array {
   const samples = new Float32Array(Math.round(seconds * SAMPLE_RATE));
   for (let index = 0; index < samples.length; index += 1) {
-    samples[index] = amplitude * Math.sin(2 * Math.PI * frequency * index / SAMPLE_RATE);
+    samples[index] = amplitude * Math.sin(2 * Math.PI * frequency * index / SAMPLE_RATE + phase);
   }
   return samples;
 }
 
-function goertzelMagnitude(samples: Float32Array, frequency: number): number {
-  const normalized = 2 * Math.PI * frequency / SAMPLE_RATE;
-  const coefficient = 2 * Math.cos(normalized);
-  let s0 = 0;
-  let s1 = 0;
-  let s2 = 0;
-  for (let index = 0; index < samples.length; index += 1) {
-    s0 = samples[index] + coefficient * s1 - s2;
-    s2 = s1;
-    s1 = s0;
-  }
-  const real = s1 - s2 * Math.cos(normalized);
-  const imag = s2 * Math.sin(normalized);
-  return Math.hypot(real, imag);
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 4_294_967_296 * 2 - 1;
+  };
 }
 
-// Average magnitude across a spread of frequencies, excluding the band around
-// a target bin, so a shift that smears into broadband noise fails loudly.
-function noiseFloor(samples: Float32Array, excludeLow: number, excludeHigh: number): number {
-  let sum = 0;
-  let count = 0;
-  for (let frequency = 200; frequency <= 2000; frequency += 20) {
-    if (frequency >= excludeLow && frequency <= excludeHigh) continue;
-    sum += goertzelMagnitude(samples, frequency);
-    count += 1;
+// Short decaying noise burst: a drum-like transient.
+function burst(seconds: number, at: number): Float32Array {
+  const samples = new Float32Array(Math.round(seconds * SAMPLE_RATE));
+  const next = random(7);
+  const start = Math.round(at * SAMPLE_RATE);
+  for (let index = 0; index < 0.006 * SAMPLE_RATE; index += 1) {
+    samples[start + index] = 0.8 * next() * Math.exp(-index / (0.0015 * SAMPLE_RATE));
   }
-  return count === 0 ? 0 : sum / count;
+  return samples;
+}
+
+function energy(samples: Float32Array, start: number, end: number): number {
+  let sum = 0;
+  for (let index = Math.max(0, Math.round(start)); index < Math.min(samples.length, Math.round(end)); index += 1) {
+    sum += samples[index] * samples[index];
+  }
+  return sum;
+}
+
+// Least-squares fit of one sinusoid; returns its amplitude and the residual
+// energy relative to the segment (dB, lower is cleaner).
+function fitSine(samples: Float32Array, frequency: number): { amplitude: number; residualDb: number } {
+  const omega = 2 * Math.PI * frequency / SAMPLE_RATE;
+  let ss = 0, sc = 0, cc = 0, ys = 0, yc = 0, total = 0;
+  for (let index = 0; index < samples.length; index += 1) {
+    const s = Math.sin(omega * index);
+    const c = Math.cos(omega * index);
+    ss += s * s; sc += s * c; cc += c * c;
+    ys += samples[index] * s; yc += samples[index] * c;
+    total += samples[index] * samples[index];
+  }
+  const determinant = ss * cc - sc * sc;
+  const a = (ys * cc - yc * sc) / determinant;
+  const b = (yc * ss - ys * sc) / determinant;
+  let residual = 0;
+  for (let index = 0; index < samples.length; index += 1) {
+    residual += (samples[index] - a * Math.sin(omega * index) - b * Math.cos(omega * index)) ** 2;
+  }
+  return { amplitude: Math.hypot(a, b), residualDb: 10 * Math.log10(residual / total) };
 }
 
 describe('Raf pitch worklet', () => {
-  it('delays the output by one analysis window and preserves duration', () => {
-    const Processor = loadPitchProcessor();
-    const processor = new Processor();
-    const onset = 0.4 * SAMPLE_RATE;
-    const input = new Float32Array(SAMPLE_RATE);
-    input.set(sine(0.6, 440), onset);
+  it.each(['low-latency', 'high-quality'] as const)('reports the %s latency the node advertises', (quality) => {
+    const { processor } = render([new Float32Array(256)], { pitch: 1, quality: QUALITY_VALUES[quality] });
+    expect(processor.config?.latency).toBe(PITCH_LATENCY_FRAMES[quality]);
+  });
 
-    const output = runProcessor(processor, input, 1);
+  it.each(['low-latency', 'high-quality'] as const)('reconstructs its input exactly at unity pitch (%s)', (quality) => {
+    const left = sine(0.6, 440);
+    const right = burst(0.6, 0.2);
+    const { output } = render([left, right], { pitch: 1, quality: QUALITY_VALUES[quality], sharpness: 1 });
+    const latency = PITCH_LATENCY_FRAMES[quality];
 
-    expect(output.length).toBe(input.length);
-    // Nothing may appear before the first analysis window that touches the
-    // onset: the frames covering the tone start at
-    // (floor((onset - N) / R) + 1) * R.
-    const zeroEnd = (Math.floor((onset - ANALYSIS_WINDOW) / HOP) + 1) * HOP;
-    let earlyPeak = 0;
-    for (let index = 0; index < zeroEnd; index += 1) {
-      earlyPeak = Math.max(earlyPeak, Math.abs(output[index]));
+    let maxError = 0;
+    for (let index = 0; index + latency < left.length; index += 1) {
+      maxError = Math.max(maxError, Math.abs(output[0][index + latency] - left[index]), Math.abs(output[1][index + latency] - right[index]));
     }
-    expect(earlyPeak).toBe(0);
-    // The tone is at full amplitude once the analysis windows are fully
-    // inside it and the emission has caught up.
-    const segment = output.slice(onset + 4096, onset + 4096 + SEGMENT_LENGTH);
-    expect(goertzelMagnitude(segment, 440) / segment.length).toBeGreaterThan(0.3);
+    expect(maxError).toBeLessThan(1e-5);
   });
 
-  it('is a near-transparent delayed passthrough at unity pitch', () => {
-    const Processor = loadPitchProcessor();
-    const processor = new Processor();
-    const input = sine(1, 440);
+  it.each([
+    ['an octave up', 2, 440],
+    ['an octave down', 0.5, 880],
+    ['a fifth up', 2 ** (7 / 12), 440],
+    ['three semitones down', 2 ** (-3 / 12), 440]
+  ])('shifts a sine %s cleanly and keeps its amplitude', (_label, ratio, frequency) => {
+    const input = sine(1.2, frequency);
+    const { output } = render([input, input], { pitch: ratio, quality: 1, sharpness: 0.5 });
+    const latency = PITCH_LATENCY_FRAMES['high-quality'];
+    const segment = output[0].slice(latency + 9_600, latency + 9_600 + 24_000);
 
-    const output = runProcessor(processor, input, 1);
-    const segment = output.slice(SEGMENT_START, SEGMENT_START + SEGMENT_LENGTH);
+    const fit = fitSine(segment, frequency * ratio);
+    expect(fit.amplitude).toBeGreaterThan(0.45);
+    expect(fit.amplitude).toBeLessThan(0.55);
+    expect(fit.residualDb).toBeLessThan(-40);
+  });
 
-    expect(output.length).toBe(input.length);
-    // The phase vocoder is near-transparent, not bit-exact: the amplitude is
-    // preserved (the oscillator bank reconstructs the window L1 sum, ~4% high)
-    // and the steady output must be a clean 440 Hz sine. A regression to
-    // hop-rate "chorus" would smear it into broadband noise.
-    const magnitudeAt440 = goertzelMagnitude(segment, 440);
-    const amplitude = (2 * magnitudeAt440) / segment.length;
-    expect(amplitude).toBeGreaterThan(0.7);
-    expect(amplitude).toBeLessThan(0.9);
-    // Cleanliness: no spurious octave content at unity pitch.
-    expect(goertzelMagnitude(segment, 880) / segment.length).toBeLessThan(0.02);
-    // Waveform check: a least-squares fit of a single 440 Hz sine must leave
-    // almost no residual.
-    const omega = 2 * Math.PI * 440 / SAMPLE_RATE;
-    let s11 = 0, s12 = 0, s22 = 0, y1 = 0, y2 = 0;
-    for (let index = 0; index < segment.length; index += 1) {
-      const sinComponent = Math.sin(omega * index);
-      const cosComponent = Math.cos(omega * index);
-      s11 += sinComponent * sinComponent;
-      s12 += sinComponent * cosComponent;
-      s22 += cosComponent * cosComponent;
-      y1 += segment[index] * sinComponent;
-      y2 += segment[index] * cosComponent;
+  it('keeps a shifted drum hit in place instead of smearing it over the window', () => {
+    const input = burst(1, 0.4);
+    const latency = PITCH_LATENCY_FRAMES['high-quality'];
+    const onset = 0.4 * SAMPLE_RATE + latency;
+
+    const sharp = render([input, input], { pitch: 2 ** (5 / 12), quality: 1, sharpness: 0.5 }).output[0];
+    const smooth = render([input, input], { pitch: 2 ** (5 / 12), quality: 1, sharpness: 0 }).output[0];
+    const preEcho = (samples: Float32Array) => 10 * Math.log10(
+      energy(samples, onset - 0.06 * SAMPLE_RATE, onset - 0.004 * SAMPLE_RATE) / energy(samples, onset - 0.004 * SAMPLE_RATE, onset + 0.01 * SAMPLE_RATE)
+    );
+
+    expect(preEcho(sharp)).toBeLessThan(-30);
+    expect(preEcho(sharp)).toBeLessThan(preEcho(smooth) - 15);
+  });
+
+  it('shares phase rotations across channels without leaking between them', () => {
+    const left = sine(1, 330);
+    const silent = new Float32Array(left.length);
+    const { output } = render([left, silent], { pitch: 2 ** (4 / 12), quality: 1, sharpness: 1 });
+    const latency = PITCH_LATENCY_FRAMES['high-quality'];
+
+    const leftEnergy = energy(output[0], latency + 9_600, latency + 33_600);
+    const rightEnergy = energy(output[1], latency + 9_600, latency + 33_600);
+    expect(leftEnergy).toBeGreaterThan(100);
+    expect(rightEnergy).toBeLessThan(leftEnergy * 1e-10);
+  });
+
+  it('duplicates a mono input across a stereo output', () => {
+    const input = sine(0.5, 440);
+    const { output } = render([input], { pitch: 1.5, quality: 0 }, 2);
+    expect(Array.from(output[1])).toEqual(Array.from(output[0]));
+    expect(energy(output[0], 0, output[0].length)).toBeGreaterThan(10);
+  });
+
+  it('preserves a vowel-like spectral envelope when formant preservation is on', () => {
+    const envelope = (frequency: number) => {
+      let gain = 0.02;
+      for (const [centre, width] of [[700, 130], [1_220, 170], [2_600, 250]]) gain += 1 / (1 + ((frequency - centre) / width) ** 2);
+      return gain;
+    };
+    const fundamental = 140;
+    const input = new Float32Array(SAMPLE_RATE * 1.5);
+    for (let harmonic = 1; fundamental * harmonic < 8_000; harmonic += 1) {
+      const partial = sine(1.5, fundamental * harmonic, envelope(fundamental * harmonic) * 0.08, harmonic * 1.3);
+      for (let index = 0; index < input.length; index += 1) input[index] += partial[index];
     }
-    const determinant = s11 * s22 - s12 * s12;
-    const fitSin = (y1 * s22 - y2 * s12) / determinant;
-    const fitCos = (y2 * s11 - y1 * s12) / determinant;
-    let maxResidual = 0;
-    for (let index = 0; index < segment.length; index += 1) {
-      const expected = fitSin * Math.sin(omega * index) + fitCos * Math.cos(omega * index);
-      maxResidual = Math.max(maxResidual, Math.abs(segment[index] - expected));
-    }
-    expect(maxResidual).toBeLessThan(0.01);
-  });
+    const ratio = 2 ** (7 / 12);
+    const latency = PITCH_LATENCY_FRAMES['high-quality'];
+    const deviation = (formants: number) => {
+      const segment = render([input, input], { pitch: ratio, quality: 1, sharpness: 0.5, formants }).output[0]
+        .slice(latency + 12_000, latency + 36_000);
+      const errors: number[] = [];
+      for (let harmonic = 1; fundamental * ratio * harmonic < 5_000; harmonic += 1) {
+        const frequency = fundamental * ratio * harmonic;
+        errors.push(20 * Math.log10(fitSine(segment, frequency).amplitude / envelope(frequency)));
+      }
+      const mean = errors.reduce((sum, value) => sum + value, 0) / errors.length;
+      return Math.sqrt(errors.reduce((sum, value) => sum + (value - mean) ** 2, 0) / errors.length);
+    };
 
-  it('shifts an octave up while preserving duration and stays clean', () => {
-    const Processor = loadPitchProcessor();
-    const processor = new Processor();
-    const input = sine(1, 440);
-
-    const output = runProcessor(processor, input, 2);
-    const segment = output.slice(SEGMENT_START, SEGMENT_START + SEGMENT_LENGTH);
-    const magnitudeAtOctave = goertzelMagnitude(segment, 880);
-    const magnitudeAtSource = goertzelMagnitude(segment, 440);
-
-    expect(output.length).toBe(input.length);
-    expect(magnitudeAtOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtOctave / segment.length).toBeGreaterThan(0.05);
-    // The shifted tone must sit in its bin instead of smearing into noise.
-    expect(magnitudeAtOctave / noiseFloor(segment, 820, 940)).toBeGreaterThan(20);
-  });
-
-  it('shifts an octave down while preserving duration and stays clean', () => {
-    const Processor = loadPitchProcessor();
-    const processor = new Processor();
-    const input = sine(1, 880);
-
-    const output = runProcessor(processor, input, 0.5);
-    const segment = output.slice(SEGMENT_START, SEGMENT_START + SEGMENT_LENGTH);
-    const magnitudeAtSubOctave = goertzelMagnitude(segment, 440);
-    const magnitudeAtSource = goertzelMagnitude(segment, 880);
-
-    expect(output.length).toBe(input.length);
-    expect(magnitudeAtSubOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtSubOctave / segment.length).toBeGreaterThan(0.05);
-    expect(magnitudeAtSubOctave / noiseFloor(segment, 380, 500)).toBeGreaterThan(20);
-  });
-
-  it('respects the configured window size and peak cap', () => {
-    const Processor = loadPitchProcessor();
-    const processor = new Processor();
-    const input = sine(1, 440);
-    const output = new Float32Array(input.length);
-    for (let offset = 0; offset < input.length; offset += 128) {
-      const inBlock = [new Float32Array(128)];
-      inBlock[0].set(input.subarray(offset, offset + 128));
-      const outBlock = [new Float32Array(128)];
-      const parameters = {
-        pitch: new Float32Array(128).fill(2),
-        windowSize: new Float32Array(128).fill(1024),
-        maxPeaks: new Float32Array(128).fill(16),
-        peakFloorDb: new Float32Array(128).fill(-60)
-      };
-      processor.process([inBlock], [outBlock], parameters);
-      output.set(outBlock[0].subarray(0, 128), offset);
-    }
-    // A 1024-sample window halves the latency; skip past its shorter fade-in.
-    const segment = output.slice(1024 + 4096, 1024 + 4096 + SEGMENT_LENGTH);
-    const magnitudeAtOctave = goertzelMagnitude(segment, 880);
-    const magnitudeAtSource = goertzelMagnitude(segment, 440);
-    expect(magnitudeAtOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtOctave / segment.length).toBeGreaterThan(0.05);
-  });
-});
-
-describe('Raf pitch granular worklet', () => {
-  const GRANULAR_READ_LAG = 4096; // GRAIN_SIZE * MAX_FACTOR at the default grain size
-
-  it('is a transparent delayed passthrough at unity pitch', () => {
-    const Processor = loadPitchProcessor('public/raf-pitch-granular.worklet.js');
-    const processor = new Processor();
-    const input = sine(1, 440);
-
-    const output = runProcessor(processor, input, 1);
-
-    expect(output.length).toBe(input.length);
-    for (let index = 0; index < 40_000; index += 1) {
-      expect(Math.abs(output[GRANULAR_READ_LAG + index] - input[index])).toBeLessThan(1e-4);
-    }
-  });
-
-  it('shifts an octave up while preserving duration', () => {
-    const Processor = loadPitchProcessor('public/raf-pitch-granular.worklet.js');
-    const processor = new Processor();
-    const input = sine(1, 440);
-
-    const output = runProcessor(processor, input, 2);
-    const segment = output.slice(GRANULAR_READ_LAG + 2_048, GRANULAR_READ_LAG + 2_048 + 16_384);
-    const magnitudeAtOctave = goertzelMagnitude(segment, 880);
-    const magnitudeAtSource = goertzelMagnitude(segment, 440);
-
-    expect(output.length).toBe(input.length);
-    expect(magnitudeAtOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtOctave / segment.length).toBeGreaterThan(0.05);
-  });
-
-  it('shifts an octave down while preserving duration', () => {
-    const Processor = loadPitchProcessor('public/raf-pitch-granular.worklet.js');
-    const processor = new Processor();
-    const input = sine(1, 880);
-
-    const output = runProcessor(processor, input, 0.5);
-    const segment = output.slice(GRANULAR_READ_LAG + 2_048, GRANULAR_READ_LAG + 2_048 + 16_384);
-    const magnitudeAtSubOctave = goertzelMagnitude(segment, 440);
-    const magnitudeAtSource = goertzelMagnitude(segment, 880);
-
-    expect(output.length).toBe(input.length);
-    expect(magnitudeAtSubOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtSubOctave / segment.length).toBeGreaterThan(0.05);
-  });
-
-  it('respects the configured grain size', () => {
-    const Processor = loadPitchProcessor('public/raf-pitch-granular.worklet.js');
-    const processor = new Processor();
-    const input = sine(1, 440);
-    const output = new Float32Array(input.length);
-    for (let offset = 0; offset < input.length; offset += 128) {
-      const inBlock = [new Float32Array(128)];
-      inBlock[0].set(input.subarray(offset, offset + 128));
-      const outBlock = [new Float32Array(128)];
-      const parameters = {
-        pitch: new Float32Array(128).fill(2),
-        grainSize: new Float32Array(128).fill(1024),
-        alignmentWindow: new Float32Array(128).fill(256)
-      };
-      processor.process([inBlock], [outBlock], parameters);
-      output.set(outBlock[0].subarray(0, 128), offset);
-    }
-    // A 1024-sample grain shifts the read lag to 2048 samples.
-    const segment = output.slice(2_048 + 2_048, 2_048 + 2_048 + 16_384);
-    const magnitudeAtOctave = goertzelMagnitude(segment, 880);
-    const magnitudeAtSource = goertzelMagnitude(segment, 440);
-    expect(magnitudeAtOctave).toBeGreaterThan(magnitudeAtSource * 3);
-    expect(magnitudeAtOctave / segment.length).toBeGreaterThan(0.05);
+    expect(deviation(1)).toBeLessThan(4);
+    expect(deviation(0)).toBeGreaterThan(8);
   });
 });
 
 describe('Pitch node', () => {
-  it('maps semitones to resample factors and clamps', () => {
+  const settings: RafPitchSettings = {
+    id: 'pitch',
+    type: 'pitch',
+    enabled: true,
+    dryWet: 100,
+    semitones: 0,
+    cents: 0,
+    quality: 'high-quality',
+    sharpness: 50,
+    preserveFormants: false
+  };
+
+  it('maps semitones and cents to a clamped resample factor', () => {
     expect(semitoneToFactor(0)).toBe(1);
     expect(semitoneToFactor(12)).toBeCloseTo(2);
     expect(semitoneToFactor(-12)).toBeCloseTo(0.5);
     expect(semitoneToFactor(99)).toBe(2);
-    expect(semitoneToFactor(-99)).toBe(0.5);
+    expect(pitchShiftSemitones({ semitones: 3, cents: -25 })).toBeCloseTo(2.75);
+    expect(pitchShiftSemitones({ semitones: 12, cents: 50 })).toBe(12);
+    expect(pitchShiftSemitones({ semitones: -12, cents: -50 })).toBe(-12);
   });
 
-  it('falls back to a dry path when the worklet is unavailable', async () => {
+  it('falls back to a latency-free dry path when the worklet is unavailable', async () => {
     const context = new FakeContext();
-    const settings: RafPitchSettings = {
-      id: 'pitch',
-      type: 'pitch',
-      enabled: true,
-      dryWet: 100,
-      semitones: 0,
-      engine: 'phase-vocoder',
-      windowSize: 2048,
-      maxPeaks: 64,
-      peakFloorDb: -60,
-      grainSize: 2048,
-      alignmentWindow: 256
-    };
     const node = createPitchNode(context as unknown as BaseAudioContext, settings);
 
     await node.ready;
 
     expect(node.worklet).toBeNull();
-    expect(node.pitchParam).toBeNull();
+    expect(node.latencyFrames).toBe(0);
     expect(node.nodes).toHaveLength(2);
     expect((node.input as unknown as { connections: Array<{ destination: unknown }> }).connections[0]?.destination).toBe(node.output);
 
-    updatePitchNode(node, { ...settings, semitones: 5 }, context as unknown as BaseAudioContext, settings);
+    updatePitchNode(node, { ...settings, semitones: 5, quality: 'low-latency' }, context as unknown as BaseAudioContext, settings);
     disposePitchNode(node);
     expect(node.disposed).toBe(true);
+  });
+
+  it('normalizes stored settings into the current shape', () => {
+    const normalize = RAF_EFFECT_REGISTRY.pitch.normalize;
+    expect(normalize({ ...settings, semitones: 4.6, cents: 80, quality: 'bogus', sharpness: 140, preserveFormants: 'yes' })).toMatchObject({
+      semitones: 5,
+      cents: 50,
+      quality: 'high-quality',
+      sharpness: 100,
+      preserveFormants: false
+    });
+    expect(normalize({ id: 'pitch', type: 'pitch', enabled: true, dryWet: 100, semitones: -3, engine: 'granular', grainSize: 4096 })).toEqual({
+      ...settings,
+      semitones: -3
+    });
   });
 });

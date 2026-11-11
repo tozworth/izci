@@ -57,12 +57,10 @@ describe('Raf effect registry', () => {
       type: 'pitch',
       enabled: true,
       semitones: 0,
-      engine: 'phase-vocoder',
-      windowSize: 2048,
-      maxPeaks: 64,
-      peakFloorDb: -60,
-      grainSize: 2048,
-      alignmentWindow: 256
+      cents: 0,
+      quality: 'high-quality',
+      sharpness: 50,
+      preserveFormants: false
     });
     expect(RAF_EFFECT_REGISTRY.heat.createDefault('heat')).toMatchObject({
       id: 'heat',

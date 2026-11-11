@@ -563,18 +563,15 @@
         "semitones": "Perde kaydırma",
         "lower": "Alçalt",
         "higher": "Yükselt",
-        "note": "Gerçek zamanlı faz vokoder perde kaydırma; yaklaşık 45 ms gecikme ekler.",
-        "engine": "Motor",
-        "engines": {
-          "phaseVocoder": "Faz vokoder",
-          "granular": "Tanesel"
+        "quality": "Mod",
+        "qualities": {
+          "lowLatency": "Düşük gecikme",
+          "highQuality": "Yüksek kalite"
         },
-        "windowSize": "Pencere boyutu",
-        "maxPeaks": "Maksimum osilatör",
-        "peakFloor": "Tepe tabanı",
-        "grainSize": "Tane boyutu",
-        "alignmentWindow": "Hizalama penceresi",
-        "granularNote": "Gerçek zamanlı tanesel perde kaydırma; yaklaşık 85 ms gecikme ekler."
+        "fineTune": "İnce ayar",
+        "sharpness": "Keskinlik",
+        "preserveFormants": "Formantları koru",
+        "note": "Keskinlik davulları ve atakları net tutar; sürekli notaların daha pürüzsüz olması için düşürün. Yaklaşık {latency} ms gecikme ekler."
       },
       "reverb": {
         "mix": "Karışım",
@@ -2038,18 +2035,15 @@
       },
       "pitch": {
         "semitones": "Perde kaydırma",
-        "note": "Gerçek zamanlı faz vokoder perde kaydırma; yaklaşık 45 ms gecikme ekler.",
-        "engine": "Motor",
-        "engines": {
-          "phaseVocoder": "Faz vokoder",
-          "granular": "Tanesel"
+        "quality": "Mod",
+        "qualities": {
+          "lowLatency": "Düşük gecikme",
+          "highQuality": "Yüksek kalite"
         },
-        "windowSize": "Pencere boyutu",
-        "maxPeaks": "Maksimum osilatör",
-        "peakFloor": "Tepe tabanı",
-        "grainSize": "Tane boyutu",
-        "alignmentWindow": "Hizalama penceresi",
-        "granularNote": "Gerçek zamanlı tanesel perde kaydırma; yaklaşık 85 ms gecikme ekler."
+        "fineTune": "İnce ayar",
+        "sharpness": "Keskinlik",
+        "preserveFormants": "Formantları koru",
+        "note": "Keskinlik davulları ve atakları net tutar; sürekli notaların daha pürüzsüz olması için düşürün."
       },
       "heat": {
         "drive": "Sürüş",

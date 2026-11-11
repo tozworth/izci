@@ -1,5 +1,6 @@
 import { RAF_EFFECT_REGISTRY } from '$lib/services/raf-effect-registry';
 import { clampAutoGain } from '$lib/services/raf-effects/auto-amp';
+import { PITCH_LATENCY_FRAMES } from '$lib/services/raf-effects/pitch';
 import type { RafAutoAmpSettings, RafEffectSettings } from '$lib/types';
 import { yieldEditorTask } from './editor-task';
 
@@ -84,17 +85,20 @@ async function copyForOfflineContext(context: OfflineAudioContext, source: Audio
   return input;
 }
 
-async function restoreChannelLayout(source: AudioBuffer, rendered: AudioBuffer, signal?: AbortSignal): Promise<AudioBuffer> {
+/** `offset` skips leading frames of `rendered` (an effect's fixed latency). */
+async function restoreChannelLayout(source: AudioBuffer, rendered: AudioBuffer, signal?: AbortSignal, offset = 0): Promise<AudioBuffer> {
   const output = createBufferLike(source);
   for (let channel = 0; channel < output.numberOfChannels; channel += 1) {
     const target = output.getChannelData(channel);
-    const input = channel < 2 ? rendered.getChannelData(channel) : source.getChannelData(channel);
+    const fromRendered = channel < 2;
+    const input = fromRendered ? rendered.getChannelData(channel) : source.getChannelData(channel);
+    const shift = fromRendered ? offset : 0;
     if (source.numberOfChannels === 1) {
       const right = rendered.getChannelData(Math.min(1, rendered.numberOfChannels - 1));
       await forFrames(target.length, (start, end) => {
-        for (let index = start; index < end; index += 1) target[index] = (input[index] + right[index]) * 0.5;
+        for (let index = start; index < end; index += 1) target[index] = (input[index + offset] + right[index + offset]) * 0.5;
       }, signal);
-    } else await forFrames(target.length, (start, end) => target.set(input.subarray(start, end), start), signal);
+    } else await forFrames(target.length, (start, end) => target.set(input.subarray(start + shift, end + shift), start), signal);
   }
   return output;
 }
@@ -111,7 +115,9 @@ async function renderRafEffect(
     throw new Error('Offline audio processing is not available in this browser.');
   }
 
-  const context = new OfflineAudioContext(2, Math.max(1, source.length), source.sampleRate);
+  // Latency-bearing effects render a longer tail, trimmed back off the front.
+  const latencyAllowance = settings.type === 'pitch' ? PITCH_LATENCY_FRAMES[settings.quality] : 0;
+  const context = new OfflineAudioContext(2, Math.max(1, source.length + latencyAllowance), source.sampleRate);
   const input = context.createBufferSource();
   input.buffer = await copyForOfflineContext(context, source, signal);
   const definition = RAF_EFFECT_REGISTRY[settings.type];
@@ -122,9 +128,11 @@ async function renderRafEffect(
     input.connect(effect.input);
     effect.output.connect(context.destination);
     input.start();
+    // A worklet that failed to load leaves a latency-free dry path.
+    const latency = 'latencyFrames' in effect && typeof effect.latencyFrames === 'number' ? effect.latencyFrames : 0;
     const rendered = await context.startRendering();
     signal?.throwIfAborted();
-    return await restoreChannelLayout(source, rendered, signal);
+    return await restoreChannelLayout(source, rendered, signal, Math.min(latency, latencyAllowance));
   } finally {
     definition.disposeNode(effect);
   }

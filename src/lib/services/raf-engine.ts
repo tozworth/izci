@@ -394,12 +394,10 @@ export function sameEffectSettings(first: RafEffectSettings, second: RafEffectSe
     case 'pitch': {
       const candidate = second as typeof first;
       return first.semitones === candidate.semitones
-        && first.engine === candidate.engine
-        && first.windowSize === candidate.windowSize
-        && first.maxPeaks === candidate.maxPeaks
-        && first.peakFloorDb === candidate.peakFloorDb
-        && first.grainSize === candidate.grainSize
-        && first.alignmentWindow === candidate.alignmentWindow;
+        && first.cents === candidate.cents
+        && first.quality === candidate.quality
+        && first.sharpness === candidate.sharpness
+        && first.preserveFormants === candidate.preserveFormants;
     }
     case 'heat': {
       const candidate = second as typeof first;

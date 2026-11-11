@@ -555,18 +555,15 @@
         "semitones": "Pitch shift",
         "lower": "Lower",
         "higher": "Higher",
-        "note": "Realtime phase-vocoder pitch shift; adds about 45 ms of latency.",
-        "engine": "Engine",
-        "engines": {
-          "phaseVocoder": "Phase vocoder",
-          "granular": "Granular"
+        "quality": "Mode",
+        "qualities": {
+          "lowLatency": "Low latency",
+          "highQuality": "High quality"
         },
-        "windowSize": "Window size",
-        "maxPeaks": "Max oscillators",
-        "peakFloor": "Peak floor",
-        "grainSize": "Grain size",
-        "alignmentWindow": "Alignment window",
-        "granularNote": "Realtime granular pitch shift; adds about 85 ms of latency."
+        "fineTune": "Fine tune",
+        "sharpness": "Sharpness",
+        "preserveFormants": "Preserve formants",
+        "note": "Sharpness keeps drums and attacks crisp; lower it for smoother sustained notes. Adds about {latency} ms of latency."
       },
       "reverb": {
         "mix": "Mix",
@@ -2030,18 +2027,15 @@
       },
       "pitch": {
         "semitones": "Pitch shift",
-        "note": "Realtime phase-vocoder pitch shift; adds about 45 ms of latency.",
-        "engine": "Engine",
-        "engines": {
-          "phaseVocoder": "Phase vocoder",
-          "granular": "Granular"
+        "quality": "Mode",
+        "qualities": {
+          "lowLatency": "Low latency",
+          "highQuality": "High quality"
         },
-        "windowSize": "Window size",
-        "maxPeaks": "Max oscillators",
-        "peakFloor": "Peak floor",
-        "grainSize": "Grain size",
-        "alignmentWindow": "Alignment window",
-        "granularNote": "Realtime granular pitch shift; adds about 85 ms of latency."
+        "fineTune": "Fine tune",
+        "sharpness": "Sharpness",
+        "preserveFormants": "Preserve formants",
+        "note": "Sharpness keeps drums and attacks crisp; lower it for smoother sustained notes."
       },
       "heat": {
         "drive": "Drive",
