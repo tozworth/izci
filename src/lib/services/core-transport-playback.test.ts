@@ -12,6 +12,10 @@ import type { CoreProfileObservation } from '$lib/services/libzci/profile-observ
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
 import type { TrackItem } from '$lib/types';
 import { startCoreTransportPlayback } from './core-transport-playback';
+import {
+  defaultCoreTransitionPolicy,
+  resolveCoreTransitionPolicy
+} from './core-transport-playback';
 
 const SETTLE_MS = 60;
 
@@ -189,7 +193,7 @@ describe('core transport playback', () => {
     h.observation.set(observation(2, 2));
     await settle();
     expect(hasPreparedTrack).toHaveBeenCalledWith('libzci-occurrence-2');
-    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0);
     expect(h.loadTrack).not.toHaveBeenCalled();
     controller.stop();
   });
@@ -224,7 +228,7 @@ describe('core transport playback', () => {
     await settle();
     h.observation.set(observation(2, 2));
     await settle();
-    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0);
     expect(h.loadTrack).toHaveBeenCalledTimes(1);
     controller.stop();
   });
@@ -608,8 +612,7 @@ describe('core transport playback', () => {
     controller.stop();
   });
 
-  it('retries failed loads on explicit navigation away and back', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('retries failed loads on explicit navigation away and back', async () => {    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const h = harness();
     const good = new File(['audio'], 'one.mp3');
     h.registry.register('req/0', good);
@@ -634,6 +637,311 @@ describe('core transport playback', () => {
     await settle();
     expect(h.loadTrack).toHaveBeenCalledTimes(3);
     expect(h.reports).toHaveLength(2);
+    controller.stop();
+  });
+});
+
+describe('core transport transitions', () => {
+  function transitionDeps(
+    h: Harness,
+    policy: { mode: 'none' | 'fadeout' | 'crossfade'; durationSeconds: number }
+  ) {
+    return {
+      ...depsOf(h),
+      transitionPolicyOf: () => policy,
+      transitionToTransport: vi.fn(
+        async (_track: TrackItem, _mode: 'fadeout' | 'crossfade', _durationSeconds: number): Promise<unknown> =>
+          undefined
+      ),
+      fadeOutTransport: vi.fn((_durationSeconds: number): void => undefined),
+      delayMs: vi.fn(async (_ms: number): Promise<void> => undefined),
+      hasPreparedTrack: vi.fn((_id: string): boolean => false),
+      commitPrepared: vi.fn((_id: string, _fadeSeconds?: number): boolean => false)
+    };
+  }
+
+  function navigateToTwo(h: Harness): void {
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+  }
+
+  it('resolves the manual-transition policy from settings', () => {
+    expect(
+      resolveCoreTransitionPolicy({
+        transitionMode: 'crossfade',
+        gaplessPlayback: true,
+        fadeDurationSeconds: 5,
+        manualTrackChangeFadePercent: 20
+      })
+    ).toEqual({ mode: 'crossfade', durationSeconds: 1 });
+    // Crossfade without gapless degrades to fadeout, like the legacy path.
+    expect(
+      resolveCoreTransitionPolicy({
+        transitionMode: 'crossfade',
+        gaplessPlayback: false,
+        fadeDurationSeconds: 5,
+        manualTrackChangeFadePercent: 20
+      })
+    ).toEqual({ mode: 'fadeout', durationSeconds: 1 });
+    expect(
+      resolveCoreTransitionPolicy({
+        transitionMode: 'fadeout',
+        gaplessPlayback: false,
+        fadeDurationSeconds: 4,
+        manualTrackChangeFadePercent: 50
+      })
+    ).toEqual({ mode: 'fadeout', durationSeconds: 2 });
+    expect(
+      resolveCoreTransitionPolicy({
+        transitionMode: 'none',
+        gaplessPlayback: true,
+        fadeDurationSeconds: 5,
+        manualTrackChangeFadePercent: 100
+      })
+    ).toEqual({ mode: 'none', durationSeconds: 5 });
+    expect(resolveCoreTransitionPolicy({ transitionMode: 'bogus', fadeDurationSeconds: 5, manualTrackChangeFadePercent: 50 }))
+      .toEqual({ mode: 'none', durationSeconds: 2.5 });
+    expect(resolveCoreTransitionPolicy({})).toEqual({ mode: 'none', durationSeconds: 0 });
+    // Percent clamps into 0..100; non-finite inputs fall back to zero.
+    expect(
+      resolveCoreTransitionPolicy({ transitionMode: 'crossfade', fadeDurationSeconds: 4, manualTrackChangeFadePercent: 150 })
+    ).toEqual({ mode: 'crossfade', durationSeconds: 4 });
+    expect(
+      resolveCoreTransitionPolicy({ transitionMode: 'crossfade', fadeDurationSeconds: 4, manualTrackChangeFadePercent: -10 })
+    ).toEqual({ mode: 'crossfade', durationSeconds: 0 });
+    expect(
+      resolveCoreTransitionPolicy({ transitionMode: 'crossfade', fadeDurationSeconds: Number.NaN, manualTrackChangeFadePercent: Number.NaN })
+    ).toEqual({ mode: 'crossfade', durationSeconds: 0 });
+  });
+
+  it('defaults to no transition under store defaults', () => {
+    expect(defaultCoreTransitionPolicy()).toEqual({ mode: 'none', durationSeconds: 0 });
+  });
+
+  it('crossfades through the staged bundle with the manual duration', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0.5);
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(deps.transitionToTransport).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('delegates unstaged crossfades to the legacy transition', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    deps.transitionToTransport.mockImplementation(async () => {
+      h.transportTrack.set(coreTrack(2));
+    });
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    const [track, mode, duration] = deps.transitionToTransport.mock.calls[0]!;
+    expect(track.id).toBe('libzci-occurrence-2');
+    expect(mode).toBe('crossfade');
+    expect(duration).toBe(0.5);
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(deps.commitPrepared).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('drains before fadeout commits when outgoing content plays', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    h.transportTrack.set(coreTrack(1));
+    const deps = transitionDeps(h, { mode: 'fadeout', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.fadeOutTransport).toHaveBeenCalledWith(0.5);
+    expect(deps.delayMs).toHaveBeenCalledWith(500);
+    expect(deps.commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0);
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('skips the fadeout drain with no outgoing content', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    const deps = transitionDeps(h, { mode: 'fadeout', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.fadeOutTransport).not.toHaveBeenCalled();
+    expect(deps.delayMs).not.toHaveBeenCalled();
+    expect(deps.commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0);
+    controller.stop();
+  });
+
+  it('drops a superseded fadeout during the drain', async () => {
+    const h = harness();
+    h.registry.register('req/0', new File(['audio'], 'one.mp3'));
+    h.registry.register('req/1', new File(['audio'], 'two.mp3'));
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3');
+    h.observation.set(observation(1, 2));
+    h.transportTrack.set(coreTrack(1));
+    const releases: Array<() => void> = [];
+    let drainOpen = true;
+    const deps = transitionDeps(h, { mode: 'fadeout', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    deps.delayMs.mockImplementation(() => drainOpen
+      ? new Promise<void>((resolve) => {
+        releases.push(() => resolve());
+      })
+      : Promise.resolve());
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.fadeOutTransport).toHaveBeenCalledTimes(1);
+    // Navigate back before the drain finishes: the first run drops once the
+    // drain releases, and only the last selection commits.
+    h.currentLoad = loadFor(1, 'req/0', 'one.mp3');
+    h.observation.set(observation(1, 2));
+    await settle();
+    drainOpen = false;
+    for (const release of releases) release();
+    await settle();
+    expect(deps.fadeOutTransport).toHaveBeenCalledTimes(2);
+    const committed = deps.commitPrepared.mock.calls.map((call) => call[0]);
+    expect(committed).toEqual(['libzci-occurrence-1']);
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('loads plainly after a silent transition no-op', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    h.transportTrack.set(coreTrack(1));
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    // transitionTo resolved without holding the occurrence (e.g. an
+    // undecodable prepare): the plain load path runs so transport converges
+    // instead of keeping stale content past the navigation.
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(0);
+    controller.stop();
+  });
+
+  it('reports loudly when the fallback load fails after a silent no-op', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    h.transportTrack.set(coreTrack(1));
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    h.loadTrack.mockRejectedValueOnce(new Error('decode exploded'));
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    controller.recheck();
+    await settle();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    controller.stop();
+  });
+
+  it('reports transition failures and stays without retrying nudges', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    navigateToTwo(h);
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    deps.transitionToTransport.mockRejectedValueOnce(new Error('transition exploded'));
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).not.toHaveBeenCalled();
+    expect(h.reports).toHaveLength(1);
+    controller.recheck();
+    await settle();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.reports).toHaveLength(1);
+    controller.stop();
+  });
+
+  it('bypasses fades for restored positions', async () => {
+    const h = harness();
+    const file = new File(['audio'], 'two.mp3');
+    h.registry.register('req/1', file);
+    h.currentLoad = loadFor(2, 'req/1', 'two.mp3', 4);
+    h.observation.set(observation(1, 2));
+    const deps = transitionDeps(h, { mode: 'crossfade', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.commitPrepared).not.toHaveBeenCalled();
+    expect(deps.transitionToTransport).not.toHaveBeenCalled();
+    expect(h.loadTrack).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('hard-cuts when no transition is configured', async () => {
+    const h = harness();
+    navigateToTwo(h);
+    const deps = transitionDeps(h, { mode: 'none', durationSeconds: 0 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => true);
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(deps.commitPrepared).toHaveBeenCalledWith('libzci-occurrence-2', 0);
+    expect(deps.transitionToTransport).not.toHaveBeenCalled();
+    expect(deps.fadeOutTransport).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('falls back to the legacy transition when a fadeout commit throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const h = harness();
+    navigateToTwo(h);
+    h.transportTrack.set(coreTrack(1));
+    const deps = transitionDeps(h, { mode: 'fadeout', durationSeconds: 0.5 });
+    deps.hasPreparedTrack.mockImplementation(() => true);
+    deps.commitPrepared.mockImplementation(() => {
+      throw new Error('commit exploded');
+    });
+    deps.transitionToTransport.mockImplementation(async () => {
+      h.transportTrack.set(coreTrack(2));
+    });
+    const controller = startCoreTransportPlayback(deps);
+    await settle();
+    h.observation.set(observation(2, 2));
+    await settle();
+    expect(warn).toHaveBeenCalled();
+    expect(deps.transitionToTransport).toHaveBeenCalledTimes(1);
+    expect(h.loadTrack).not.toHaveBeenCalled();
     controller.stop();
   });
 });

@@ -11,6 +11,7 @@ import {
 import type { CoreProfileStore } from '$lib/services/libzci/profile-store';
 import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
 import { playerController } from '$lib/services/player-controller';
+import { playbackSettings } from '$lib/stores/playback-settings';
 import { withTimeout } from '$lib/utils/async';
 import type { TrackItem } from '$lib/types';
 
@@ -53,6 +54,11 @@ import type { TrackItem } from '$lib/types';
  *   leave transport and core where they are — never auto-advance past the
  *   failure and never unload. A later navigation retries; share-nudges skip
  *   failed occurrences so the visible error survives until explicit retry;
+ * - transitions fade: zero-position loads honor the configured manual
+ *   transition (fadeout drains the outgoing bundle first, crossfade overlaps
+ *   through the staged bundle, unstaged loads delegate to the legacy
+ *   transition); restores and seeks never fade. True end-of-track pre-End
+ *   overlap timing stays future work.
  * - one flight at a time: overlapping navigations serialize and a
  *   superseded run drops before loading, so rapid Next/Next/Previous ends
  *   on the last selection.
@@ -76,7 +82,60 @@ export interface CoreTransportPlaybackDeps {
   readonly seekTransport?: (seconds: number) => void;
   readonly transportPositionOf?: () => number | null;
   readonly hasPreparedTrack?: (trackId: string) => boolean;
-  readonly commitPrepared?: (trackId: string) => boolean;
+  readonly commitPrepared?: (trackId: string, fadeSeconds?: number) => boolean;
+  /** Manual-transition policy (mode + duration); defaults to the live playback settings. */
+  readonly transitionPolicyOf?: () => CoreTransitionPolicy;
+  /** Full legacy transition (prepare/commit or fade-then-load); defaults to the controller. */
+  readonly transitionToTransport?: (
+    track: TrackItem,
+    mode: 'fadeout' | 'crossfade',
+    durationSeconds: number
+  ) => Promise<unknown>;
+  /** Drain the outgoing bundle before a fadeout commit; defaults to the controller. */
+  readonly fadeOutTransport?: (durationSeconds: number) => void;
+  /** Bounded wait (fadeout drain); injectable so tests never sleep. */
+  readonly delayMs?: (ms: number) => Promise<void>;
+}
+
+/** Manual-transition policy the executor honors on zero-position loads. */
+export interface CoreTransitionPolicy {
+  readonly mode: 'none' | 'fadeout' | 'crossfade';
+  readonly durationSeconds: number;
+}
+
+export interface CoreTransitionPolicyInput {
+  readonly transitionMode?: unknown;
+  readonly gaplessPlayback?: unknown;
+  readonly fadeDurationSeconds?: unknown;
+  readonly manualTrackChangeFadePercent?: unknown;
+}
+
+/**
+ * Resolve the executor transition policy from playback settings. Mirrors the
+ * legacy manual-transition policy in `playback-commands.ts`
+ * (`resolveEffectiveTransitionMode` + `resolveManualTransitionDurationSeconds`
+ * over the same settings) so core-driven navigation fades exactly like manual
+ * legacy track changes; restored positions bypass fades in both paths.
+ */
+export function resolveCoreTransitionPolicy(input: CoreTransitionPolicyInput): CoreTransitionPolicy {
+  const requested = input.transitionMode === 'fadeout' || input.transitionMode === 'crossfade'
+    ? input.transitionMode
+    : 'none';
+  const gapless = input.gaplessPlayback !== false;
+  const mode = requested === 'crossfade' && !gapless ? 'fadeout' : requested;
+  const fade = typeof input.fadeDurationSeconds === 'number' && Number.isFinite(input.fadeDurationSeconds)
+    ? Math.max(input.fadeDurationSeconds, 0)
+    : 0;
+  const percent = typeof input.manualTrackChangeFadePercent === 'number'
+    && Number.isFinite(input.manualTrackChangeFadePercent)
+    ? Math.min(Math.max(input.manualTrackChangeFadePercent, 0), 100)
+    : 0;
+  return { mode, durationSeconds: fade * percent / 100 };
+}
+
+/** Live-settings policy: effective mode plus the manual-change fade duration. */
+export function defaultCoreTransitionPolicy(): CoreTransitionPolicy {
+  return resolveCoreTransitionPolicy(get(playbackSettings));
 }
 
 /** Hung loads report instead of stalling the queue behind them. */
@@ -156,7 +215,15 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
   const hasPreparedTrack =
     deps.hasPreparedTrack ?? ((trackId: string) => playerController.hasPreparedTrack(trackId));
   const commitPrepared =
-    deps.commitPrepared ?? ((trackId: string) => playerController.commitPrepared(trackId));
+    deps.commitPrepared ?? ((trackId: string, fadeSeconds = 0) => playerController.commitPrepared(trackId, fadeSeconds));
+  const transitionPolicyOf = deps.transitionPolicyOf ?? defaultCoreTransitionPolicy;
+  const transitionToTransport =
+    deps.transitionToTransport ??
+    ((track: TrackItem, mode: 'fadeout' | 'crossfade', durationSeconds: number) =>
+      playerController.transitionTo(track, mode, durationSeconds));
+  const fadeOutTransport = deps.fadeOutTransport ?? ((durationSeconds: number) => playerController.fadeOut(durationSeconds));
+  const delayMs =
+    deps.delayMs ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let stopped = false;
   let baseline: TransportBaseline | null = null;
   let lastExecuted: number | null = null;
@@ -222,12 +289,73 @@ export function startCoreTransportPlayback(deps: CoreTransportPlaybackDeps = {})
         }
         if (stopped || wanted !== occurrence) return;
         if (load.initialPosition === 0) {
+          // Manual-transition policy (mirrors legacy playTrack): a configured
+          // fadeout/crossfade with a positive manual duration fades the
+          // switch instead of hard-cutting. Crossfades overlap through the
+          // staged bundle; fadeouts drain the outgoing bundle first and then
+          // commit it at full gain. Unstaged loads delegate to the full
+          // legacy transition (which prepares itself). Restored positions
+          // bypass (a prepared bundle starts at zero; seeks never fade).
+          // True end-of-track pre-End overlap timing stays future work.
+          const policy = transitionPolicyOf();
+          const transitionMode = policy.mode;
+          const fadeSeconds = transitionMode !== 'none'
+            && Number.isFinite(policy.durationSeconds)
+            && policy.durationSeconds > 0
+            ? policy.durationSeconds
+            : 0;
+          if (fadeSeconds > 0 && transitionMode !== 'none') {
+            if (
+              transitionMode === 'fadeout'
+              && hasPreparedTrack(load.track.id)
+              && transportTrackOf() !== null
+            ) {
+              try {
+                fadeOutTransport(fadeSeconds);
+              } catch (error) {
+                console.warn('[core-transport-playback] fadeout failed', String(error));
+              }
+              await delayMs(fadeSeconds * 1000);
+              if (stopped || wanted !== occurrence) return;
+            }
+            try {
+              if (
+                hasPreparedTrack(load.track.id)
+                && commitPrepared(load.track.id, transitionMode === 'crossfade' ? fadeSeconds : 0)
+              ) {
+                if (!stopped && wanted === occurrence) lastExecuted = occurrence;
+                return;
+              }
+            } catch (error) {
+              console.warn('[core-transport-playback] prepared commit failed', String(error));
+            }
+            try {
+              await withTimeout(
+                transitionToTransport(load.track, transitionMode, fadeSeconds),
+                loadTimeoutMs + fadeSeconds * 1000,
+                `transition to occurrence #${occurrence}`
+              );
+            } catch (error) {
+              fail('transport transition', error);
+              return;
+            }
+            if (stopped || wanted !== occurrence) return;
+            // transitionTo resolves void even when its internal prepare
+            // silently no-ops (e.g. an undecodable file): fall through to
+            // the plain load path so failures stay loud and transport never
+            // keeps stale content past a navigation (stale content would
+            // corrupt restart-vs-step policy downstream).
+            if (transportTrackOf()?.id === load.track.id) {
+              if (!stopped && wanted === occurrence) lastExecuted = occurrence;
+              return;
+            }
+          }
           // Prepared-source handoff: the prep coordinator stages the next
           // occurrence ahead of Ended, so committing it skips the reload
           // cycle. Restored positions bypass (a prepared bundle starts at
           // zero) and commit failures fall through to the load path.
           try {
-            if (hasPreparedTrack(load.track.id) && commitPrepared(load.track.id)) {
+            if (hasPreparedTrack(load.track.id) && commitPrepared(load.track.id, 0)) {
               if (!stopped && wanted === occurrence) lastExecuted = occurrence;
               return;
             }
