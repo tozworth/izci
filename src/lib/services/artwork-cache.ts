@@ -1,5 +1,15 @@
 import { loadEmbeddedStreamArtwork } from '$lib/services/stream-artwork';
 import type { TrackItem } from '$lib/types';
+import { get } from 'svelte/store';
+import { getFlaggedProfileStore } from './libzci/flagged-binding';
+import { queryFlaggedArtwork } from './libzci/flagged-details';
+import { mediaIdsForOccurrences } from './libzci/catalog-source';
+import type { CatalogSnapshotRow } from './libzci/catalog-snapshot';
+import type { QueueSnapshotRow } from './libzci/queue-snapshot';
+import { parseCoreMediaId } from './libzci/library-panel-feed';
+import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
+import type { CoreEncodedArtwork } from './libzci/artwork-job';
+import { toArrayBuffer } from './stream-meta-binary';
 
 export const ALBUM_ARTWORK_THUMBNAIL_SIZE = 96;
 
@@ -50,6 +60,100 @@ export function getArtworkSourceFingerprint(track: TrackItem): string {
 
 export function getArtworkRenditionKey(assetId: string, maxEdge: number): string {
   return `${assetId}:${maxEdge}:v${RENDITION_VERSION}`;
+}
+
+/**
+ * Resolve a track id to its core catalog media id (`null` for legacy ids and
+ * unmapped occurrences). Library rows carry the id directly; queue rows join
+ * occurrence -> source key -> catalog media. Pure: no stores, no posting.
+ */
+export function resolveCoreThumbnailMedia(
+  id: unknown,
+  queueRows: QueueSnapshotRow[] | null | undefined,
+  catalogRows: CatalogSnapshotRow[] | null | undefined
+): number | null {
+  const direct = parseCoreMediaId(id);
+
+  if (direct !== null) {
+    return direct;
+  }
+
+  const occurrence = parseCoreDrivenTrackId(id);
+
+  if (occurrence === null) {
+    return null;
+  }
+
+  return mediaIdsForOccurrences(queueRows, catalogRows, [occurrence])?.[0] ?? null;
+}
+
+/**
+ * Map validated core artwork bytes to a Blob (`null` for empty payloads).
+ * Pure: lets the byte mapping stay pinned without canvas or storage.
+ */
+export function coreArtworkToBlob(
+  artwork: Pick<CoreEncodedArtwork, 'bytes' | 'info'> | null
+): Blob | null {
+  if (!artwork || !(artwork.bytes instanceof Uint8Array) || artwork.bytes.length === 0) {
+    return null;
+  }
+
+  const mime = typeof artwork.info?.mime === 'string' ? artwork.info.mime : '';
+  return new Blob([toArrayBuffer(artwork.bytes)], { type: mime || undefined });
+}
+
+/**
+ * Core artwork source for flag-driven rows (A2 details cutover). Resolves the
+ * cover worker-side and returns its bytes as a Blob; `null` for legacy ids, a
+ * missing binding, unmapped occurrences, and missing covers so the shared
+ * flow records its normal negative cache instead of hitting the throwing
+ * file path. Worker failures reject like file-read failures. Cover bytes are
+ * keyed under the stable track fingerprint, so a cover changed without a
+ * fingerprint change stays stale until the extraction version bumps — the
+ * worker-rendition adoption owns precise invalidation later.
+ */
+async function loadCoreArtworkSource(track: TrackItem): Promise<{ blob: Blob } | null> {
+  const store = getFlaggedProfileStore();
+
+  if (!store) {
+    return null;
+  }
+
+  const observation = get(store.observation);
+  const media = resolveCoreThumbnailMedia(
+    track.id,
+    observation.queue?.rows ?? null,
+    observation.catalog?.rows ?? null
+  );
+
+  if (media === null) {
+    return null;
+  }
+
+  const artwork = await queryFlaggedArtwork(media);
+  const blob = coreArtworkToBlob(artwork);
+
+  if (!blob) {
+    return null;
+  }
+
+  return { blob };
+}
+
+/**
+ * Artwork source for one track: flag-driven rows resolve worker-side (never
+ * touching the throwing file path, even on a miss), everything else keeps
+ * the exact embedded-file path.
+ */
+async function loadCoreOrEmbeddedArtwork(track: TrackItem): Promise<{ blob: Blob } | null> {
+  const isCoreRow =
+    parseCoreMediaId(track.id) !== null || parseCoreDrivenTrackId(track.id) !== null;
+
+  if (isCoreRow && getFlaggedProfileStore()) {
+    return loadCoreArtworkSource(track);
+  }
+
+  return loadEmbeddedStreamArtwork(track);
 }
 
 export function fitArtworkRenditionSize(width: number, height: number, maxEdge: number): {
@@ -304,7 +408,7 @@ async function loadArtworkThumbnail(
     }
   }
 
-  const embeddedArtwork = await loadEmbeddedStreamArtwork(track);
+  const embeddedArtwork = await loadCoreOrEmbeddedArtwork(track);
 
   if (!embeddedArtwork) {
     await writeSourceAndRendition({

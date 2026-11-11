@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-seventh slice — core covers reach the thumbnail cache (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one thumbnail source branch plus unit coverage; legacy file path untouched). The last leg of the details-content trilogy after lyrics (235th) and full artwork (236th): every tile, album group, and multiplayer share renders through `getCachedArtworkThumbnail`, which read embedded files and showed placeholders for core rows.
+
+- `artwork-cache.ts`: the source-acquisition step branches to `loadCoreArtworkSource` for flag-driven rows (media resolution shared with the artwork slice, cover bytes mapped through the new exported `coreArtworkToBlob`, misses recorded through the normal negative-cache path instead of the throwing file path) and reuses the proven fingerprint/asset-hash/WebP-render/IDB flow unchanged for everything else.
+- 7 new `artwork-cache.test.ts` tests (media resolution incl. occurrence join, byte mapping, cache-layer routing for media and occurrence rows, miss without file touches, unmapped and flag-off skips).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/artwork-cache.test.ts`: 1 file / 10 passed (incl. the 7 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: legacy service importing seams stays acyclic, no legacy-store imports in seams).
+
+Deliberate limits: core rows keep the legacy flac/opus-only gate; covers cache under the stable track fingerprint, so a cover changed without a fingerprint change stays stale until the extraction version bumps (precise invalidation wants the unpublished `source_revision` on the wire — a later slice); render still needs a bitmap-capable realm, so unit runs pin routing/mapping and headless proof (tiles render for core rows with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-sixth slice — core artwork reaches the artwork surfaces (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one `loadTrackArtwork` branch plus unit coverage; legacy file path untouched). The duet to the 235th lyrics slice: behind the flag every artwork surface (details art, player-bar art, backdrops, Media Session) read embedded files and showed nothing for core rows. The single choke point now serves core rows first.
