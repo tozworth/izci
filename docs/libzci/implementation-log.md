@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-eighth slice — queue rows carry catalog facts (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one feed join plus unit coverage; legacy default feed untouched). Behind the flag the queue table showed titles and durations while artist/album/rating/plays columns sat empty — the feed joined only durations even though the catalog publishes the rest. `toQueuePanelItems` now joins artist/album/rating/play-count/last-played by source key with the library feed's validity guards, so queue, up-next, and playing-track metadata all read the same joined facts.
+
+- `queue-panel-feed.ts`: facts map beside the duration map; occurrence titles stay authoritative (only missing facts are added).
+- 2 new `queue-panel-feed.test.ts` tests (full facts join incl. rating, missing-source fallback, invalid-value guards).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- queue-panel-feed.test.ts workspace-shell.test.ts upnext-panel-feed.test.ts catalog-source.test.ts`: 4 files / 53 passed (incl. the 2 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: seam test coverage intact, no legacy-store imports).
+
+Deliberate limits: sizes/bitrates/genre stay empty (need wire publication — Rust side); queue favorite hearts stay join-driven per occurrence (the panel action path from the 227th slice); headless proof (queue columns populate for core rows with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-seventh slice — core covers reach the thumbnail cache (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one thumbnail source branch plus unit coverage; legacy file path untouched). The last leg of the details-content trilogy after lyrics (235th) and full artwork (236th): every tile, album group, and multiplayer share renders through `getCachedArtworkThumbnail`, which read embedded files and showed placeholders for core rows.

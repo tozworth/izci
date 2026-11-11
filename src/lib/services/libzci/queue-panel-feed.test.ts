@@ -97,6 +97,98 @@ describe('queue panel feed', () => {
     expect(toQueuePanelItems([row()], null)[0]!.metadata?.duration).toBeUndefined();
   });
 
+  it('joins artist, album, rating, play count and last played from the live catalog', () => {
+    const queueRowWithSource = (occurrenceId: number, sourceKey: string): QueueSnapshotRow => ({
+      occurrenceId,
+      title: `track-${occurrenceId}.mp3`,
+      displayPath: `track-${occurrenceId}.mp3`,
+      restorable: false,
+      source: { key: sourceKey, kind: 'browser_handle', locator: `fs:${sourceKey}`, display_path: `track-${occurrenceId}.mp3` },
+      subsong: null,
+      isCurrent: false
+    });
+    const catalogRowWithFacts = (
+      mediaId: number,
+      sourceKey: string,
+      facts: Partial<CatalogSnapshotRow>
+    ): CatalogSnapshotRow => ({
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true,
+      ...facts
+    });
+    const items = toQueuePanelItems(
+      [queueRowWithSource(10, 'key-1'), queueRowWithSource(11, 'key-missing')],
+      [
+        catalogRowWithFacts(1, 'key-1', {
+          artist: 'Mapped Artist',
+          album: 'Mapped Album',
+          rating: 4.5,
+          playCount: 7,
+          lastPlayedMs: 1_700_000_000_000
+        })
+      ]
+    );
+    expect(items[0]).toMatchObject({
+      metadata: {
+        artist: 'Mapped Artist',
+        album: 'Mapped Album',
+        playCount: 7,
+        lastPlayed: 1_700_000_000_000
+      },
+      rating: 4.5
+    });
+    expect(items[1]!.metadata).toBeUndefined();
+    expect(items[1]!.rating).toBeUndefined();
+  });
+
+  it('leaves invalid catalog facts off queue rows', () => {
+    const queueRow: QueueSnapshotRow = {
+      occurrenceId: 10,
+      title: 'track-10.mp3',
+      displayPath: 'track-10.mp3',
+      restorable: false,
+      source: { key: 'key-1', kind: 'browser_handle', locator: 'fs:key-1', display_path: 'track-10.mp3' },
+      subsong: null,
+      isCurrent: false
+    };
+    const catalogRow: CatalogSnapshotRow = {
+      mediaId: 1,
+      title: 'track-1.mp3',
+      artist: '',
+      album: '',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: -3,
+      lastPlayedMs: null,
+      displayPath: 'track-1.mp3',
+      sourceKey: 'key-1',
+      sourceKind: 'browser_handle',
+      locator: 'fs:key-1',
+      restorable: true
+    };
+    const [item] = toQueuePanelItems([queueRow], [catalogRow]);
+    expect(item!.metadata?.duration).toBeUndefined();
+    expect(item!.metadata?.playCount).toBeUndefined();
+    expect(item!.metadata?.lastPlayed).toBeUndefined();
+    expect(item!.rating).toBeUndefined();
+  });
+
   it('parses fully core-driven selections for action routing', () => {
     expect(parseCoreOccurrenceIds(['libzci-occurrence-2', 'libzci-occurrence-7'])).toEqual([2, 7]);
     expect(parseCoreOccurrenceIds([])).toBeNull();
