@@ -444,6 +444,7 @@ export function createWorkspaceShellController({
   // until its own slice follows. Session-local: reset on binding loss.
   let coreQueueSelection: TrackSelection = { ...emptySelection };
   let coreLibrarySelection: TrackSelection = { ...emptySelection };
+  let coreFavoritesSelection: TrackSelection = { ...emptySelection };
   let unsubscribeFlaggedQueue: (() => void) | null = null;
   let state = createInitialState(getQueueContextActions, getLibraryContextActions);
   let libraryGroupRequestToken = 0;
@@ -504,6 +505,12 @@ export function createWorkspaceShellController({
 
   function coreSelectionFor(collection: WorkspaceCollection): TrackSelection {
     return collection === 'queue' ? coreQueueSelection : coreLibrarySelection;
+  }
+
+  /** True while the favorites view renders core rows (same gate as the feed). */
+  function isCoreFavoritesActive(): boolean {
+    if (!lastInputs || lastInputs.readOnly) return false;
+    return coreFavoriteItems !== null;
   }
 
   function setCoreSelection(collection: WorkspaceCollection, selection: TrackSelection): void {
@@ -632,8 +639,8 @@ export function createWorkspaceShellController({
         selectionAnchorId: isCoreCollectionActive('library') ? coreLibrarySelection.anchorId : lastInputs.librarySelectionAnchorId,
         playingId: null,
         favoriteItems: lastInputs.readOnly || coreFavoriteItems === null ? lastInputs.favoriteItems : coreFavoriteItems,
-        favoriteSelectedIds: lastInputs.favoriteSelectionIds,
-        favoriteSelectionAnchorId: lastInputs.favoriteSelectionAnchorId,
+        favoriteSelectedIds: isCoreFavoritesActive() ? coreFavoritesSelection.ids : lastInputs.favoriteSelectionIds,
+        favoriteSelectionAnchorId: isCoreFavoritesActive() ? coreFavoritesSelection.anchorId : lastInputs.favoriteSelectionAnchorId,
         favoritePlayingId: lastInputs.favoritePlayingId,
         panelTitle: 'Library',
         regionLabel: 'Library',
@@ -675,6 +682,7 @@ export function createWorkspaceShellController({
         coreFavoriteItems = null;
         coreQueueSelection = { ...emptySelection };
         coreLibrarySelection = { ...emptySelection };
+        coreFavoritesSelection = { ...emptySelection };
         recomputeDerivedState();
       }
       return;
@@ -765,6 +773,27 @@ export function createWorkspaceShellController({
         return;
       }
       getCollectionStore(collection).selectAll();
+    },
+    isCoreFavoritesActive(): boolean {
+      return isCoreFavoritesActive();
+    },
+    selectFavoriteTrack(
+      id: string,
+      options?: { range?: boolean; toggle?: boolean }
+    ): void {
+      if (!isCoreFavoritesActive() || !coreFavoriteItems) return;
+      coreFavoritesSelection = resolveSelectSelection(coreFavoriteItems, coreFavoritesSelection, id, options ?? {});
+      recomputeDerivedState();
+    },
+    setFavoriteSelection(nextSelection: TrackSelection): void {
+      if (!isCoreFavoritesActive() || !coreFavoriteItems) return;
+      coreFavoritesSelection = normalizeSelection(coreFavoriteItems, nextSelection);
+      recomputeDerivedState();
+    },
+    selectAllFavoriteTracks(): void {
+      if (!isCoreFavoritesActive() || !coreFavoriteItems) return;
+      coreFavoritesSelection = buildSelectAllSelection(coreFavoriteItems);
+      recomputeDerivedState();
     },
     focusCollection(collection: WorkspaceCollection): void {
       if (state.activeCollection === collection && state.activeWorkspaceTab === collection) {

@@ -207,7 +207,11 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
     focusCollection: (collection) => workspaceShell.focusCollection(collection),
     selectTrack: (collection, id, options) => workspaceShell.selectTrack(collection, id, options),
     setCollectionSelection: (collection, selection) =>
-      workspaceShell.setCollectionSelection(collection, selection)
+      workspaceShell.setCollectionSelection(collection, selection),
+    isCoreFavoritesActive: () => workspaceShell.isCoreFavoritesActive(),
+    selectFavoriteTrack: (id, options) => workspaceShell.selectFavoriteTrack(id, options),
+    setFavoriteSelection: (selection) => workspaceShell.setFavoriteSelection(selection),
+    selectAllFavoriteTracks: () => workspaceShell.selectAllFavoriteTracks()
   });
   const workspaceShell = createWorkspaceShellController({
     getQueueContextActions: (ids) => state.isFreeplayClient

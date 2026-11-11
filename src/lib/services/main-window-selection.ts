@@ -21,6 +21,13 @@ interface WindowSelectionDeps {
   setRemoteSelections(selections: RemoteSelectionSnapshot): void;
   getActiveView(): LibraryViewId;
   focusCollection(collection: WorkspaceCollection): void;
+  isCoreFavoritesActive(): boolean;
+  selectFavoriteTrack(
+    id: string,
+    options?: { range?: boolean; toggle?: boolean }
+  ): void;
+  setFavoriteSelection(selection: TrackSelection): void;
+  selectAllFavoriteTracks(): void;
   selectTrack(
     collection: WorkspaceCollection,
     id: string,
@@ -113,6 +120,10 @@ export function createWindowSelectionController(deps: WindowSelectionDeps) {
       setRemote('favorites', buildSelectAllSelection(deps.getFavoriteItems()));
       return;
     }
+    if (deps.isCoreFavoritesActive()) {
+      deps.selectAllFavoriteTracks();
+      return;
+    }
     favoritesStore.selectAll();
   }
 
@@ -138,12 +149,19 @@ export function createWindowSelectionController(deps: WindowSelectionDeps) {
           { range: event.detail.range, toggle: event.detail.toggle }
         )
       );
-    } else {
-      favoritesStore.select(event.detail.id, {
+      return;
+    }
+    if (deps.isCoreFavoritesActive()) {
+      deps.selectFavoriteTrack(event.detail.id, {
         range: event.detail.range,
         toggle: event.detail.toggle
       });
+      return;
     }
+    favoritesStore.select(event.detail.id, {
+      range: event.detail.range,
+      toggle: event.detail.toggle
+    });
   }
 
   function handleLibraryPanelSetSelection(event: CustomEvent<TrackSelection>): void {
@@ -151,9 +169,13 @@ export function createWindowSelectionController(deps: WindowSelectionDeps) {
       deps.focusCollection('library');
       if (deps.getIsMultiplayerClient()) {
         setRemote('favorites', event.detail);
-      } else {
-        favoritesStore.setSelection(event.detail);
+        return;
       }
+      if (deps.isCoreFavoritesActive()) {
+        deps.setFavoriteSelection(event.detail);
+        return;
+      }
+      favoritesStore.setSelection(event.detail);
       return;
     }
 

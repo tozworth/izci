@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twelfth slice — core favorites selection follows the core feed (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice finishes the A2f panel-selection cutover with single-realm means: behind the flag, the favorites view resolves click/toggle/range/Ctrl+A/programmatic sets against live core favorited rows instead of collapsing into the empty legacy favorites selection.
+
+- `workspace-shell.ts` owns session-local core favorites selection (`selectFavoriteTrack`/`setFavoriteSelection`/`selectAllFavoriteTracks` via the shared resolve/normalize/select-all helpers; props `favoriteSelectedIds`/`favoriteSelectionAnchorId` follow the feed; binding loss resets; read-only/multiplayer keeps the legacy path).
+- `main-window-selection.ts` favorites branches (select/set/select-all) delegate to the shell when its `isCoreFavoritesActive()` gate holds; queue/library/library-select-all paths untouched. `main-window-runtime.ts` wires the four new selection deps.
+- 4 new shell favorites-selection tests + 6 new window-selection controller tests (core delegate, legacy fallback, multiplayer remote, queue path untouched).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 356 files / 2,236 passed (incl. the 10 new favorites-selection tests); full `npm test`: 356 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: the window-selection controller lives outside `libzci/`, so no new seam).
+- `npm run quality:architecture`: exit 0.
+- No `scripts/smoke-libzci-profile.mjs` change this round (selection headless sections await a build/Helium round).
+
+Deliberate limits: keyboard shortcuts and the details panel still read legacy collections; no selection persistence for core mode; `shuffle-play` stays legacy-bound; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-eleventh slice — core queue/library selection follows the core feed (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, clicking, toggle/range-selecting, Ctrl+A and programmatic set in the Queue/Library tabs now resolve against the live core rows instead of collapsing into the empty legacy selection (the legacy stores normalize unknown ids away, so core clicks previously never stuck).
