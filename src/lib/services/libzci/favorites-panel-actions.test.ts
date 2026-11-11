@@ -9,16 +9,19 @@ import {
 import type { CoreProfileObservation } from './profile-observation';
 import type { CoreProfileOutcome } from './owner-client';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
+import type { QueueSnapshotRow } from './queue-snapshot';
 
 const channels = vi.hoisted(() => ({
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
   append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
-  next: vi.fn(async (_occurrences: number[]) => [])
+  next: vi.fn(async (_occurrences: number[]) => []),
+  clear: vi.fn(async (_order: number[]) => [])
 }));
 
 vi.mock('./flagged-queue', () => ({
   appendFlaggedSources: channels.append,
+  clearFlaggedQueueAll: channels.clear,
   queueFlaggedNextBatch: channels.next,
   favoriteFlaggedMedia: channels.favorite,
   rateFlaggedMedia: channels.rate
@@ -44,9 +47,29 @@ function catalogRow(mediaId: number, kind: CatalogSnapshotRow['kind'] = 'audio')
   };
 }
 
-function observe(rows: CatalogSnapshotRow[] = [catalogRow(1)]): void {
+function observe(rows: CatalogSnapshotRow[] = [catalogRow(1)], queueOccurrences: number[] | null = null): void {
   const observation: CoreProfileObservation = {
-    queue: null,
+    queue: queueOccurrences === null
+      ? null
+      : {
+          revision: 7,
+          catalogRevision: 3,
+          rows: queueOccurrences.map(
+            (occurrenceId): QueueSnapshotRow => ({
+              occurrenceId,
+              title: `track-${occurrenceId}.mp3`,
+              displayPath: `track-${occurrenceId}.mp3`,
+              restorable: false,
+              source: null,
+              subsong: null,
+              isCurrent: false
+            })
+          ),
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
     catalog: {
       revision: 11,
       total: rows.length,
@@ -85,13 +108,14 @@ describe('core favorites panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe();
-    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'replace-queue', 'copy-filename', 'rate']) {
+    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'copy-filename', 'rate']) {
       expect(tryCoreFavoritesContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
+    expect(channels.clear).not.toHaveBeenCalled();
   });
 
   it('routes play-next by appending then queueing the new occurrences next', async () => {
@@ -108,6 +132,25 @@ describe('core favorites panel actions', () => {
     expect(tryCoreFavoritesContextAction('play-next', ['libzci-media-1'])).toBe(false);
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
+  });
+
+  it('routes replace-queue by clearing the live order then appending', async () => {
+    observe([catalogRow(1), catalogRow(2)], [9, 3]);
+    expect(tryCoreFavoritesContextAction('replace-queue', ['libzci-media-2', 'libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clear).toHaveBeenCalledTimes(1);
+    expect(channels.clear).toHaveBeenCalledWith([9, 3]);
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.clear.mock.invocationCallOrder[0]).toBeLessThan(channels.append.mock.invocationCallOrder[0]);
+  });
+
+  it('passes replace-queue through without a queue snapshot or appendable media', () => {
+    observe([catalogRow(1)]);
+    expect(tryCoreFavoritesContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    observe([catalogRow(1, 'image')], [9]);
+    expect(tryCoreFavoritesContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    expect(channels.clear).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
   });
 
   it('routes add-to-queue by appending catalog sources in order', async () => {
@@ -140,10 +183,12 @@ describe('core favorites panel actions', () => {
     expect(tryCoreFavoritesContextAction('rate:3', ['libzci-media-1'])).toBe(false);
     expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(tryCoreFavoritesContextAction('play-next', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreFavoritesContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
+    expect(channels.clear).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {

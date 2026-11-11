@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { appendFlaggedSources, favoriteFlaggedMedia, queueFlaggedNextBatch, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, clearFlaggedQueueAll, favoriteFlaggedMedia, queueFlaggedNextBatch, rateFlaggedMedia } from './flagged-queue';
 import { catalogAppendSources } from './catalog-source';
 import { parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
@@ -14,12 +14,13 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * dispatcher and before the legacy collections path: `remove-favorite`
  * unfavorites every selected media in order, `rate:*` applies the parsed
  * value (clear included) to every selected media, `add-to-queue` appends the
- * entries' own catalog sources in selection order, and `play-next` appends
- * then queues the new occurrences next. The bare `rate` parent and
- * every other action id pass through (`false`) — remaining queue-building
- * actions (replace-queue/shuffle-play) plus presentational ones stay
- * legacy-bound until later slices. Note `rate:*`, `add-to-queue` and
- * `play-next` in the favorites view are already claimed by the library
+ * entries' own catalog sources in selection order, `play-next` appends then
+ * queues the new occurrences next, and `replace-queue` clears the live
+ * queue then appends. The bare `rate` parent and
+ * every other action id pass through (`false`) — the remaining queue-building
+ * action (shuffle-play) plus presentational ones stay legacy-bound until
+ * later slices. Note `rate:*`, `add-to-queue`, `play-next` and
+ * `replace-queue` in the favorites view are already claimed by the library
  * dispatcher tried first (identical core calls), so in practice this module
  * owns `remove-favorite` today.
  *
@@ -43,6 +44,7 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
     actionId !== 'remove-favorite' &&
     actionId !== 'add-to-queue' &&
     actionId !== 'play-next' &&
+    actionId !== 'replace-queue' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -74,6 +76,18 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
       const outcomes = await appendFlaggedSources(sources);
       const appended = outcomes.flatMap((outcome) => outcome.appended);
       if (appended.length > 0) await queueFlaggedNextBatch(appended);
+    })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'replace-queue') {
+    const observation = get(store.observation);
+    const order = observation.queue?.rows.map((row) => row.occurrenceId);
+    if (!order) return false;
+    const sources = catalogAppendSources(observation.catalog?.rows ?? null, mediaIds);
+    if (!sources) return false;
+    void (async () => {
+      await clearFlaggedQueueAll(order);
+      await appendFlaggedSources(sources);
     })().catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }

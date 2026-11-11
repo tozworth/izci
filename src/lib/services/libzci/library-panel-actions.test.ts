@@ -9,17 +9,20 @@ import {
 import type { CoreProfileObservation } from './profile-observation';
 import type { CoreProfileOutcome } from './owner-client';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
+import type { QueueSnapshotRow } from './queue-snapshot';
 
 const channels = vi.hoisted(() => ({
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
   remove: vi.fn(async (_mediaIds: number[]) => []),
   append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
-  next: vi.fn(async (_occurrences: number[]) => [])
+  next: vi.fn(async (_occurrences: number[]) => []),
+  clear: vi.fn(async (_order: number[]) => [])
 }));
 
 vi.mock('./flagged-queue', () => ({
   appendFlaggedSources: channels.append,
+  clearFlaggedQueueAll: channels.clear,
   queueFlaggedNextBatch: channels.next,
   favoriteFlaggedMedia: channels.favorite,
   rateFlaggedMedia: channels.rate
@@ -49,9 +52,29 @@ function catalogRow(mediaId: number, favorite = false, kind: CatalogSnapshotRow[
   };
 }
 
-function observe(rows: CatalogSnapshotRow[] | null): void {
+function observe(rows: CatalogSnapshotRow[] | null, queueOccurrences: number[] | null = null): void {
   const observation: CoreProfileObservation = {
-    queue: null,
+    queue: queueOccurrences === null
+      ? null
+      : {
+          revision: 7,
+          catalogRevision: 3,
+          rows: queueOccurrences.map(
+            (occurrenceId): QueueSnapshotRow => ({
+              occurrenceId,
+              title: `track-${occurrenceId}.mp3`,
+              displayPath: `track-${occurrenceId}.mp3`,
+              restorable: false,
+              source: null,
+              subsong: null,
+              isCurrent: false
+            })
+          ),
+          currentId: null,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
     catalog: rows === null
       ? null
       : {
@@ -155,6 +178,39 @@ describe('core library panel actions', () => {
     expect(channels.next).not.toHaveBeenCalled();
   });
 
+  it('routes replace-queue by clearing the live order then appending', async () => {
+    observe([catalogRow(1), catalogRow(2)], [9, 3]);
+    expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-2', 'libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.clear).toHaveBeenCalledTimes(1);
+    expect(channels.clear).toHaveBeenCalledWith([9, 3]);
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.append.mock.calls[0]?.[0]).toEqual([
+      { key: 'key-2', kind: 'browser_handle', locator: 'fs:key-2', display_path: 'track-2.mp3' },
+      { key: 'key-1', kind: 'browser_handle', locator: 'fs:key-1', display_path: 'track-1.mp3' }
+    ]);
+    expect(channels.clear.mock.invocationCallOrder[0]).toBeLessThan(channels.append.mock.invocationCallOrder[0]);
+  });
+
+  it('passes replace-queue through without a queue snapshot or appendable media', () => {
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    observe([catalogRow(1, false, 'image')], [9]);
+    expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
+    expect(channels.clear).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
+  });
+
+  it('warns and stays handled when a replace-queue clear rejects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    observe([catalogRow(1)], [9]);
+    channels.clear.mockRejectedValueOnce(new Error('owner unreachable'));
+    expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
+  });
+
   it('routes rate values and clears per media in order', async () => {
     observe([catalogRow(1)]);
     expect(tryCoreLibraryContextAction('rate:4.5', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
@@ -168,7 +224,7 @@ describe('core library panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe([catalogRow(1)]);
-    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'replace-queue', 'reset-play-count', 'rate', 'go-to-library']) {
+    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'reset-play-count', 'rate', 'go-to-library']) {
       expect(tryCoreLibraryContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
@@ -176,6 +232,7 @@ describe('core library panel actions', () => {
     expect(channels.remove).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
+    expect(channels.clear).not.toHaveBeenCalled();
   });
 
   it('passes legacy, mixed and empty selections through', () => {
@@ -193,10 +250,12 @@ describe('core library panel actions', () => {
     expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreLibraryContextAction('replace-queue', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
     expect(channels.next).not.toHaveBeenCalled();
+    expect(channels.clear).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {
