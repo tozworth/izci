@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveClientCollections,
   resolveClientPlayback,
-  resolveClientSelections
+  resolveClientSelections,
+  resolveEffectiveSelectedItem
 } from './main-window-presentation';
 import { EMPTY_PLAYBACK } from './multiplayer-types';
 import type { TrackItem, TrackSelection } from '$lib/types';
@@ -227,5 +228,30 @@ describe('resolveClientPlayback', () => {
     const result = resolveClientPlayback(remote, local, true, false, false, false, null, 10_000);
     expect(result.playbackSnapshot.duration).toBe(12);
     expect(result.playbackSnapshot.currentTime).toBe(12);
+  });
+});
+
+describe('resolveEffectiveSelectedItem', () => {
+  const isCore = (id: string): boolean => id.startsWith('libzci-occurrence-');
+  const items = [track('libzci-occurrence-1'), track('libzci-occurrence-2')];
+  const fallback = track('legacy-9');
+
+  it('resolves a fully core-driven selection against the panel feed', () => {
+    expect(resolveEffectiveSelectedItem(items, ['libzci-occurrence-2'], isCore, fallback)).toEqual(
+      track('libzci-occurrence-2')
+    );
+  });
+
+  it('keeps the legacy fallback for legacy, mixed, and empty selections', () => {
+    expect(resolveEffectiveSelectedItem(items, ['legacy-9'], isCore, fallback)).toBe(fallback);
+    expect(
+      resolveEffectiveSelectedItem(items, ['libzci-occurrence-1', 'legacy-9'], isCore, fallback)
+    ).toBe(fallback);
+    expect(resolveEffectiveSelectedItem(items, [], isCore, fallback)).toBe(fallback);
+    expect(resolveEffectiveSelectedItem(items, [], isCore, null)).toBeNull();
+  });
+
+  it('resolves to null when a fully core-driven selection has no matching row', () => {
+    expect(resolveEffectiveSelectedItem(items, ['libzci-occurrence-9'], isCore, fallback)).toBeNull();
   });
 });

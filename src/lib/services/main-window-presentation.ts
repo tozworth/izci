@@ -202,6 +202,31 @@ export function resolveClientSelectedItems(
   return items.find((item) => item.id === (selection.focusId ?? selection.ids.at(-1))) ?? null;
 }
 
+/**
+ * Resolve the selected item against the effective panel feed.
+ *
+ * The workspace shell already serves core rows/selection behind the flag and
+ * the legacy mirrors otherwise, so the panel props are the feed of record.
+ * A fully core-driven selection (every id passes `isCoreId`) resolves
+ * against those props — flag-on core selection never touches the legacy
+ * selection stores, so the legacy fallback would stay stale. Mixed, legacy,
+ * or empty selections keep the legacy fallback untouched, which keeps
+ * flag-off identical by construction (shell props mirror the legacy stores
+ * there). A fully core-driven selection with no matching row resolves to
+ * null (removed rows) instead of leaking a stale legacy item.
+ */
+export function resolveEffectiveSelectedItem(
+  items: TrackItem[],
+  selectedIds: string[],
+  isCoreId: (id: string) => boolean,
+  fallback: TrackItem | null
+): TrackItem | null {
+  if (selectedIds.length > 0 && selectedIds.every(isCoreId)) {
+    return items.find((item) => item.id === selectedIds[0]) ?? null;
+  }
+  return fallback;
+}
+
 // ── Client playback ──────────────────────────────────────────────────────
 
 interface ClientPlaybackLocal {

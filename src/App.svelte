@@ -81,6 +81,8 @@
   import { resolveMultiplayerPlayingTrackSelection } from '$lib/services/multiplayer-selection';
   import { toLoadedMultiplayerArtwork } from '$lib/services/multiplayer-artwork';
   import { emptySelection } from '$lib/stores/queue-selection';
+  import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+  import { parseCoreMediaId } from '$lib/services/libzci/library-panel-feed';
   import type { RemoteSelectionSnapshot } from '$lib/services/main-window-selection';
   import { createMainWindowRuntime } from '$lib/services/main-window-runtime';
   import OdaShell from './oda/OdaShell.svelte';
@@ -100,6 +102,7 @@
     resolveClientPlayback,
     resolveClientSelections,
     resolveClientSelectedItems,
+    resolveEffectiveSelectedItem,
     resolveLyricsPresentation,
     resolveMultiplayerDialogPresentation,
     resolveNowPlayingEligibility,
@@ -498,13 +501,28 @@
   ));
   $: selectedTrackItem = isMultiplayerClient
     ? resolveClientSelectedItems(queueItems, remoteTrackSelection)
-    : $view.selectedTrackItem;
+    : resolveEffectiveSelectedItem(
+      $workspaceShellStore.queuePanelProps.items,
+      $workspaceShellStore.queuePanelProps.selectedIds,
+      (id) => parseCoreDrivenTrackId(id) !== null,
+      $view.selectedTrackItem
+    );
   $: selectedLibraryItem = isMultiplayerClient
     ? resolveClientSelectedItems(libraryItems, remoteLibrarySelection)
-    : $view.selectedLibraryItem;
+    : resolveEffectiveSelectedItem(
+      $workspaceShellStore.libraryPanelProps.items,
+      $workspaceShellStore.libraryPanelProps.selectedIds,
+      (id) => parseCoreMediaId(id) !== null,
+      $view.selectedLibraryItem
+    );
   $: selectedFavoriteItem = isMultiplayerClient
     ? resolveClientSelectedItems(favoriteItems, remoteFavoriteSelection)
-    : $view.selectedFavoriteItem;
+    : resolveEffectiveSelectedItem(
+      $workspaceShellStore.libraryPanelProps.favoriteItems ?? favoriteItems,
+      $workspaceShellStore.libraryPanelProps.favoriteSelectedIds ?? [],
+      (id) => parseCoreMediaId(id) !== null,
+      $view.selectedFavoriteItem
+    );
   $: playingTrack = isMultiplayerClient ? multiplayerState.remotePlayback.track : localPlayingTrack;
   $: if (!isMultiplayerClient && queueItems.length > 0) {
     upNext.prune(queueItems.map((item) => item.id));
@@ -798,7 +816,7 @@
   $: void artworkPresentation.syncDisplayedArtwork(livePlayingTrack);
   $: detailsLibraryTargets = resolveTrackLibraryNavigationTargets(
     artworkPresentationState.detailsDisplayTrack,
-    libraryItems
+    $workspaceShellStore.libraryPanelProps.items
   );
   $: runtime.publish({ videoTheaterActive, videoTheaterControlsHidden });
   $: void artworkPresentation.syncArtworkBrightness(

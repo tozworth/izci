@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-sixth slice — selected items and details targets follow the effective feed (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure presentation resolver plus `App.svelte` derivations; legacy default feed untouched). This slice closes the most visible selection-presentation breakage after the panel cutover: clicking a core queue/library/favorites row updated panel selection, but Track Details, details artwork, the mobile details view, and go-to-library targets kept resolving the selected item against the empty legacy stores, so they showed stale content behind the flag.
+
+- New `resolveEffectiveSelectedItem(items, selectedIds, isCoreId, fallback)` in `main-window-presentation.ts` (pure, beside the client resolvers): a fully core-driven selection resolves the first id against the shell-served panel props; mixed/legacy/empty selections keep the legacy fallback untouched (flag-off identical by construction — the shell props mirror the legacy stores there); a fully core-driven selection with no matching row resolves to null instead of leaking a stale legacy item; 3 new tests.
+- `App.svelte` resolves `selectedTrackItem`/`selectedLibraryItem`/`selectedFavoriteItem` through it (occurrence predicate for queue, media predicate for library/favorites; multiplayer client branches untouched), so details/artwork/mobile/mini-player selection all follow core rows.
+- `detailsLibraryTargets` resolves against the shell library props items (core catalog behind the flag, the same reference otherwise).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- main-window-presentation workspace-shell workspace-shell-library workspace-shell-favorites main-window-handlers artwork-presentation main-window-selection`: 7 files / 81 passed (incl. the 3 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new libzci seam, no legacy-store imports).
+
+Deliberate limits: playing-track paths untouched (transport-owned, already core-driven); the `favoritePlayingId` identity join stays legacy (play-state, not selection); up-next selection stays panel-local; toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (details follows core selection) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-twenty-fifth slice — Up Next panel shows the core queued order and acts through core (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + two new libzci seams + panel/handler/shell wiring; legacy default feed untouched). This slice closes the most visible flag-mode breakage left after the panel read/action cutover: Up Next was always empty behind the flag (legacy up-next store resolved against legacy queue ids), and its remove/clear/activate touched only legacy state.
