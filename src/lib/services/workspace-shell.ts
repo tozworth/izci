@@ -59,6 +59,7 @@ import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
 import { toLibraryPanelItems, toFavoritesPanelItems, LIBRARY_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/library-panel-feed';
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
 import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
+import type { CoreScanObservation } from '$lib/services/libzci/scan-observation';
 
 type TrackCollectionStore = typeof queueStore;
 
@@ -451,6 +452,10 @@ export function createWorkspaceShellController({
   let coreUpNextItems: TrackItem[] | null = null;
   let coreLibraryItems: TrackItem[] | null = null;
   let coreFavoriteItems: TrackItem[] | null = null;
+  // Live scan observation behind the flag (A2 scan visibility). The library
+  // header renders progress/failure from it; cleared with the feeds on
+  // binding loss so a stale scan never sticks to the panel.
+  let coreScanState: CoreScanObservation | null = null;
   // Raw snapshot rows behind the mapped feeds above: the playing-track facts
   // join (occurrence -> source key -> catalog media) needs source keys and
   // facts the display items drop. Retained alongside the mapped feeds and
@@ -748,6 +753,7 @@ export function createWorkspaceShellController({
         showSearchControl: true,
         libraryGroupRequest: state.libraryGroupRequest,
         readOnly: lastInputs.readOnly,
+        scanState: lastInputs.readOnly ? null : coreScanState,
         getContextMenuActions: getLibraryContextActions
       },
       upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems,
@@ -777,13 +783,14 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null || lastCatalogRefreshRevision !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null || coreScanState !== null || lastCatalogRefreshRevision !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
         coreUpNextItems = null;
         coreQueueSnapshotRows = null;
         coreCatalogSnapshotRows = null;
+        coreScanState = null;
         lastCatalogRefreshRevision = null;
         catalogRefreshInFlight = false;
         coreQueueSelection = { ...emptySelection };
@@ -803,6 +810,7 @@ export function createWorkspaceShellController({
       coreUpNextItems = observation.queue ? toUpNextPanelItems(observation.queue.upNext, observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
+      coreScanState = observation.scan ?? null;
       maybeRefreshCatalog(observation.queue?.catalogRevision ?? null);
       recomputeDerivedState();
     });

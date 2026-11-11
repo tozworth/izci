@@ -21,6 +21,35 @@ export function localizePanelLabel(label: string, translate: Translate): string 
   return label;
 }
 
+interface ScanStatusInput {
+  state: 'idle' | 'scanning' | 'failed';
+  detail?: string | null;
+}
+
+/**
+ * Localized scan status pill for the library header (`null` when there is
+ * nothing to report). Mirrors the inspector scan label: state plus detail
+ * when the worker carries one.
+ */
+export function getScanStatusLabel(
+  scan: ScanStatusInput | null | undefined,
+  translate: Translate
+): string | null {
+  if (!scan || scan.state === 'idle') {
+    return null;
+  }
+
+  if (scan.state === 'failed') {
+    return scan.detail
+      ? translate('library.scan.failedDetail', { default: 'Scan failed: {detail}', values: { detail: scan.detail } })
+      : translate('library.scan.failed', { default: 'Scan failed' });
+  }
+
+  return scan.detail
+    ? translate('library.scan.scanningDetail', { default: 'Scanning… {detail}', values: { detail: scan.detail } })
+    : translate('library.scan.scanning', { default: 'Scanning…' });
+}
+
 export function localizeLibraryGroup(group: LibraryGroup, translate: Translate): LibraryGroup {
   let label = group.label;
   let secondary = group.secondary;

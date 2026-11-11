@@ -12,6 +12,7 @@ import {
 import type { CoreProfileObservation } from '$lib/services/libzci/profile-observation';
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
 import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
+import type { CoreScanObservation } from '$lib/services/libzci/scan-observation';
 import type { TrackItem, WorkspaceTabFocusMode } from '$lib/types';
 
 const shellMocks = vi.hoisted(() => ({
@@ -1008,6 +1009,87 @@ describe('Flag-gated core catalog refresh', () => {
       expect(logWarning).toHaveBeenCalledWith('library', 'Core catalog refresh failed', expect.anything());
       store.observation.set(observation(8, null));
       await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(2));
+    } finally {
+      shell.destroy();
+    }
+  });
+});
+
+describe('library scan state', () => {
+  function scanObservation(scan: CoreScanObservation): CoreProfileObservation {
+    return {
+      queue: null,
+      catalog: null,
+      access: 'granted',
+      scan
+    } satisfies CoreProfileObservation;
+  }
+
+  function createShell() {
+    return createWorkspaceShellController({ getQueueContextActions: () => [], getLibraryContextActions: () => [] });
+  }
+
+  function syncShell(
+    shell: ReturnType<typeof createWorkspaceShellController>,
+    readOnly = false
+  ): void {
+    shell.sync({
+      innerWidth: 1600,
+      queueItems: [],
+      libraryItems: [],
+      favoriteItems: [],
+      collectionsReady: true,
+      queueSelectionIds: [],
+      librarySelectionIds: [],
+      librarySelectionAnchorId: null,
+      favoriteSelectionIds: [],
+      favoriteSelectionAnchorId: null,
+      favoritePlayingId: null,
+      playingTrackId: null,
+      shuffleEnabled: false,
+      repeatMode: 'off',
+      keepEmptyWorkspacePanelsOpen: false,
+      readOnly
+    });
+  }
+
+  it('exposes the live scan observation on the library panel props', () => {
+    const scanning = { state: 'scanning' as const, root: 4, visited: 12, accepted: 9, ignored: 0, detail: '' };
+    const store = { observation: writable(scanObservation(scanning)) };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shell.getSnapshot().libraryPanelProps.scanState).toEqual(scanning);
+      expect(shell.getSnapshot().queuePanelProps).not.toHaveProperty('scanState');
+      store.observation.set(scanObservation({ state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }));
+      expect(shell.getSnapshot().libraryPanelProps.scanState).toEqual({
+        state: 'idle',
+        root: null,
+        visited: 0,
+        accepted: 0,
+        ignored: 0,
+        detail: ''
+      });
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('clears scan state on binding loss and hides it from read-only realms', () => {
+    const store = {
+      observation: writable(scanObservation({ state: 'scanning' as const, root: 4, visited: 3, accepted: 1, ignored: 0, detail: 'Music' }))
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const shell = createShell();
+    try {
+      syncShell(shell);
+      expect(shell.getSnapshot().libraryPanelProps.scanState).toMatchObject({ state: 'scanning' });
+      closeFlaggedBinding('test teardown');
+      expect(shell.getSnapshot().libraryPanelProps.scanState).toBeNull();
+      setFlaggedBinding({ store } as unknown as FlaggedBinding);
+      syncShell(shell, true);
+      expect(shell.getSnapshot().libraryPanelProps.scanState).toBeNull();
     } finally {
       shell.destroy();
     }

@@ -2813,6 +2813,12 @@
       "countVideos": "{count, plural, one {# video} other {# videos}}",
       "countItems": "{count, plural, one {# item} other {# items}}"
     },
+    "scan": {
+      "scanning": "Scanning…",
+      "scanningDetail": "Scanning… {detail}",
+      "failed": "Scan failed",
+      "failedDetail": "Scan failed: {detail}"
+    },
     "pinToTop": "Pin to top",
     "noResults": "No library results match \"{query}\".",
     "favoritesEmpty": "Favorite tracks and subsongs will appear here.",

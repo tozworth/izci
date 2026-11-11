@@ -5,7 +5,7 @@ import {
   formatTotalDuration,
   matchesSearchQuery
 } from './search';
-import { getLocalizedItemCount, getLibraryGroupSummary, getLocalizedTrackSummary, getQueueSummaryKind } from './summaries';
+import { getLocalizedItemCount, getLibraryGroupSummary, getLocalizedTrackSummary, getQueueSummaryKind, getScanStatusLabel } from './summaries';
 import type { TrackItem } from '$lib/types';
 
 function item(name: string, metadata: TrackItem['metadata'] = {}): TrackItem {
@@ -102,4 +102,30 @@ describe('track-list-panel search helpers', () => {
     ]);
   });
 
+});
+
+describe('scan status label', () => {
+  const translate = (id: string, options?: { default?: string; values?: Record<string, string | number | boolean | Date | null | undefined> }): string => {
+    let text = options?.default ?? id;
+    for (const [key, value] of Object.entries(options?.values ?? {})) {
+      text = text.replace(`{${key}}`, String(value));
+    }
+    return text;
+  };
+
+  it('stays hidden without an active scan', () => {
+    expect(getScanStatusLabel(null, translate)).toBeNull();
+    expect(getScanStatusLabel(undefined, translate)).toBeNull();
+    expect(getScanStatusLabel({ state: 'idle', detail: '' }, translate)).toBeNull();
+  });
+
+  it('reports scanning progress with detail when the worker carries it', () => {
+    expect(getScanStatusLabel({ state: 'scanning', detail: '' }, translate)).toBe('Scanning…');
+    expect(getScanStatusLabel({ state: 'scanning', detail: 'Music' }, translate)).toBe('Scanning… Music');
+  });
+
+  it('reports scan failures with detail when the worker carries it', () => {
+    expect(getScanStatusLabel({ state: 'failed', detail: '' }, translate)).toBe('Scan failed');
+    expect(getScanStatusLabel({ state: 'failed', detail: 'boom' }, translate)).toBe('Scan failed: boom');
+  });
 });

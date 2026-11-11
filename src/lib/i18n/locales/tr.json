@@ -2821,6 +2821,12 @@
       "countVideos": "{count, plural, one {# video} other {# video}}",
       "countItems": "{count, plural, one {# öge} other {# öge}}"
     },
+    "scan": {
+      "scanning": "Taranıyor…",
+      "scanningDetail": "Taranıyor… {detail}",
+      "failed": "Tarama başarısız",
+      "failedDetail": "Tarama başarısız: {detail}"
+    },
     "pinToTop": "Üste sabitle",
     "noResults": "\"{query}\" ile eşleşen kütüphane ögesi yok.",
     "favoritesEmpty": "Favorilenen parça ve altparçalar burada görünür.",

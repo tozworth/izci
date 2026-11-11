@@ -24,6 +24,7 @@
   export let readOnly = false;
   export let showPrimaryActions = true;
   export let visibleViews: LibraryViewId[] = LIBRARY_VIEW_IDS;
+  export let scanLabel: string | null = null;
 
   const dispatch = createEventDispatcher<{
     viewChange: LibraryViewId;
@@ -317,6 +318,12 @@
           <span class="panel-summary" title={summary}>{summary}</span>
         </div>
       {/if}
+    </div>
+  {/if}
+  {#if scanLabel}
+    <div class="library-scan-row" role="status">
+      <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+      <span class="library-scan-label">{scanLabel}</span>
     </div>
   {/if}
 </div>
@@ -659,6 +666,26 @@
     min-width: 0;
     min-height: 1.2rem;
     gap: 0.28rem;
+  }
+
+  .library-scan-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: 1.2rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .library-scan-row > .material-symbols-outlined {
+    font-size: 0.94rem;
+  }
+
+  .library-scan-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .library-back-button {

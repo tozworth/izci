@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-fortieth slice — scan progress surfaces in the library panel (tests-only, small slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one shell field plus label helper and header render; legacy default feed untouched). Since the 234th slice, picker folder imports trigger worker scans with zero main-realm visibility — files only trickle in via the catalog driver. The shell now carries the live scan observation on the library panel props and the header renders a status pill while a scan runs or has failed.
+
+- `workspace-shell.ts` captures `observation.scan` alongside the feeds, clears it on binding loss, and exposes it as `libraryPanelProps.scanState` (`null` for read-only realms); new `getScanStatusLabel` in `track-list-panel/summaries.ts` maps scanning/failed to localized labels (idle/null stay hidden, mirroring the inspector label); `TrackListPanel` resolves and forwards it, `LibraryPanelHeader` renders a `role="status"` pill with matching row styling; `en.json` + `tr.json` gain the four `library.scan` keys.
+- 5 new tests (2 shell plumbing: live/idle/detach/read-only; 3 label: hidden/scanning/failed incl. detail).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-shell.test.ts search.test.ts`: 2 files / 44 passed (incl. the 5 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds). `npm run i18n:validate`: clean.
+
+Deliberate limits: pill is desktop-library only (mobile lists don't render the shared header); the render itself awaits headless proof with a build/Helium round; per-file counts in the label stay worker-detail-driven; cancel/rescan stay inspector-side until the drop/Options folder routing follows.
+
 ## 2026-11-11: A2 two-hundred-thirty-ninth slice — shared occurrence→media join plus full-matrix consolidation (tests-only verification)
 
 Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change. The 235th–237th content slices each grew their own copy of the occurrence→media join; this slice folds them into one tested choke point and consolidates the six-slice run (233rd–238th) with a full unit-matrix run instead of another behavior slice.

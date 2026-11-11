@@ -14,6 +14,7 @@ import type {
   WorkspaceTab
 } from '$lib/types';
 import type { LoadedStreamArtwork } from '$lib/services/stream-artwork';
+import type { CoreScanObservation } from '$lib/services/libzci/scan-observation';
 import type {
   TrackLibraryNavigationTarget,
   TrackLibraryNavigationTargets
@@ -51,6 +52,7 @@ export interface WorkspacePanelProps {
   keyboardActive?: boolean;
   readOnly?: boolean;
   mobilePresentation?: boolean;
+  scanState?: CoreScanObservation | null;
   getContextMenuActions?: (ids: string[]) => MenuActionItem[];
 }
 

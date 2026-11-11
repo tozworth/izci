@@ -77,9 +77,11 @@
     getLibraryGroupTrackSummary,
     getLocalizedTrackSummary,
     getRepeatControlLabel,
+    getScanStatusLabel,
     localizeLibraryGroup,
     localizePanelLabel
   } from '$lib/components/track-list-panel/summaries';
+  import type { CoreScanObservation } from '$lib/services/libzci/scan-observation';
   import { filterItemsByQuery } from '$lib/components/track-list-panel/search';
   import {
     buildLibraryGroups,
@@ -117,6 +119,7 @@
   export let keyboardActive = false;
   export let readOnly = false;
   export let mobilePresentation = false;
+  export let scanState: CoreScanObservation | null = null;
   export let getContextMenuActions: (ids: string[]) => MenuActionItem[] = () => [
     { id: 'remove', label: 'Remove', icon: 'delete' }
   ];
@@ -597,6 +600,7 @@
   $: librarySummary = groupView && !selectedLibraryGroup
     ? getLibraryGroupSummary(groupView, visibleLibraryGroups.length, libraryGroups.length, normalizedSearchQuery ? visibleGroupItems : items, normalizedSearchQuery, $t)
     : trackSummary;
+  $: scanLabel = libraryMode ? getScanStatusLabel(scanState, $t) : null;
   $: repeatIcon = repeatMode === 'one' ? 'repeat_one' : 'repeat';
   $: repeatLabel = getRepeatControlLabel(repeatMode, $t);
   $: localizedPanelTitle = localizePanelLabel(panelTitle, $t);
@@ -717,6 +721,7 @@
           {showSearchInput}
           {searchQuery}
           {readOnly}
+          {scanLabel}
           showPrimaryActions={!mobilePresentation}
           on:viewChange={(event) => handleLibraryViewChange(event.detail)}
           on:viewVisibilityToggle={(event) => libraryViewSettings.toggleViewVisibility(event.detail)}
