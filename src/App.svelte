@@ -1368,9 +1368,9 @@
       hasCollectionItems={queueItems.length > 0 || libraryItems.length > 0 || favoriteItems.length > 0}
       {collectionsReady}
       showFavoriteToggle={!isMultiplayerClient && $trackSettings.showFavoriteToggleInPlayerBar}
-      favorite={favoriteTargetTrack ? favoritesHaveAllTracks(favoriteItems, [favoriteTargetTrack]) : false}
+      favorite={favoriteTargetTrack ? ($workspaceShellStore.playingCoreFacts?.favorite ?? favoritesHaveAllTracks(favoriteItems, [favoriteTargetTrack])) : false}
       ratingsEnabled={!isMultiplayerClient && $trackSettings.enableRatings}
-      rating={favoriteTargetTrack?.rating ?? 0}
+      rating={$workspaceShellStore.playingCoreFacts?.rating ?? favoriteTargetTrack?.rating ?? 0}
       showRafToggle={$playbackSettings.enableRaf && $playbackSettings.showRafToggleInPlayerBar}
       rafEnabled={$rafSettings.enabled}
       rafPresets={$rafPresets.presets}

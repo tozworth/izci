@@ -50,8 +50,12 @@ import {
   onFlaggedBindingChange
 } from '$lib/services/libzci/flagged-binding';
 import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
+import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
+import { playingFactsForOccurrence, type PlayingCoreFacts } from '$lib/services/libzci/catalog-source';
 import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
 import { toLibraryPanelItems, toFavoritesPanelItems } from '$lib/services/libzci/library-panel-feed';
+import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
+import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
 
 type TrackCollectionStore = typeof queueStore;
 
@@ -113,6 +117,7 @@ export interface WorkspaceShellState {
   queuePanelProps: WorkspacePanelProps;
   libraryPanelProps: WorkspacePanelProps;
   upNextItems: TrackItem[] | null;
+  playingCoreFacts: PlayingCoreFacts | null;
   queueJumpRequest: WorkspaceJumpRequest | null;
   libraryGroupRequest: WorkspaceLibraryGroupRequest | null;
 }
@@ -419,7 +424,8 @@ function createInitialState(
     libraryGroupRequest: null,
     queuePanelProps: createQueuePanelProps(getQueueContextActions),
     libraryPanelProps: createLibraryPanelProps(getLibraryContextActions),
-    upNextItems: null
+    upNextItems: null,
+    playingCoreFacts: null
   };
 }
 
@@ -440,6 +446,12 @@ export function createWorkspaceShellController({
   let coreUpNextItems: TrackItem[] | null = null;
   let coreLibraryItems: TrackItem[] | null = null;
   let coreFavoriteItems: TrackItem[] | null = null;
+  // Raw snapshot rows behind the mapped feeds above: the playing-track facts
+  // join (occurrence -> source key -> catalog media) needs source keys and
+  // facts the display items drop. Retained alongside the mapped feeds and
+  // cleared with them on binding loss.
+  let coreQueueSnapshotRows: QueueSnapshotRow[] | null = null;
+  let coreCatalogSnapshotRows: CatalogSnapshotRow[] | null = null;
   // Flag-gated core selection (A2 shell cutover, part 3: selection). Legacy
   // stores resolve selection against their own (empty-in-flag-mode) item
   // lists, so single clicks never stick and select-all stays empty behind the
@@ -515,6 +527,22 @@ export function createWorkspaceShellController({
   function isCoreFavoritesActive(): boolean {
     if (!lastInputs || lastInputs.readOnly) return false;
     return coreFavoriteItems !== null;
+  }
+
+  /**
+   * Favorite/rating facts for the playing track when it is a core-driven
+   * occurrence (now-playing bar read path). Null while the flag is off,
+   * read-only, nothing is playing, the playing track is legacy (video), or
+   * the occurrence has no catalog media — callers fall back to the legacy
+   * favorite join in all of those cases.
+   */
+  function resolvePlayingCoreFacts(): PlayingCoreFacts | null {
+    if (!lastInputs || lastInputs.readOnly) return null;
+    const occurrence = lastInputs.playingTrackId
+      ? parseCoreDrivenTrackId(lastInputs.playingTrackId)
+      : null;
+    if (occurrence === null) return null;
+    return playingFactsForOccurrence(coreQueueSnapshotRows, coreCatalogSnapshotRows, occurrence);
   }
 
   function setCoreSelection(collection: WorkspaceCollection, selection: TrackSelection): void {
@@ -656,7 +684,8 @@ export function createWorkspaceShellController({
         readOnly: lastInputs.readOnly,
         getContextMenuActions: getLibraryContextActions
       },
-      upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems
+      upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems,
+      playingCoreFacts: resolvePlayingCoreFacts()
     };
     publishState();
   }
@@ -681,11 +710,13 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null || coreQueueSnapshotRows !== null || coreCatalogSnapshotRows !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
         coreUpNextItems = null;
+        coreQueueSnapshotRows = null;
+        coreCatalogSnapshotRows = null;
         coreQueueSelection = { ...emptySelection };
         coreLibrarySelection = { ...emptySelection };
         coreFavoritesSelection = { ...emptySelection };
@@ -698,6 +729,8 @@ export function createWorkspaceShellController({
       // lands (an empty core queue/library maps to empty items, never legacy).
       const next = observation.queue ? toQueuePanelItems(observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreQueueItems = next;
+      coreQueueSnapshotRows = observation.queue?.rows ?? null;
+      coreCatalogSnapshotRows = observation.catalog?.rows ?? null;
       coreUpNextItems = observation.queue ? toUpNextPanelItems(observation.queue.upNext, observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;

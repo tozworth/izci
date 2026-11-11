@@ -74,3 +74,30 @@ export function mediaIdsForOccurrences(
   }
   return mediaIds.length > 0 ? mediaIds : null;
 }
+
+/**
+ * Favorite/rating facts for one queue occurrence, joined through its catalog
+ * media (occurrence -> source key -> media). Powers now-playing presentation
+ * and per-track actions for core-driven playing tracks without touching
+ * legacy collections. Returns `null` unless the occurrence maps to exactly
+ * one catalog row (unknown sources, missing rows, or empty inputs fall
+ * through to the legacy path).
+ */
+export interface PlayingCoreFacts {
+  favorite: boolean;
+  rating: number | undefined;
+}
+
+export function playingFactsForOccurrence(
+  queueRows: QueueSnapshotRow[] | null | undefined,
+  catalogRows: CatalogSnapshotRow[] | null | undefined,
+  occurrence: number
+): PlayingCoreFacts | null {
+  if (!Array.isArray(catalogRows)) return null;
+  const mediaIds = mediaIdsForOccurrences(queueRows, catalogRows, [occurrence]);
+  const media = mediaIds?.[0];
+  if (media === undefined) return null;
+  const row = catalogRows.find((candidate) => candidate.mediaId === media);
+  if (!row) return null;
+  return { favorite: row.favorite === true, rating: row.rating };
+}

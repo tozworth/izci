@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogAppendSources, catalogSourceForRow, mediaIdsForOccurrences } from './catalog-source';
+import { catalogAppendSources, catalogSourceForRow, mediaIdsForOccurrences, playingFactsForOccurrence } from './catalog-source';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 import type { QueueSnapshotRow } from './queue-snapshot';
 
@@ -89,5 +89,20 @@ describe('catalog source mapping', () => {
     expect(mediaIdsForOccurrences(queueRows, catalogRows, [])).toBeNull();
     expect(mediaIdsForOccurrences(null, catalogRows, [10])).toBeNull();
     expect(mediaIdsForOccurrences(queueRows, null, [10])).toBeNull();
+  });
+
+  it('resolves playing favorite/rating facts through the occurrence source key', () => {
+    const queueRows = [queueRow(10, 'key-1')];
+    const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1', favorite: true, rating: 4.5 })];
+    expect(playingFactsForOccurrence(queueRows, catalogRows, 10)).toEqual({ favorite: true, rating: 4.5 });
+  });
+
+  it('returns null playing facts when the occurrence has no catalog row', () => {
+    const queueRows = [queueRow(10, 'key-1'), queueRow(11, null)];
+    const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1', favorite: true, rating: 4.5 })];
+    expect(playingFactsForOccurrence(queueRows, catalogRows, 11)).toBeNull();
+    expect(playingFactsForOccurrence(queueRows, catalogRows, 99)).toBeNull();
+    expect(playingFactsForOccurrence(queueRows, null, 10)).toBeNull();
+    expect(playingFactsForOccurrence(null, catalogRows, 10)).toBeNull();
   });
 });

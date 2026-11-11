@@ -18,10 +18,11 @@ import type { TrackLibraryNavigationTarget } from '$lib/services/library-navigat
 import { favoritesStore, libraryStore, queueStore } from '$lib/stores/queue';
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from '$lib/services/libzci/flagged-binding';
-import { moveFlaggedOccurrence, removeFlaggedOccurrence } from '$lib/services/libzci/flagged-queue';
+import { favoriteFlaggedMedia, moveFlaggedOccurrence, rateFlaggedMedia, removeFlaggedOccurrence } from '$lib/services/libzci/flagged-queue';
 import { removeFlaggedMedia } from '$lib/services/libzci/flagged-catalog-remove';
 import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { parseCoreOccurrenceIds } from '$lib/services/libzci/queue-panel-feed';
+import { mediaIdsForOccurrences } from '$lib/services/libzci/catalog-source';
 import { parseCoreMediaIds } from '$lib/services/libzci/library-panel-feed';
 import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 import { upNext } from '$lib/stores/up-next';
@@ -247,9 +248,76 @@ export function createWorkspaceCollectionsController({
     upNext.add(queuedItems, position);
   }
 
+  /**
+   * Route core-occurrence tracks through the live catalog, returning the
+   * remainder for the legacy path. Flag-gated core occurrences (now-playing
+   * bar, mixed panel selections) favorite per the live catalog state —
+   * all-favorited clears, otherwise favorites — mirroring the queue panel
+   * dispatcher. Without a live binding, or when nothing maps, everything
+   * stays on the legacy path.
+   */
+  function routeCoreFavoriteTracks(tracks: TrackItem[]): TrackItem[] {
+    const occurrences: number[] = [];
+    const legacy: TrackItem[] = [];
+    for (const track of tracks) {
+      const occurrence = parseCoreDrivenTrackId(track.id);
+      if (occurrence === null) legacy.push(track);
+      else occurrences.push(occurrence);
+    }
+    if (occurrences.length === 0) return tracks;
+    const store = getFlaggedProfileStore();
+    const observation = store ? get(store.observation) : null;
+    const queueRows = observation?.queue?.rows ?? null;
+    const catalogRows = observation?.catalog?.rows ?? null;
+    const mediaIds = mediaIdsForOccurrences(queueRows, catalogRows, occurrences);
+    if (!mediaIds) return tracks;
+    const favoriteByMedia = new Map((catalogRows ?? []).map((row) => [row.mediaId, row.favorite]));
+    const target = mediaIds.every((media) => favoriteByMedia.get(media) === true) ? false : true;
+    void (async () => {
+      for (const media of mediaIds) {
+        await favoriteFlaggedMedia(media, target);
+      }
+    })().catch((error: unknown) => reportCoreFailure('toggle-favorite', error));
+    return legacy;
+  }
+
+  /**
+   * Route core-occurrence tracks through the live catalog, returning the
+   * remainder for the legacy path (same agreement as the favorite route
+   * above, without polarity: the parsed rating applies per media).
+   */
+  function routeCoreRateTracks(tracks: TrackItem[], rating: number | undefined): TrackItem[] {
+    const occurrences: number[] = [];
+    const legacy: TrackItem[] = [];
+    for (const track of tracks) {
+      const occurrence = parseCoreDrivenTrackId(track.id);
+      if (occurrence === null) legacy.push(track);
+      else occurrences.push(occurrence);
+    }
+    if (occurrences.length === 0) return tracks;
+    const store = getFlaggedProfileStore();
+    const observation = store ? get(store.observation) : null;
+    const mediaIds = mediaIdsForOccurrences(
+      observation?.queue?.rows ?? null,
+      observation?.catalog?.rows ?? null,
+      occurrences
+    );
+    if (!mediaIds) return tracks;
+    void (async () => {
+      for (const media of mediaIds) {
+        await rateFlaggedMedia(media, rating);
+      }
+    })().catch((error: unknown) => reportCoreFailure('rate', error));
+    return legacy;
+  }
+
   function rateTracks(tracks: TrackItem[], value: number | undefined): void {
     const rating = normalizeTrackRating(value);
-    const identities = new Set(tracks.map((track) => getTrackIdentity(track)));
+    const remaining = routeCoreRateTracks(tracks, rating);
+    if (remaining.length === 0) {
+      return;
+    }
+    const identities = new Set(remaining.map((track) => getTrackIdentity(track)));
 
     for (const { items, store } of [
       { items: getState().queueItems, store: queueStore },
@@ -315,12 +383,16 @@ export function createWorkspaceCollectionsController({
   }
 
   function toggleFavoriteTracks(tracks: TrackItem[]): void {
-    if (favoritesHaveAllTracks(getState().favoriteItems, tracks)) {
-      removeFavoriteTracks(tracks);
+    const remaining = routeCoreFavoriteTracks(tracks);
+    if (remaining.length === 0) {
+      return;
+    }
+    if (favoritesHaveAllTracks(getState().favoriteItems, remaining)) {
+      removeFavoriteTracks(remaining);
       return;
     }
 
-    addFavoriteTracks(tracks);
+    addFavoriteTracks(remaining);
   }
 
   function handleQueueContextAction(actionId: string, ids: string[]): void {

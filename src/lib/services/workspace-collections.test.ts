@@ -8,15 +8,17 @@ import {
 } from './libzci/flagged-binding';
 import type { CoreProfileObservation } from './libzci/profile-observation';
 import type { QueueSnapshotRow } from './libzci/queue-snapshot';
-import { queueStore, libraryStore } from '$lib/stores/queue';
+import { queueStore, libraryStore, favoritesStore } from '$lib/stores/queue';
 import { playerController } from '$lib/services/player-controller';
 import type { TrackItem } from '$lib/types';
+import type { CatalogSnapshotRow } from './libzci/catalog-snapshot';
 
 const channels = vi.hoisted(() => ({
   removeOccurrence: vi.fn(async (_occurrence: number) => ({})),
   moveOccurrence: vi.fn(async (_occurrence: number, _index: number) => ({})),
   removeMedia: vi.fn(async (_mediaIds: number[]) => []),
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
+  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
   showGroup: vi.fn((_target: unknown) => undefined),
   showDetails: vi.fn(() => undefined)
 }));
@@ -31,10 +33,11 @@ vi.mock('$lib/stores/queue', () => ({
     moveBy: vi.fn((_id: string, _direction: -1 | 1) => false),
     add: vi.fn(() => []),
     replaceAll: vi.fn(() => ({ removedItems: [], addedItems: [] })),
-    findEquivalent: vi.fn(() => null)
+    findEquivalent: vi.fn(() => null),
+    updateRating: vi.fn()
   },
-  libraryStore: { remove: vi.fn((_ids: string[]) => []) },
-  favoritesStore: { remove: vi.fn((_ids: string[]) => []) }
+  libraryStore: { remove: vi.fn((_ids: string[]) => []), updateRating: vi.fn() },
+  favoritesStore: { remove: vi.fn((_ids: string[]) => []), add: vi.fn(() => []), updateRating: vi.fn() }
 }));
 
 vi.mock('$lib/services/app-install', () => ({
@@ -62,7 +65,8 @@ vi.mock('$lib/services/logging', () => ({
 vi.mock('./libzci/flagged-queue', () => ({
   removeFlaggedOccurrence: channels.removeOccurrence,
   moveFlaggedOccurrence: channels.moveOccurrence,
-  favoriteFlaggedMedia: channels.favorite
+  favoriteFlaggedMedia: channels.favorite,
+  rateFlaggedMedia: channels.rate
 }));
 
 vi.mock('./libzci/flagged-catalog-remove', () => ({
@@ -209,5 +213,139 @@ describe('workspace collections core routing (Oda and keyboard Delete)', () => {
     };
     controller({ queueItems: [occurrence] }).handleQueueContextAction('track-details', ['libzci-occurrence-1']);
     expect(channels.showDetails).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('now-playing favorite/rate core routing', () => {
+  function sourcedQueueRow(occurrenceId: number, sourceKey: string): QueueSnapshotRow {
+    return {
+      occurrenceId,
+      title: `track-${occurrenceId}.mp3`,
+      displayPath: `track-${occurrenceId}.mp3`,
+      restorable: false,
+      source: {
+        key: sourceKey,
+        kind: 'browser_handle',
+        locator: `fs:${sourceKey}`,
+        display_path: `track-${occurrenceId}.mp3`
+      },
+      subsong: null,
+      isCurrent: occurrenceId === 10
+    };
+  }
+
+  function catalogMedia(
+    mediaId: number,
+    sourceKey: string,
+    favorite: boolean,
+    rating: number | undefined = undefined
+  ): CatalogSnapshotRow {
+    return {
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite,
+      rating,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true
+    };
+  }
+
+  function observeCatalog(queueRows: QueueSnapshotRow[], catalogRows: CatalogSnapshotRow[]): void {
+    const observation: CoreProfileObservation = {
+      queue: {
+        revision: 7,
+        catalogRevision: 3,
+        rows: queueRows,
+        currentId: 10,
+        upNext: [],
+        positionSeconds: 0,
+        settings: null
+      },
+      catalog: { revision: 11, total: catalogRows.length, rows: catalogRows },
+      access: 'granted',
+      scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+    };
+    setFlaggedBinding({ store: { observation: writable(observation) } } as unknown as FlaggedBinding);
+  }
+
+  function coreTrack(occurrenceId: number): TrackItem {
+    return {
+      id: `libzci-occurrence-${occurrenceId}`,
+      name: `track-${occurrenceId}.mp3`,
+      extension: 'mp3',
+      kind: 'stream',
+      size: 0,
+      lastModified: 0,
+      path: `track-${occurrenceId}.mp3`
+    };
+  }
+
+  function legacyTrack(id: string): TrackItem {
+    return {
+      id,
+      name: `${id}.mp3`,
+      extension: 'mp3',
+      kind: 'stream',
+      size: 0,
+      lastModified: 0,
+      path: `${id}.mp3`
+    };
+  }
+
+  it('favorites the now-playing core occurrence through the live catalog', async () => {
+    observeCatalog(
+      [sourcedQueueRow(10, 'key-1'), sourcedQueueRow(11, 'key-2')],
+      [catalogMedia(1, 'key-1', true, 4.5), catalogMedia(2, 'key-2', false)]
+    );
+    controller().toggleFavoriteTracks([coreTrack(10), coreTrack(11)]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.favorite.mock.calls).toEqual([[1, true], [2, true]]);
+    expect(favoritesStore.add).not.toHaveBeenCalled();
+  });
+
+  it('unfavorites when all joined media are already favorited', async () => {
+    observeCatalog([sourcedQueueRow(10, 'key-1')], [catalogMedia(1, 'key-1', true, 4.5)]);
+    controller().toggleFavoriteTracks([coreTrack(10)]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.favorite).toHaveBeenCalledWith(1, false);
+    expect(favoritesStore.remove).not.toHaveBeenCalled();
+  });
+
+  it('rates the now-playing core occurrence per joined media', async () => {
+    observeCatalog(
+      [sourcedQueueRow(10, 'key-1'), sourcedQueueRow(11, 'key-2')],
+      [catalogMedia(1, 'key-1', false), catalogMedia(2, 'key-2', false)]
+    );
+    controller().rateTracks([coreTrack(11), coreTrack(10)], 4);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.rate.mock.calls).toEqual([[2, 4], [1, 4]]);
+    expect(queueStore.updateRating).not.toHaveBeenCalled();
+    expect(libraryStore.updateRating).not.toHaveBeenCalled();
+    expect(favoritesStore.updateRating).not.toHaveBeenCalled();
+  });
+
+  it('splits mixed selections between the core and legacy paths', async () => {
+    observeCatalog([sourcedQueueRow(10, 'key-1')], [catalogMedia(1, 'key-1', false)]);
+    controller().toggleFavoriteTracks([coreTrack(10), legacyTrack('legacy-9')]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.favorite).toHaveBeenCalledWith(1, true);
+    expect(favoritesStore.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the legacy path without a live binding', () => {
+    controller().toggleFavoriteTracks([coreTrack(1)]);
+    expect(channels.favorite).not.toHaveBeenCalled();
+    expect(favoritesStore.add).toHaveBeenCalledTimes(1);
+    controller().rateTracks([coreTrack(1)], 3);
+    expect(channels.rate).not.toHaveBeenCalled();
   });
 });

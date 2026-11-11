@@ -2,6 +2,22 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-seventh slice — now-playing favorite/rate follow the core occurrence (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure catalog join plus shared-mutator and shell/App wiring; legacy default feed untouched). This slice closes the now-playing wrong-realm write behind the flag: for a core-driven playing track the player-bar heart checked the empty legacy favorites (always empty) and toggling wrote a duplicate legacy favorite, leaving the core facts untouched.
+
+- New `playingFactsForOccurrence(queueRows, catalogRows, occurrence)` in `catalog-source.ts` (occurrence -> source key -> catalog media join; null unless exactly one catalog row maps); 2 new join tests.
+- `workspace-collections.ts` `toggleFavoriteTracks`/`rateTracks` partition core-occurrence tracks out first: the core subset favorites per the live catalog state (all-favorited clears, otherwise favorites, mirroring the queue panel dispatcher) and rates per joined media; the remainder keeps the exact legacy identity behavior, and mixed selections split across both realms instead of no-oping or dual-writing; 5 new routing tests.
+- `workspace-shell.ts` owns `playingCoreFacts` (`{ favorite, rating } | null`, resolved from retained raw snapshot rows against the `playingTrackId` input; null when the flag is off, read-only, legacy/unmapped playing tracks, or after binding loss); `App.svelte` prefers it for the player-bar `favorite`/`rating` with the legacy join as fallback; 4 new shell tests.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- catalog-source workspace-collections workspace-shell workspace-shell-library workspace-shell-favorites`: 5 files / 65 passed (incl. the 11 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: new join tested, no legacy-store imports in seams).
+
+Deliberate limits: the `favoritePlayingId` identity join stays legacy (play-state highlight, unchanged); rating display for unmapped playing tracks stays legacy; up-next selection stays panel-local; toolbar shuffle/repeat keep flowing through the legacy-to-core settings sync bridge; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (heart follows core, toggle/rate land in core) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-twenty-sixth slice — selected items and details targets follow the effective feed (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one pure presentation resolver plus `App.svelte` derivations; legacy default feed untouched). This slice closes the most visible selection-presentation breakage after the panel cutover: clicking a core queue/library/favorites row updated panel selection, but Track Details, details artwork, the mobile details view, and go-to-library targets kept resolving the selected item against the empty legacy stores, so they showed stale content behind the flag.

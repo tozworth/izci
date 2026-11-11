@@ -176,6 +176,7 @@ export function createMainWindowRuntimeState(): {
       queuePanelProps: null as never,
       libraryPanelProps: null as never,
       upNextItems: null,
+      playingCoreFacts: null,
       queueJumpRequest: null,
       libraryGroupRequest: null
     },
