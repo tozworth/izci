@@ -7,17 +7,20 @@ import {
   type FlaggedBinding
 } from './flagged-binding';
 import type { CoreProfileObservation } from './profile-observation';
+import type { CoreProfileOutcome } from './owner-client';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 
 const channels = vi.hoisted(() => ({
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
   remove: vi.fn(async (_mediaIds: number[]) => []),
-  append: vi.fn(async (_sources: unknown[]) => [])
+  append: vi.fn(async (_sources: unknown[]): Promise<CoreProfileOutcome[]> => []),
+  next: vi.fn(async (_occurrences: number[]) => [])
 }));
 
 vi.mock('./flagged-queue', () => ({
   appendFlaggedSources: channels.append,
+  queueFlaggedNextBatch: channels.next,
   favoriteFlaggedMedia: channels.favorite,
   rateFlaggedMedia: channels.rate
 }));
@@ -117,6 +120,41 @@ describe('core library panel actions', () => {
     expect(channels.append).not.toHaveBeenCalled();
   });
 
+  it('routes play-next by appending then queueing the new occurrences next', async () => {
+    observe([catalogRow(1), catalogRow(2)]);
+    channels.append.mockResolvedValueOnce([{ duplicate: false, appended: [7, 8], revision: 1, load: null, stop: false }]);
+    expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.next).toHaveBeenCalledWith([7, 8]);
+  });
+
+  it('skips queue-next when the append yields no occurrences', async () => {
+    observe([catalogRow(1)]);
+    channels.append.mockResolvedValueOnce([{ duplicate: false, appended: [], revision: 1, load: null, stop: false }]);
+    expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.next).not.toHaveBeenCalled();
+  });
+
+  it('passes play-next through when nothing appendable remains', () => {
+    observe([catalogRow(1, false, 'image')]);
+    expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(false);
+    expect(channels.append).not.toHaveBeenCalled();
+    expect(channels.next).not.toHaveBeenCalled();
+  });
+
+  it('warns and stays handled when a play-next append rejects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    observe([catalogRow(1)]);
+    channels.append.mockRejectedValueOnce(new Error('owner unreachable'));
+    expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalled();
+    expect(channels.next).not.toHaveBeenCalled();
+  });
+
   it('routes rate values and clears per media in order', async () => {
     observe([catalogRow(1)]);
     expect(tryCoreLibraryContextAction('rate:4.5', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
@@ -130,13 +168,14 @@ describe('core library panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe([catalogRow(1)]);
-    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'replace-queue', 'play-next', 'reset-play-count', 'rate', 'go-to-library']) {
+    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'replace-queue', 'reset-play-count', 'rate', 'go-to-library']) {
       expect(tryCoreLibraryContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
+    expect(channels.next).not.toHaveBeenCalled();
   });
 
   it('passes legacy, mixed and empty selections through', () => {
@@ -153,9 +192,11 @@ describe('core library panel actions', () => {
     expect(tryCoreLibraryContextAction('remove', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreLibraryContextAction('play-next', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
     expect(channels.append).not.toHaveBeenCalled();
+    expect(channels.next).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {

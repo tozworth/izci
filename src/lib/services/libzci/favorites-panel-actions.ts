@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { appendFlaggedSources, favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, favoriteFlaggedMedia, queueFlaggedNextBatch, rateFlaggedMedia } from './flagged-queue';
 import { catalogAppendSources } from './catalog-source';
 import { parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
@@ -13,13 +13,15 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * module owns the narrow dispatch the panel handler calls after the library
  * dispatcher and before the legacy collections path: `remove-favorite`
  * unfavorites every selected media in order, `rate:*` applies the parsed
- * value (clear included) to every selected media, and `add-to-queue`
- * appends the entries' own catalog sources in selection order. The bare `rate` parent and
+ * value (clear included) to every selected media, `add-to-queue` appends the
+ * entries' own catalog sources in selection order, and `play-next` appends
+ * then queues the new occurrences next. The bare `rate` parent and
  * every other action id pass through (`false`) — remaining queue-building
- * actions (replace-queue/play-next) plus presentational ones stay
- * legacy-bound until later slices. Note `rate:*` in the favorites view is already claimed
- * by the library dispatcher tried first (identical core calls), so in practice
- * this module owns `remove-favorite` today.
+ * actions (replace-queue/shuffle-play) plus presentational ones stay
+ * legacy-bound until later slices. Note `rate:*`, `add-to-queue` and
+ * `play-next` in the favorites view are already claimed by the library
+ * dispatcher tried first (identical core calls), so in practice this module
+ * owns `remove-favorite` today.
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -40,6 +42,7 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
   if (
     actionId !== 'remove-favorite' &&
     actionId !== 'add-to-queue' &&
+    actionId !== 'play-next' &&
     !parseTrackRatingAction(actionId).matched
   ) {
     return false;
@@ -61,6 +64,17 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
     const sources = catalogAppendSources(rows, mediaIds);
     if (!sources) return false;
     void appendFlaggedSources(sources).catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'play-next') {
+    const rows = get(store.observation).catalog?.rows ?? null;
+    const sources = catalogAppendSources(rows, mediaIds);
+    if (!sources) return false;
+    void (async () => {
+      const outcomes = await appendFlaggedSources(sources);
+      const appended = outcomes.flatMap((outcome) => outcome.appended);
+      if (appended.length > 0) await queueFlaggedNextBatch(appended);
+    })().catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   const rating = parseTrackRatingAction(actionId).rating;

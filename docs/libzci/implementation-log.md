@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-ninth slice — library play-next reaches core (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `play-next` now appends the entries' own catalog sources and queues the new occurrences next instead of falling into the empty legacy queue.
+
+- `library-panel-actions.ts` and `favorites-panel-actions.ts` route `play-next` (live catalog lookup, images skipped, nothing-appendable falls through, append-then-queue-next chained per selection order — empty appends skip the queue-next post; failures warn and stay handled) with 4 new library tests and 2 new favorites tests. No handler change (both dispatchers already run first; the round-208 wiring covers the new id).
+- Type fix along the way: the new `append` channel mocks resolve typed `CoreProfileOutcome[]` instead of `never[]`.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 355 files / 2,209 passed (incl. the 6 new play-next tests); full `npm test`: 355 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+- No `scripts/smoke-libzci-profile.mjs` change this round (play-next headless sections await a build/Helium round).
+
+Deliberate limits: `replace-queue`/`shuffle-play` stay legacy-bound (need remove-all/shuffle flows plus Helium proof); no selection jump after append (panel shows new rows via observation); images never queue; toolbar shuffle/repeat stay legacy-forwarded; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-eighth slice — library add-to-queue reaches core (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice starts the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `add-to-queue` now appends the entries' own catalog sources to the core queue instead of falling into the empty legacy queue.
