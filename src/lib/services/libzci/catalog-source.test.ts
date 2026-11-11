@@ -94,7 +94,11 @@ describe('catalog source mapping', () => {
   it('resolves playing favorite/rating facts through the occurrence source key', () => {
     const queueRows = [queueRow(10, 'key-1')];
     const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1', favorite: true, rating: 4.5 })];
-    expect(playingFactsForOccurrence(queueRows, catalogRows, 10)).toEqual({ favorite: true, rating: 4.5 });
+    expect(playingFactsForOccurrence(queueRows, catalogRows, 10)).toEqual({
+      favorite: true,
+      rating: 4.5,
+      media: 1
+    });
   });
 
   it('returns null playing facts when the occurrence has no catalog row', () => {

@@ -86,6 +86,8 @@ export function mediaIdsForOccurrences(
 export interface PlayingCoreFacts {
   favorite: boolean;
   rating: number | undefined;
+  /** Joined catalog media id for panel-id mapping (`libzci-media-<media>`). */
+  media: number;
 }
 
 export function playingFactsForOccurrence(
@@ -99,5 +101,5 @@ export function playingFactsForOccurrence(
   if (media === undefined) return null;
   const row = catalogRows.find((candidate) => candidate.mediaId === media);
   if (!row) return null;
-  return { favorite: row.favorite === true, rating: row.rating };
+  return { favorite: row.favorite === true, rating: row.rating, media };
 }

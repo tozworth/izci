@@ -177,6 +177,7 @@ export function createMainWindowRuntimeState(): {
       libraryPanelProps: null as never,
       upNextItems: null,
       playingCoreFacts: null,
+      playingCoreFavoriteItemId: null,
       queueJumpRequest: null,
       libraryGroupRequest: null
     },

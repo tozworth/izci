@@ -529,7 +529,7 @@ describe('Playing favorite/rating facts for core occurrences', () => {
     const shell = createShell();
     try {
       syncPlaying(shell, 'libzci-occurrence-10');
-      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 4.5 });
+      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 4.5, media: 1 });
     } finally {
       shell.destroy();
     }
@@ -543,7 +543,7 @@ describe('Playing favorite/rating facts for core occurrences', () => {
     const shell = createShell();
     try {
       syncPlaying(shell, 'libzci-occurrence-10');
-      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: false, rating: undefined });
+      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: false, rating: undefined, media: 1 });
       store.observation.set({
         queue: {
           revision: 8,
@@ -558,7 +558,7 @@ describe('Playing favorite/rating facts for core occurrences', () => {
         access: 'granted',
         scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
       });
-      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 3 });
+      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 3, media: 1 });
     } finally {
       shell.destroy();
     }
@@ -594,9 +594,191 @@ describe('Playing favorite/rating facts for core occurrences', () => {
     const shell = createShell();
     try {
       syncPlaying(shell, 'libzci-occurrence-10');
-      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 4.5 });
+      expect(shell.getSnapshot().playingCoreFacts).toEqual({ favorite: true, rating: 4.5, media: 1 });
       closeFlaggedBinding('test');
       expect(shell.getSnapshot().playingCoreFacts).toBeNull();
+    } finally {
+      shell.destroy();
+    }
+  });
+});
+
+describe('Playing favorite-item id for core occurrences', () => {
+  function sourcedRow(occurrenceId: number, sourceKey: string | null): QueueSnapshotRow {
+    return {
+      occurrenceId,
+      title: `track-${occurrenceId}.mp3`,
+      displayPath: `track-${occurrenceId}.mp3`,
+      restorable: false,
+      source: sourceKey === null
+        ? null
+        : {
+            key: sourceKey,
+            kind: 'browser_handle',
+            locator: `fs:${sourceKey}`,
+            display_path: `track-${occurrenceId}.mp3`
+          },
+      subsong: null,
+      isCurrent: occurrenceId === 10
+    };
+  }
+
+  function media(
+    mediaId: number,
+    sourceKey: string,
+    favorite: boolean,
+    rating: number | undefined = undefined
+  ): CatalogSnapshotRow {
+    return {
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite,
+      rating,
+      playCount: 0,
+      durationSeconds: null,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true
+    };
+  }
+
+  function observeWithCatalog(queueRows: QueueSnapshotRow[], catalogRows: CatalogSnapshotRow[]) {
+    const store = {
+      observation: writable({
+        queue: {
+          revision: 7,
+          catalogRevision: 3,
+          rows: queueRows,
+          currentId: 10,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: { revision: 11, total: catalogRows.length, rows: catalogRows },
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      } satisfies CoreProfileObservation)
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    return store;
+  }
+
+  function syncPlaying(
+    shell: ReturnType<typeof createWorkspaceShellController>,
+    playingTrackId: string | null,
+    favoritePlayingId: string | null = null,
+    readOnly = false
+  ): void {
+    shell.sync({
+      innerWidth: 1600,
+      queueItems: [],
+      libraryItems: [],
+      favoriteItems: [],
+      collectionsReady: true,
+      queueSelectionIds: [],
+      librarySelectionIds: [],
+      librarySelectionAnchorId: null,
+      favoriteSelectionIds: [],
+      favoriteSelectionAnchorId: null,
+      favoritePlayingId,
+      playingTrackId,
+      shuffleEnabled: false,
+      repeatMode: 'off',
+      keepEmptyWorkspacePanelsOpen: false,
+      readOnly
+    });
+  }
+
+  function createShell() {
+    return createWorkspaceShellController({ getQueueContextActions: () => [], getLibraryContextActions: () => [] });
+  }
+
+  it('maps a favorited playing occurrence to its favorites-view item id', () => {
+    observeWithCatalog(
+      [sourcedRow(10, 'key-1')],
+      [media(1, 'key-1', true, 4.5)]
+    );
+    const shell = createShell();
+    try {
+      syncPlaying(shell, 'libzci-occurrence-10', 'fav-legacy');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBe('libzci-media-1');
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('libzci-media-1');
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('falls back to the legacy favorite join when the playing occurrence is unfavorited or unmapped', () => {
+    observeWithCatalog(
+      [sourcedRow(10, 'key-1'), sourcedRow(11, null)],
+      [media(1, 'key-1', false)]
+    );
+    const shell = createShell();
+    try {
+      syncPlaying(shell, 'libzci-occurrence-10', 'fav-legacy');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+      syncPlaying(shell, 'libzci-occurrence-11', 'fav-legacy');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+      syncPlaying(shell, 'legacy-9', 'fav-legacy');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('follows live favorite flips and binding loss for the playing occurrence', () => {
+    const store = observeWithCatalog(
+      [sourcedRow(10, 'key-1')],
+      [media(1, 'key-1', false)]
+    );
+    const shell = createShell();
+    try {
+      syncPlaying(shell, 'libzci-occurrence-10', 'fav-legacy');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+      store.observation.set({
+        queue: {
+          revision: 8,
+          catalogRevision: 4,
+          rows: [sourcedRow(10, 'key-1')],
+          currentId: 10,
+          upNext: [],
+          positionSeconds: 0,
+          settings: null
+        },
+        catalog: { revision: 12, total: 1, rows: [media(1, 'key-1', true, 4.5)] },
+        access: 'granted',
+        scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+      });
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBe('libzci-media-1');
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('libzci-media-1');
+      closeFlaggedBinding('test');
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
+    } finally {
+      shell.destroy();
+    }
+  });
+
+  it('keeps the legacy join for read-only panels without a live core item', () => {
+    observeWithCatalog(
+      [sourcedRow(10, 'key-1')],
+      [media(1, 'key-1', true, 4.5)]
+    );
+    const shell = createShell();
+    try {
+      syncPlaying(shell, 'libzci-occurrence-10', 'fav-legacy', true);
+      expect(shell.getSnapshot().playingCoreFavoriteItemId).toBeNull();
+      expect(shell.getSnapshot().libraryPanelProps.favoritePlayingId).toBe('fav-legacy');
     } finally {
       shell.destroy();
     }

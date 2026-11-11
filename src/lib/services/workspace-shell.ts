@@ -53,7 +53,7 @@ import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
 import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { playingFactsForOccurrence, type PlayingCoreFacts } from '$lib/services/libzci/catalog-source';
 import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
-import { toLibraryPanelItems, toFavoritesPanelItems } from '$lib/services/libzci/library-panel-feed';
+import { toLibraryPanelItems, toFavoritesPanelItems, LIBRARY_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/library-panel-feed';
 import type { QueueSnapshotRow } from '$lib/services/libzci/queue-snapshot';
 import type { CatalogSnapshotRow } from '$lib/services/libzci/catalog-snapshot';
 
@@ -118,6 +118,7 @@ export interface WorkspaceShellState {
   libraryPanelProps: WorkspacePanelProps;
   upNextItems: TrackItem[] | null;
   playingCoreFacts: PlayingCoreFacts | null;
+  playingCoreFavoriteItemId: string | null;
   queueJumpRequest: WorkspaceJumpRequest | null;
   libraryGroupRequest: WorkspaceLibraryGroupRequest | null;
 }
@@ -425,7 +426,8 @@ function createInitialState(
     queuePanelProps: createQueuePanelProps(getQueueContextActions),
     libraryPanelProps: createLibraryPanelProps(getLibraryContextActions),
     upNextItems: null,
-    playingCoreFacts: null
+    playingCoreFacts: null,
+    playingCoreFavoriteItemId: null
   };
 }
 
@@ -543,6 +545,19 @@ export function createWorkspaceShellController({
       : null;
     if (occurrence === null) return null;
     return playingFactsForOccurrence(coreQueueSnapshotRows, coreCatalogSnapshotRows, occurrence);
+  }
+
+  /**
+   * Favorite-panel id for the playing track when it is a favorited core
+   * occurrence (`libzci-media-<media>`). Null while the flag is off,
+   * read-only, nothing is playing, the playing track is legacy, unfavorited,
+   * or unmapped — callers fall back to the legacy favorite join in all of
+   * those cases, so the favorites view keeps its exact legacy highlight.
+   */
+  function resolvePlayingCoreFavoriteItemId(): string | null {
+    const facts = resolvePlayingCoreFacts();
+    if (!facts || !facts.favorite) return null;
+    return `${LIBRARY_DRIVEN_TRACK_ID_PREFIX}${facts.media}`;
   }
 
   function setCoreSelection(collection: WorkspaceCollection, selection: TrackSelection): void {
@@ -673,7 +688,7 @@ export function createWorkspaceShellController({
         favoriteItems: lastInputs.readOnly || coreFavoriteItems === null ? lastInputs.favoriteItems : coreFavoriteItems,
         favoriteSelectedIds: isCoreFavoritesActive() ? coreFavoritesSelection.ids : lastInputs.favoriteSelectionIds,
         favoriteSelectionAnchorId: isCoreFavoritesActive() ? coreFavoritesSelection.anchorId : lastInputs.favoriteSelectionAnchorId,
-        favoritePlayingId: lastInputs.favoritePlayingId,
+        favoritePlayingId: resolvePlayingCoreFavoriteItemId() ?? lastInputs.favoritePlayingId,
         panelTitle: 'Library',
         regionLabel: 'Library',
         layout: 'columns',
@@ -685,7 +700,8 @@ export function createWorkspaceShellController({
         getContextMenuActions: getLibraryContextActions
       },
       upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems,
-      playingCoreFacts: resolvePlayingCoreFacts()
+      playingCoreFacts: resolvePlayingCoreFacts(),
+      playingCoreFavoriteItemId: resolvePlayingCoreFavoriteItemId()
     };
     publishState();
   }

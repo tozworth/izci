@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-ninth slice — favorites-view playing row follows the core occurrence (tests-only, small slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one join field plus shell presentation wiring; legacy default feed untouched). Behind the flag the favorites view never marked the now-playing row: `favoritePlayingId` resolved through an identity join against the empty legacy favorites, and cross-realm identities cannot match anyway (materialized tracks are file-identity, panel rows are path-identity).
+
+- `playingFactsForOccurrence` now also returns the joined catalog `media` id (2 join expectations updated); `workspace-shell.ts` owns `playingCoreFavoriteItemId` (`libzci-media-<media>` when the playing occurrence maps to a favorited catalog row, else null) and the library props prefer it over the legacy `favoritePlayingId` input — flag-off identical, since the shell props mirror the legacy stores there and the resolver gates on a live non-read-only binding.
+- 4 new shell tests (favorited maps to the panel id and wins over the legacy input; unfavorited/unmapped/legacy/read-only fall back; live favorite flips and binding loss flow through).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- catalog-source workspace-shell workspace-shell-library workspace-shell-favorites workspace-collections`: 5 files / 74 passed (incl. the 4 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: extended join tested, no legacy-store imports in seams).
+
+Deliberate limits: small slice by design — the panel action surface is now fully core-routed for everything the core protocol supports. What remains needs Rust or browser proof, not Svelte: queue `toggle-library` needs a library-membership command (re-`add` would corrupt `source_revision` and lossy-rewrite metadata), `reset-play-count` has no core command, `separate-subsongs` has no subsong occurrences, sizes/bitrates/genre need wire publication, file content for core rows needs materialization, plus persistence flip, core DSP, gapless/loadouts, and the shell default flip. Headless proof (playing row highlights in favorites) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-twenty-eighth slice — picker file adds reach core (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (shared-mutator routing plus new unit coverage; legacy default feed untouched). Behind the flag, picker/drag-drop file adds went to the legacy stores, so the core panels never showed them: `handleAddFiles` now routes genuine `File` batches through the `add_files` owner channel (the proven inspector flow) and mirrors the legacy select-or-focus afterwards.
