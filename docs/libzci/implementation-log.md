@@ -2,6 +2,25 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-seventeenth slice — core metadata richness: last-played plus queue durations (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice fills the visibly empty columns behind the flag: Library/favorites rows now carry core last-played into the Last played column, and Queue rows now carry core durations joined by source key into the Duration column.
+
+- `catalog-snapshot.ts` carries `lastPlayedMs` from `facts.last_played_ms` (optional until callers adopt it; existing snapshot/facade expectations updated).
+- `library-panel-feed.ts` maps `lastPlayedMs` to `metadata.lastPlayed` (omitted when absent; favorites inherits the mapping) with 1 new feed test.
+- `queue-panel-feed.ts` takes the live catalog rows and joins durations by source key (absent without a catalog snapshot; unknown/missing stay blank) with 1 new feed test; `workspace-shell.ts` passes the live catalog into the queue feed.
+- No handler change; existing shell suites (40 tests) green unchanged.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- catalog-snapshot.test.ts catalog-facade.test.ts library-panel-feed.test.ts queue-panel-feed.test.ts`: 4 files / 22 passed (incl. the 2 new metadata tests).
+- `npm test -- workspace-shell.test.ts workspace-shell-library.test.ts workspace-shell-favorites.test.ts`: 3 files / 40 passed.
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (metadata headless sections await a build/Helium round).
+
+Deliberate limits: sizes/bitrates/file-size/year still read empty (core publishes none); images carry paths/durations like audio but never queue; toolbar shuffle/repeat stay legacy-forwarded; up-next panel stays legacy-fed; details/lyrics content stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-sixteenth slice — copy-filename reaches core in queue/library/favorites (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice fixes the same silent breakage in all three panels at once: behind the flag, `copy-filename` now copies the live core display paths in selection order instead of resolving against the empty legacy collections and copying nothing.

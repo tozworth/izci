@@ -56,6 +56,8 @@ export interface CatalogSnapshotRow {
   playCount: number;
   /** Track duration in seconds (`null` when the core probe reported none). */
   durationSeconds: number | null;
+  /** Last-played wall time in ms (`null` when never played). Optional until callers adopt it. */
+  lastPlayedMs?: number | null;
   /** Canonical core display path (source display path, falling back to the title fallback). */
   displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
@@ -166,6 +168,7 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
       rating: toSvelteRating(row.facts.rating),
       playCount: Math.max(0, Math.trunc(row.facts.play_count)),
       durationSeconds: row.metadata.duration_seconds,
+      lastPlayedMs: row.facts.last_played_ms,
       displayPath: row.source.display_path || title,
       sourceKey: row.source.key,
       sourceKind: row.source.kind,

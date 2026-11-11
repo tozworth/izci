@@ -39,6 +39,13 @@ describe('library panel feed', () => {
     expect(item!.metadata).toMatchObject({ title: 'One', artist: 'Artist', album: 'Album', duration: 180, playCount: 3 });
   });
 
+  it('maps last-played and leaves it empty when core reports none', () => {
+    const [played] = toLibraryPanelItems([row({ lastPlayedMs: 1720000000000 })]);
+    expect(played!.metadata?.lastPlayed).toBe(1720000000000);
+    const [never] = toLibraryPanelItems([row({ lastPlayedMs: null })]);
+    expect(never!.metadata?.lastPlayed).toBeUndefined();
+  });
+
   it('leaves duration and play count empty when core reports none', () => {
     const [item] = toLibraryPanelItems([row({ durationSeconds: null, playCount: 0 })]);
     expect(item!.metadata?.duration).toBeUndefined();

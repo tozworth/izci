@@ -1,5 +1,6 @@
 import { inferExtension, inferKind } from '$lib/utils/files';
 import { CORE_DRIVEN_TRACK_ID_PREFIX, parseCoreDrivenTrackId } from './queue-track-adapter';
+import type { CatalogSnapshotRow } from './catalog-snapshot';
 import type { QueueSnapshotRow } from './queue-snapshot';
 import type { TrackItem, TrackKind } from '$lib/types';
 
@@ -12,16 +13,25 @@ import type { TrackItem, TrackKind } from '$lib/types';
  * transport adapter, so the current marker and activation agree), titles,
  * centrally inferred extension/kind (unknown extensions fall back to
  * `stream`, where the engine rejects loudly through the failure policy
- * instead of stalling), and the canonical display path. Sizes/durations are
- * unknown document-side (core rows carry none), so panel totals read zero
- * until the facade owns richer catalog facts; selection, search, DnD and
- * context actions stay legacy-bound until the actions slice follows.
+ * instead of stalling), the canonical display path, and durations joined
+ * from the live catalog by source key (absent without a catalog snapshot, so
+ * panel totals read zero until the catalog lands). Sizes stay zero;
+ * selection, search, DnD and context actions stay legacy-bound until the
+ * actions slice follows.
  *
  * Pure: no stores, no posting, no audio.
  */
 
-export function toQueuePanelItems(rows: QueueSnapshotRow[] | null | undefined): TrackItem[] {
+export function toQueuePanelItems(
+  rows: QueueSnapshotRow[] | null | undefined,
+  catalogRows: CatalogSnapshotRow[] | null | undefined = null
+): TrackItem[] {
   if (!Array.isArray(rows)) return [];
+  const durationBySourceKey = Array.isArray(catalogRows)
+    ? new Map(
+      catalogRows.map((row) => [row.sourceKey, row.durationSeconds] as const)
+    )
+    : null;
   return rows.map((row) => {
     const extension = inferExtension(row.displayPath);
     const kind: TrackKind = inferKind(extension) ?? 'stream';
@@ -34,6 +44,10 @@ export function toQueuePanelItems(rows: QueueSnapshotRow[] | null | undefined): 
       lastModified: 0,
       path: row.displayPath
     };
+    const duration = durationBySourceKey?.get(row.source?.key ?? '');
+    if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
+      item.metadata = { duration };
+    }
     if (typeof row.subsong === 'number' && Number.isSafeInteger(row.subsong) && row.subsong >= 0) {
       item.subsong = row.subsong;
     }

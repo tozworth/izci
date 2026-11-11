@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCoreOccurrenceIds, toQueuePanelItems } from './queue-panel-feed';
+import type { CatalogSnapshotRow } from './catalog-snapshot';
 import type { QueueSnapshotRow } from './queue-snapshot';
 
 function row(overrides: Partial<QueueSnapshotRow> = {}): QueueSnapshotRow {
@@ -57,6 +58,43 @@ describe('queue panel feed', () => {
     expect(toQueuePanelItems([])).toEqual([]);
     expect(toQueuePanelItems(null)).toEqual([]);
     expect(toQueuePanelItems(undefined)).toEqual([]);
+  });
+
+  it('joins queue durations from the live catalog by source key', () => {
+    const queueRowWithSource = (occurrenceId: number, sourceKey: string): QueueSnapshotRow => ({
+      occurrenceId,
+      title: `track-${occurrenceId}.mp3`,
+      displayPath: `track-${occurrenceId}.mp3`,
+      restorable: false,
+      source: { key: sourceKey, kind: 'browser_handle', locator: `fs:${sourceKey}`, display_path: `track-${occurrenceId}.mp3` },
+      subsong: null,
+      isCurrent: false
+    });
+    const catalogRowWithDuration = (mediaId: number, sourceKey: string, durationSeconds: number | null): CatalogSnapshotRow => ({
+      mediaId,
+      title: `track-${mediaId}.mp3`,
+      artist: 'Artist',
+      album: 'Album',
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds,
+      displayPath: `track-${mediaId}.mp3`,
+      sourceKey,
+      sourceKind: 'browser_handle',
+      locator: `fs:${sourceKey}`,
+      restorable: true
+    });
+    const items = toQueuePanelItems(
+      [queueRowWithSource(10, 'key-1'), queueRowWithSource(11, 'key-2'), queueRowWithSource(12, 'key-missing')],
+      [catalogRowWithDuration(1, 'key-1', 200), catalogRowWithDuration(2, 'key-2', null)]
+    );
+    expect(items[0]!.metadata?.duration).toBe(200);
+    expect(items[1]!.metadata?.duration).toBeUndefined();
+    expect(items[2]!.metadata?.duration).toBeUndefined();
+    expect(toQueuePanelItems([row()], null)[0]!.metadata?.duration).toBeUndefined();
   });
 
   it('parses fully core-driven selections for action routing', () => {

@@ -10,8 +10,8 @@ import type { TrackItem, TrackKind } from '$lib/types';
  * shapes: stable `libzci-media-<id>` ids, titles, centrally inferred
  * extensions with the authoritative core kind (`audio` renders as `stream`),
  * canonical display paths (so folder/format columns and search keep working),
- * artist/album metadata, half-star ratings, durations and play counts. Sizes,
- * bitrates, last-played and file sizes read zero/empty until the facade owns
+ * artist/album metadata, half-star ratings, durations, play counts and last-played. Sizes,
+ * bitrates and file sizes read zero/empty until the facade owns
  * richer facts; selection, grouping, search, DnD and context actions stay
  * legacy-bound until the actions slice follows.
  *
@@ -71,7 +71,10 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
         duration: typeof row.durationSeconds === 'number' && Number.isFinite(row.durationSeconds) && row.durationSeconds > 0
           ? row.durationSeconds
           : undefined,
-        playCount: row.playCount > 0 ? row.playCount : undefined
+        playCount: row.playCount > 0 ? row.playCount : undefined,
+        lastPlayed: typeof row.lastPlayedMs === 'number' && Number.isFinite(row.lastPlayedMs) && row.lastPlayedMs > 0
+          ? row.lastPlayedMs
+          : undefined
       }
     };
     if (row.rating !== undefined) item.rating = row.rating;

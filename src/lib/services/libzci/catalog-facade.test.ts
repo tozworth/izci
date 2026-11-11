@@ -42,6 +42,7 @@ describe('core catalog facade', () => {
         rating: 4.5,
         playCount: 4,
         durationSeconds: 200,
+        lastPlayedMs: 123,
         displayPath: '/music/one.mp3',
         sourceKey: 'a',
         sourceKind: 'browser_handle',

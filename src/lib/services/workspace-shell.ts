@@ -690,7 +690,7 @@ export function createWorkspaceShellController({
     unsubscribeFlaggedQueue = store.observation.subscribe((observation) => {
       // No snapshot yet: keep the legacy feed until the first one
       // lands (an empty core queue/library maps to empty items, never legacy).
-      const next = observation.queue ? toQueuePanelItems(observation.queue.rows) : null;
+      const next = observation.queue ? toQueuePanelItems(observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreQueueItems = next;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
