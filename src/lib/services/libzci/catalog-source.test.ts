@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { catalogAppendSources, catalogSourceForRow } from './catalog-source';
+import { catalogAppendSources, catalogSourceForRow, mediaIdsForOccurrences } from './catalog-source';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
+import type { QueueSnapshotRow } from './queue-snapshot';
 
 function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
   return {
@@ -20,6 +21,20 @@ function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
     locator: 'fs:key-7',
     restorable: true,
     ...overrides
+  };
+}
+
+function queueRow(occurrenceId: number, sourceKey: string | null): QueueSnapshotRow {
+  return {
+    occurrenceId,
+    title: `track-${occurrenceId}.mp3`,
+    displayPath: `track-${occurrenceId}.mp3`,
+    restorable: false,
+    source: sourceKey === null
+      ? null
+      : { key: sourceKey, kind: 'browser_handle', locator: `fs:${sourceKey}`, display_path: `track-${occurrenceId}.mp3` },
+    subsong: null,
+    isCurrent: false
   };
 }
 
@@ -59,5 +74,20 @@ describe('catalog source mapping', () => {
     expect(catalogAppendSources([row({ mediaId: 1 })], [9])).toBeNull();
     expect(catalogAppendSources(null, [1])).toBeNull();
     expect(catalogAppendSources(undefined, [1])).toBeNull();
+  });
+
+  it('joins queue occurrences to media ids in selection order', () => {
+    const queueRows = [queueRow(10, 'key-1'), queueRow(11, 'key-2'), queueRow(12, 'key-3')];
+    const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1' }), row({ mediaId: 2, sourceKey: 'key-2' }), row({ mediaId: 3, sourceKey: 'key-3' })];
+    expect(mediaIdsForOccurrences(queueRows, catalogRows, [11, 10])).toEqual([2, 1]);
+  });
+
+  it('returns null when an occurrence has no catalog media', () => {
+    const queueRows = [queueRow(10, 'key-1'), queueRow(11, null)];
+    const catalogRows = [row({ mediaId: 1, sourceKey: 'key-1' })];
+    expect(mediaIdsForOccurrences(queueRows, catalogRows, [10, 11])).toBeNull();
+    expect(mediaIdsForOccurrences(queueRows, catalogRows, [])).toBeNull();
+    expect(mediaIdsForOccurrences(null, catalogRows, [10])).toBeNull();
+    expect(mediaIdsForOccurrences(queueRows, null, [10])).toBeNull();
   });
 });

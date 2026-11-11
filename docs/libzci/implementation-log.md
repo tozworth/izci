@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-fourteenth slice — queue favorite/rate reaches core via source-key join (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, Queue tab `toggle-favorite` and `rate:*` now post through the flagged catalog instead of falling into the empty legacy queue.
+
+- New `mediaIdsForOccurrences` pure join in `catalog-source.ts` (occurrence -> source key -> media, selection order preserved; unknown/null sources or missing catalog rows fall through) with 2 mapper tests.
+- `queue-panel-actions.ts` routes `toggle-favorite` (live catalog favorite state decides the target, mirroring the library dispatcher) and `rate:*` (parsed value, clear included) per joined media in selection order; failures warn and stay handled. 2 new dispatcher tests (toggle polarity + ordered rate).
+- No handler change (the queue dispatcher already runs first).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/libzci/catalog-source.test.ts src/lib/services/libzci/queue-panel-actions.test.ts`: 2 files / 16 passed (incl. the 4 new join/action tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (favorite/rate headless sections await a build/Helium round).
+
+Deliberate limits: queue `toggle-library`/`separate-subsongs`/details/lyrics/copy stay legacy-bound (no core membership command for the former; presentation for the rest); images never queue; toolbar shuffle/repeat stay legacy-forwarded; up-next panel stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-thirteenth slice — library/favorites shuffle-play reaches core (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice closes the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `shuffle-play` now clears the live core queue, appends the entries' own catalog sources, shuffles the new occurrences and starts a random one instead of falling into the empty legacy queue.

@@ -1,5 +1,6 @@
 import { validateSourceReference, type CoreSourceReference } from './source-reference';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
+import type { QueueSnapshotRow } from './queue-snapshot';
 
 /**
  * Catalog source mapping for queue-building (A2 library/favorites
@@ -41,4 +42,35 @@ export function catalogAppendSources(
     sources.push(catalogSourceForRow(row));
   }
   return sources.length > 0 ? sources : null;
+}
+
+/**
+ * Join selected queue occurrences to catalog media ids in selection order.
+ * Queue appends reuse the catalog entry's source verbatim, so a queued
+ * occurrence resolves through the same source key as its catalog entry;
+ * this joins occurrence -> source key -> media for per-media queue actions
+ * (favorite/rate) without touching legacy collections.
+ * Returns `null` unless every occurrence maps to a catalog media
+ * (unknown sources, missing catalog rows, or empty selections fall through).
+ */
+export function mediaIdsForOccurrences(
+  queueRows: QueueSnapshotRow[] | null | undefined,
+  catalogRows: CatalogSnapshotRow[] | null | undefined,
+  occurrences: number[]
+): number[] | null {
+  if (!Array.isArray(queueRows) || !Array.isArray(catalogRows) || occurrences.length === 0) return null;
+  const sourceKeyByOccurrence = new Map<number, string>();
+  for (const row of queueRows) {
+    const key = row.source?.key;
+    if (typeof key === 'string' && key.length > 0) sourceKeyByOccurrence.set(row.occurrenceId, key);
+  }
+  const mediaBySourceKey = new Map(catalogRows.map((row) => [row.sourceKey, row.mediaId]));
+  const mediaIds: number[] = [];
+  for (const occurrence of occurrences) {
+    const sourceKey = sourceKeyByOccurrence.get(occurrence);
+    const media = sourceKey !== undefined ? mediaBySourceKey.get(sourceKey) : undefined;
+    if (media === undefined) return null;
+    mediaIds.push(media);
+  }
+  return mediaIds.length > 0 ? mediaIds : null;
 }

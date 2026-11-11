@@ -1,11 +1,15 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
 import {
+  favoriteFlaggedMedia,
   queueFlaggedNextBatch,
+  rateFlaggedMedia,
   removeFlaggedOccurrence,
   shuffleFlaggedQueue
 } from './flagged-queue';
+import { mediaIdsForOccurrences } from './catalog-source';
 import { parseCoreOccurrenceIds } from './queue-panel-feed';
+import { parseTrackRatingAction } from '$lib/services/track-ratings';
 
 /**
  * Core queue panel actions for the A2 shell cutover (part 2: actions).
@@ -13,12 +17,15 @@ import { parseCoreOccurrenceIds } from './queue-panel-feed';
  * The main-window queue panel renders core rows behind the flag (see
  * `queue-panel-feed.ts`), so its context actions must reach core too. This
  * module owns the narrow dispatch the panel handler calls before the legacy
- * collections path: `randomize-queue`, `remove` and `play-next` post through
- * the flagged queue helpers (live occurrence order comes from the current
- * observation, removals post in selection order, play-next preserves it).
- * Every other action id passes through (`false`) — presentational actions
- * (details/lyrics) and legacy-bound ones (ratings/favorites/library copies)
- * stay harmless no-ops for core rows on the legacy path until later slices.
+ * collections path: `randomize-queue`, `remove`, `play-next`,
+ * `toggle-favorite` and `rate:*` post through the flagged queue helpers (live
+ * occurrence order comes from the current observation, removals post in
+ * selection order, play-next preserves it, favorites/ratings join occurrences
+ * to catalog media via the shared source key and post per media in selection
+ * order with the live catalog favorite state deciding the toggle). Every
+ * other action id passes through (`false`) — presentational actions
+ * (details/lyrics) and legacy-bound ones (library copies) stay harmless
+ * no-ops for core rows on the legacy path until later slices.
  *
  * Only fully core-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -26,10 +33,14 @@ import { parseCoreOccurrenceIds } from './queue-panel-feed';
  * shared observation reconciles the panel on success.
  */
 
-export type CoreQueuePanelAction = 'randomize-queue' | 'remove' | 'play-next';
+export type CoreQueuePanelAction = 'randomize-queue' | 'remove' | 'play-next' | 'toggle-favorite' | 'rate';
 
 function isRoutableAction(actionId: string): actionId is CoreQueuePanelAction {
-  return actionId === 'randomize-queue' || actionId === 'remove' || actionId === 'play-next';
+  return actionId === 'randomize-queue' ||
+    actionId === 'remove' ||
+    actionId === 'play-next' ||
+    actionId === 'toggle-favorite' ||
+    parseTrackRatingAction(actionId).matched;
 }
 
 function reportFailure(actionId: string, error: unknown): void {
@@ -56,6 +67,34 @@ export function tryCoreQueueContextAction(actionId: string, ids: string[]): bool
     void (async () => {
       for (const occurrence of occurrences) {
         await removeFlaggedOccurrence(occurrence);
+      }
+    })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'toggle-favorite' || parseTrackRatingAction(actionId).matched) {
+    const observation = get(store.observation);
+    const mediaIds = mediaIdsForOccurrences(
+      observation.queue?.rows ?? null,
+      observation.catalog?.rows ?? null,
+      occurrences
+    );
+    if (!mediaIds) return false;
+    if (actionId === 'toggle-favorite') {
+      const rows = observation.catalog?.rows ?? null;
+      if (!rows) return false;
+      const favoriteByMedia = new Map(rows.map((row) => [row.mediaId, row.favorite]));
+      const target = mediaIds.every((media) => favoriteByMedia.get(media) === true) ? false : true;
+      void (async () => {
+        for (const media of mediaIds) {
+          await favoriteFlaggedMedia(media, target);
+        }
+      })().catch((error: unknown) => reportFailure(actionId, error));
+      return true;
+    }
+    const rating = parseTrackRatingAction(actionId).rating;
+    void (async () => {
+      for (const media of mediaIds) {
+        await rateFlaggedMedia(media, rating);
       }
     })().catch((error: unknown) => reportFailure(actionId, error));
     return true;
