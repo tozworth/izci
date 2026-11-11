@@ -1,7 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getTrackArtworkLoadKey, loadTrackMetadata } from './stream-artwork';
+import { getTrackArtworkLoadKey, loadTrackArtwork, loadTrackMetadata } from './stream-artwork';
 import type { TrackItem } from '$lib/types';
+import { writable } from 'svelte/store';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './libzci/flagged-binding';
+import type { CoreEncodedArtwork } from './libzci/artwork-job';
+
+const artworkChannels = vi.hoisted(() => ({
+  queryArtwork: vi.fn()
+}));
+
+vi.mock('./libzci/flagged-details', () => ({
+  queryFlaggedArtwork: artworkChannels.queryArtwork
+}));
 
 const textEncoder = new TextEncoder();
 
@@ -304,5 +319,120 @@ describe('stream artwork metadata helpers', () => {
   it('returns null for formats without embedded stream metadata support', async () => {
     await expect(loadTrackMetadata(item({ extension: 'wav', file: new File([], 'Track.wav') }))).resolves.toBeNull();
     await expect(loadTrackMetadata(item({ extension: 'xm', kind: 'module', file: new File([], 'Track.xm') }))).resolves.toBeNull();
+  });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('core artwork through the owner queries', () => {
+  const coreTrack = (id: string, kind: TrackItem['kind'] = 'stream') => ({
+    id,
+    name: `${id}.mp3`,
+    extension: 'mp3',
+    kind,
+    size: 0,
+    lastModified: 0,
+    path: `${id}.mp3`,
+    metadata: {}
+  }) as never;
+
+  const encodedArtwork = (mime: string, bytes: Uint8Array): CoreEncodedArtwork => ({
+    info: { mime, picture_type: 3, bytes: bytes.byteLength },
+    bytes
+  });
+
+  function observe(queueMedia: Array<{ occurrence: number; key: string }>, catalogMedia: Array<{ media: number; key: string }>): void {
+    setFlaggedBinding({
+      store: {
+        observation: writable({
+          queue: {
+            revision: 1,
+            catalogRevision: 1,
+            rows: queueMedia.map(({ occurrence, key }) => ({
+              occurrenceId: occurrence,
+              title: key,
+              displayPath: key,
+              restorable: true,
+              source: { key, kind: 'browser_handle', locator: key, display_path: key },
+              subsong: null,
+              isCurrent: false
+            })),
+            currentId: null,
+            upNext: [],
+            positionSeconds: 0,
+            settings: null
+          },
+          catalog: {
+            revision: 1,
+            total: catalogMedia.length,
+            rows: catalogMedia.map(({ media, key }) => ({ mediaId: media, sourceKey: key }))
+          },
+          access: 'granted',
+          scan: { state: 'idle', root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+        })
+      }
+    } as unknown as FlaggedBinding);
+  }
+
+  function stubObjectUrls(): void {
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:core-art'),
+      revokeObjectURL: vi.fn()
+    });
+  }
+
+  it('serves library media covers as object URLs', async () => {
+    observe([], []);
+    stubObjectUrls();
+    artworkChannels.queryArtwork.mockResolvedValueOnce(encodedArtwork('image/jpeg', new Uint8Array([1, 2, 3])));
+
+    const artwork = await loadTrackArtwork(coreTrack('libzci-media-7'));
+
+    expect(artworkChannels.queryArtwork).toHaveBeenCalledWith(7);
+    expect(artwork).toMatchObject({
+      url: 'blob:core-art',
+      mediaImage: { src: 'blob:core-art', type: 'image/jpeg', sizes: undefined }
+    });
+  });
+
+  it('joins queue occurrences to catalog media through source keys', async () => {
+    observe([{ occurrence: 3, key: 'cap/1' }], [{ media: 9, key: 'cap/1' }]);
+    stubObjectUrls();
+    artworkChannels.queryArtwork.mockResolvedValueOnce(encodedArtwork('image/png', new Uint8Array([4, 5])));
+
+    const artwork = await loadTrackArtwork(coreTrack('libzci-occurrence-3'));
+
+    expect(artworkChannels.queryArtwork).toHaveBeenCalledWith(9);
+    expect(artwork?.mediaImage.type).toBe('image/png');
+  });
+
+  it('returns null for missing core covers without touching files', async () => {
+    observe([], []);
+    artworkChannels.queryArtwork.mockResolvedValueOnce(null);
+
+    await expect(loadTrackArtwork(coreTrack('libzci-media-8'))).resolves.toBeNull();
+  });
+
+  it('returns null for empty core payloads', async () => {
+    observe([], []);
+    artworkChannels.queryArtwork.mockResolvedValueOnce(encodedArtwork('image/jpeg', new Uint8Array(0)));
+
+    await expect(loadTrackArtwork(coreTrack('libzci-media-9'))).resolves.toBeNull();
+  });
+
+  it('skips core queries while the flag is off', async () => {
+    await expect(loadTrackArtwork(coreTrack('libzci-media-10'))).resolves.toBeNull();
+    expect(artworkChannels.queryArtwork).not.toHaveBeenCalled();
+  });
+
+  it('keeps non-stream rows on the legacy path', async () => {
+    observe([], []);
+
+    await expect(loadTrackArtwork(coreTrack('libzci-media-11', 'video'))).resolves.toBeNull();
+    expect(artworkChannels.queryArtwork).not.toHaveBeenCalled();
   });
 });

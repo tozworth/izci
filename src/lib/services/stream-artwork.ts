@@ -1,5 +1,11 @@
 import type { TrackItem, TrackMetadata } from '$lib/types';
+import { get } from 'svelte/store';
 import { resolveTrackFile } from './file-access';
+import { getFlaggedProfileStore } from './libzci/flagged-binding';
+import { queryFlaggedArtwork } from './libzci/flagged-details';
+import { mediaIdsForOccurrences } from './libzci/catalog-source';
+import { parseCoreMediaId } from './libzci/library-panel-feed';
+import { parseCoreDrivenTrackId } from './libzci/queue-track-adapter';
 
 import { toArrayBuffer } from './stream-meta-binary';
 import { readFlacMetadata } from './stream-meta-flac';
@@ -148,7 +154,77 @@ export async function loadEmbeddedStreamArtwork(track: TrackItem | null): Promis
   };
 }
 
+function isCoreTrackId(id: unknown): boolean {
+  return parseCoreMediaId(id) !== null || parseCoreDrivenTrackId(id) !== null;
+}
+
+/**
+ * Core artwork for flag-driven rows (A2 details cutover). Library rows carry
+ * their media id directly; queue rows join occurrence -> source key ->
+ * catalog media through the live observation. Returns `null` for unmapped
+ * occurrences, empty documents, and missing covers; worker failures reject
+ * like file-read failures so callers keep their single error path.
+ */
+async function tryLoadCoreTrackArtwork(track: TrackItem): Promise<LoadedStreamArtwork | null> {
+  if (track.kind !== 'stream') {
+    return null;
+  }
+
+  const store = getFlaggedProfileStore();
+
+  if (!store) {
+    return null;
+  }
+
+  const direct = parseCoreMediaId(track.id);
+  let media = direct;
+
+  if (media === null) {
+    const occurrence = parseCoreDrivenTrackId(track.id);
+
+    if (occurrence === null) {
+      return null;
+    }
+
+    const observation = get(store.observation);
+    media =
+      mediaIdsForOccurrences(observation.queue?.rows ?? null, observation.catalog?.rows ?? null, [
+        occurrence
+      ])?.[0] ?? null;
+
+    if (media === null) {
+      return null;
+    }
+  }
+
+  const artwork = await queryFlaggedArtwork(media);
+
+  if (!artwork || !(artwork.bytes instanceof Uint8Array) || artwork.bytes.length === 0) {
+    return null;
+  }
+
+  const mime = typeof artwork.info?.mime === 'string' ? artwork.info.mime : '';
+  const blob = new Blob([toArrayBuffer(artwork.bytes)], { type: mime });
+  const url = URL.createObjectURL(blob);
+
+  return {
+    url,
+    mediaImage: {
+      src: url,
+      type: blob.type || undefined,
+      sizes: undefined
+    }
+  };
+}
+
 export async function loadTrackArtwork(track: TrackItem | null): Promise<LoadedStreamArtwork | null> {
+  if (track && isCoreTrackId(track.id) && getFlaggedProfileStore()) {
+    // Flag-driven rows resolve covers worker-side and never reach the
+    // throwing embedded-file path below (a missing cover is null, not an
+    // error), mirroring how the file path treats imageless tracks.
+    return tryLoadCoreTrackArtwork(track);
+  }
+
   const artwork = await loadEmbeddedStreamArtwork(track);
 
   if (!artwork) {

@@ -2,6 +2,21 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-thirty-sixth slice — core artwork reaches the artwork surfaces (tests-only, big slice)
+
+Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one `loadTrackArtwork` branch plus unit coverage; legacy file path untouched). The duet to the 235th lyrics slice: behind the flag every artwork surface (details art, player-bar art, backdrops, Media Session) read embedded files and showed nothing for core rows. The single choke point now serves core rows first.
+
+- `stream-artwork.ts` `tryLoadCoreTrackArtwork`: library rows resolve their media id directly, queue rows join occurrence -> source key -> catalog media through the live observation; the flagged `queryArtwork` document maps to `LoadedStreamArtwork` (bytes to Blob URL, mime carried, dimensions unknown so `sizes` stays empty). Flag-driven rows never reach the throwing embedded-file path (a missing cover is null, not an error); legacy ids, flag-off, non-stream rows, unmapped occurrences, and empty payloads all keep the exact legacy path.
+- 6 new `stream-artwork.test.ts` tests (media cover mapping, occurrence join, missing cover, empty payload, flag-off skip, non-stream legacy).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- src/lib/services/stream-artwork.test.ts`: 1 file / 16 passed (incl. the 6 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: legacy service importing seams stays acyclic, no legacy-store imports in seams).
+
+Deliberate limits: no cover cache (matches the uncached legacy loader; callers already load once per track); dimensions unpublished so tile `sizes` stays empty; renditions/bookmarks/image navigation stay legacy-bound for their own slices; headless proof (artwork renders for core rows with no inspector involved) awaits a build/Helium round.
+
 ## 2026-11-11: A2 two-hundred-thirty-fifth slice — core lyrics reach the Lyrics tab (tests-only, big slice)
 
 Status: **implemented; check + focused matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (one `loadTrackLyrics` branch plus unit coverage; legacy file path untouched). Behind the flag every Lyrics consumer (tab, availability automation, Now Playing theater) read legacy files and reported unavailable for core rows even when core owns the lyrics. The single choke point now serves core rows first.
