@@ -15,6 +15,9 @@ function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
     playCount: 3,
     durationSeconds: 180,
     displayPath: '/music/one.mp3',
+    sourceKey: 'key-7',
+    sourceKind: 'browser_handle',
+    locator: 'fs:key-7',
     restorable: true,
     ...overrides
   };

@@ -37,6 +37,9 @@ describe('Flag-gated core library panel feed', () => {
       playCount: 0,
       durationSeconds: null,
       displayPath,
+      sourceKey: `key-${mediaId}`,
+      sourceKind: 'browser_handle',
+      locator: `fs:key-${mediaId}`,
       restorable: true
     };
   }

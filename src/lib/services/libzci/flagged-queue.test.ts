@@ -6,6 +6,7 @@ import {
   type FlaggedBinding
 } from './flagged-binding';
 import {
+  appendFlaggedSources,
   clearFlaggedQueue,
   clearFlaggedQueueAll,
   favoriteFlaggedMedia,
@@ -56,6 +57,7 @@ describe('flagged queue + user-facts actions', () => {
     await expect(queueFlaggedNext(1)).rejects.toThrow('?libzci-profile=1');
     await expect(queueFlaggedNextBatch([1, 2])).rejects.toThrow('?libzci-profile=1');
     await expect(clearFlaggedQueue()).rejects.toThrow('?libzci-profile=1');
+    await expect(appendFlaggedSources([])).rejects.toThrow('?libzci-profile=1');
     await expect(favoriteFlaggedMedia(7, true)).rejects.toThrow('?libzci-profile=1');
     await expect(rateFlaggedMedia(7, 5)).rejects.toThrow('?libzci-profile=1');
   });
@@ -99,6 +101,24 @@ describe('flagged queue + user-facts actions', () => {
     for (const call of channels.queue.mock.calls.slice(before)) {
       expect(call[0]).toMatchObject({ kind: 'move' });
     }
+  });
+
+  it('appends catalog sources verbatim through the queue channel', async () => {
+    const channels = fakeChannels();
+    publishFake(channels as unknown as { queue: unknown; catalog: unknown });
+    const sources = [
+      { key: 'a', kind: 'browser_handle', locator: 'fs:a', display_path: 'a.mp3' },
+      { key: 'b', kind: 'native_path', locator: 'native:///b', display_path: 'b.flac' }
+    ] as const;
+    const outcomes = await appendFlaggedSources([...sources]);
+    expect(outcomes).toHaveLength(1);
+    expect(channels.queue).toHaveBeenCalledTimes(1);
+    expect(channels.queue.mock.calls[0]?.[0]).toEqual({ kind: 'append', sources: [...sources] });
+    await expect(appendFlaggedSources([])).rejects.toThrow('1..10000 sources');
+    await expect(
+      appendFlaggedSources([{ key: '', kind: 'browser_handle', locator: 'fs:a', display_path: 'a.mp3' }])
+    ).rejects.toThrow();
+    expect(channels.queue).toHaveBeenCalledTimes(1);
   });
 
   it('queues play-next entries and clears them through the queue channel', async () => {

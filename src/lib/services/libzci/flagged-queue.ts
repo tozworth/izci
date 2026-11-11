@@ -7,9 +7,11 @@ import {
   postReplaceAll,
   type RandomSource
 } from './queue-order-edit-map';
+import { postSourceAppendBatches } from './append-batch';
 import { postUpNextBatch, postUpNextCommand } from './queue-upnext-map';
 import { postUserFactCommand } from './user-facts-map';
 import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './owner-client';
+import type { CoreSourceReference } from './queue-commands';
 
 /**
  * Flag-gated queue + user-facts actions for the Svelte adoption.
@@ -40,6 +42,8 @@ import type { CoreCatalogOutcome, CoreOwnerClient, CoreProfileOutcome } from './
  *   post through `queue-upnext-map.ts` (one `up_next` per occurrence in add
  *   order, `clear_up_next` for the whole list; the snapshot `up_next` array
  *   stays the single rendered order).
+  * - `appendFlaggedSources(sources)` posts catalog sources as new occurrences
+  *   through `append-batch.ts` (library/favorites add-to-queue);
  *
  * All post through `executeOwnerCommand`, so validation throws before
  * anything reaches the channel. Results stay caller-local; snapshots update
@@ -119,6 +123,12 @@ export async function queueFlaggedNext(occurrence: number): Promise<CoreProfileO
 export async function queueFlaggedNextBatch(occurrences: number[]): Promise<CoreProfileOutcome[]> {
   const store = requireStore();
   return postUpNextBatch(store.client as CoreOwnerClient, occurrences);
+}
+
+/** Append catalog sources as new queue occurrences (library/favorites add-to-queue). */
+export async function appendFlaggedSources(sources: CoreSourceReference[]): Promise<CoreProfileOutcome[]> {
+  const store = requireStore();
+  return postSourceAppendBatches(store.client as CoreOwnerClient, [...sources]);
 }
 
 /** Drop the whole queued play-next list. */

@@ -12,10 +12,12 @@ import type { CatalogSnapshotRow } from './catalog-snapshot';
 const channels = vi.hoisted(() => ({
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
   rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
-  remove: vi.fn(async (_mediaIds: number[]) => [])
+  remove: vi.fn(async (_mediaIds: number[]) => []),
+  append: vi.fn(async (_sources: unknown[]) => [])
 }));
 
 vi.mock('./flagged-queue', () => ({
+  appendFlaggedSources: channels.append,
   favoriteFlaggedMedia: channels.favorite,
   rateFlaggedMedia: channels.rate
 }));
@@ -24,19 +26,22 @@ vi.mock('./flagged-catalog-remove', () => ({
   removeFlaggedMedia: channels.remove
 }));
 
-function catalogRow(mediaId: number, favorite = false): CatalogSnapshotRow {
+function catalogRow(mediaId: number, favorite = false, kind: CatalogSnapshotRow['kind'] = 'audio'): CatalogSnapshotRow {
   return {
     mediaId,
     title: `track-${mediaId}.mp3`,
     artist: 'Artist',
     album: 'Album',
-    kind: 'audio',
+    kind,
     inLibrary: true,
     favorite,
     rating: undefined,
     playCount: 0,
     durationSeconds: null,
     displayPath: `track-${mediaId}.mp3`,
+    sourceKey: `key-${mediaId}`,
+    sourceKind: 'browser_handle',
+    locator: `fs:key-${mediaId}`,
     restorable: true
   };
 }
@@ -91,6 +96,27 @@ describe('core library panel actions', () => {
     expect(channels.remove).toHaveBeenCalledWith([3, 1]);
   });
 
+  it('routes add-to-queue by appending catalog sources in order', async () => {
+    observe([catalogRow(1), catalogRow(2), catalogRow(3, false, 'image')]);
+    expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-2', 'libzci-media-3', 'libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.append.mock.calls[0]?.[0]).toEqual([
+      { key: 'key-2', kind: 'browser_handle', locator: 'fs:key-2', display_path: 'track-2.mp3' },
+      { key: 'key-1', kind: 'browser_handle', locator: 'fs:key-1', display_path: 'track-1.mp3' }
+    ]);
+  });
+
+  it('passes add-to-queue through when nothing appendable remains', () => {
+    observe([catalogRow(1, false, 'image')]);
+    expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-9'])).toBe(false);
+    observe(null);
+    expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
+    expect(channels.append).not.toHaveBeenCalled();
+  });
+
   it('routes rate values and clears per media in order', async () => {
     observe([catalogRow(1)]);
     expect(tryCoreLibraryContextAction('rate:4.5', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
@@ -104,12 +130,13 @@ describe('core library panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe([catalogRow(1)]);
-    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'add-to-queue', 'replace-queue', 'play-next', 'reset-play-count', 'rate', 'go-to-library']) {
+    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'replace-queue', 'play-next', 'reset-play-count', 'rate', 'go-to-library']) {
       expect(tryCoreLibraryContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
   });
 
   it('passes legacy, mixed and empty selections through', () => {
@@ -125,8 +152,10 @@ describe('core library panel actions', () => {
   it('passes everything through without a live binding', () => {
     expect(tryCoreLibraryContextAction('remove', ['libzci-media-1'])).toBe(false);
     expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreLibraryContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.remove).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {

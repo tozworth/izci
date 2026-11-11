@@ -43,6 +43,9 @@ describe('core catalog facade', () => {
         playCount: 4,
         durationSeconds: 200,
         displayPath: '/music/one.mp3',
+        sourceKey: 'a',
+        sourceKind: 'browser_handle',
+        locator: 'fs:a',
         restorable: true
       }
     ]);

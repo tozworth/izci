@@ -11,38 +11,43 @@ import type { CatalogSnapshotRow } from './catalog-snapshot';
 
 const channels = vi.hoisted(() => ({
   favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
-  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({}))
+  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
+  append: vi.fn(async (_sources: unknown[]) => [])
 }));
 
 vi.mock('./flagged-queue', () => ({
+  appendFlaggedSources: channels.append,
   favoriteFlaggedMedia: channels.favorite,
   rateFlaggedMedia: channels.rate
 }));
 
-function catalogRow(mediaId: number): CatalogSnapshotRow {
+function catalogRow(mediaId: number, kind: CatalogSnapshotRow['kind'] = 'audio'): CatalogSnapshotRow {
   return {
     mediaId,
     title: `track-${mediaId}.mp3`,
     artist: 'Artist',
     album: 'Album',
-    kind: 'audio',
+    kind,
     inLibrary: true,
     favorite: true,
     rating: undefined,
     playCount: 0,
     durationSeconds: null,
     displayPath: `track-${mediaId}.mp3`,
+    sourceKey: `key-${mediaId}`,
+    sourceKind: 'browser_handle',
+    locator: `fs:key-${mediaId}`,
     restorable: true
   };
 }
 
-function observe(): void {
+function observe(rows: CatalogSnapshotRow[] = [catalogRow(1)]): void {
   const observation: CoreProfileObservation = {
     queue: null,
     catalog: {
       revision: 11,
-      total: 1,
-      rows: [catalogRow(1)]
+      total: rows.length,
+      rows
     },
     access: 'granted',
     scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
@@ -77,11 +82,29 @@ describe('core favorites panel actions', () => {
 
   it('passes non-routed actions through to the legacy path', () => {
     observe();
-    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'add-to-queue', 'replace-queue', 'play-next', 'copy-filename', 'rate']) {
+    for (const actionId of ['remove', 'toggle-favorite', 'track-details', 'replace-queue', 'play-next', 'copy-filename', 'rate']) {
       expect(tryCoreFavoritesContextAction(actionId, ['libzci-media-1'])).toBe(false);
     }
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
+  });
+
+  it('routes add-to-queue by appending catalog sources in order', async () => {
+    observe([catalogRow(1), catalogRow(2), catalogRow(3, 'image')]);
+    expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-2', 'libzci-media-3', 'libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.append).toHaveBeenCalledTimes(1);
+    expect(channels.append.mock.calls[0]?.[0]).toEqual([
+      { key: 'key-2', kind: 'browser_handle', locator: 'fs:key-2', display_path: 'track-2.mp3' },
+      { key: 'key-1', kind: 'browser_handle', locator: 'fs:key-1', display_path: 'track-1.mp3' }
+    ]);
+  });
+
+  it('passes add-to-queue through when nothing appendable remains', () => {
+    observe([catalogRow(1, 'image')]);
+    expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
+    expect(channels.append).not.toHaveBeenCalled();
   });
 
   it('passes legacy, mixed and empty selections through', () => {
@@ -95,8 +118,10 @@ describe('core favorites panel actions', () => {
   it('passes everything through without a live binding', () => {
     expect(tryCoreFavoritesContextAction('remove-favorite', ['libzci-media-1'])).toBe(false);
     expect(tryCoreFavoritesContextAction('rate:3', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreFavoritesContextAction('add-to-queue', ['libzci-media-1'])).toBe(false);
     expect(channels.favorite).not.toHaveBeenCalled();
     expect(channels.rate).not.toHaveBeenCalled();
+    expect(channels.append).not.toHaveBeenCalled();
   });
 
   it('warns and stays handled when a post rejects', async () => {

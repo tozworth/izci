@@ -1,6 +1,7 @@
 import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { catalogAppendSources } from './catalog-source';
 import { removeFlaggedMedia } from './flagged-catalog-remove';
 import { parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
@@ -11,15 +12,15 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * The main-window Library tab renders core rows behind the flag (see
  * `library-panel-feed.ts`), so its context actions must reach core too. This
  * module owns the narrow dispatch the panel handler calls before the legacy
- * collections path: `toggle-favorite`, `remove` and `rate:*` post through the
- * flagged catalog/user-facts helpers (favorite flips per the live catalog
+ * collections path: `toggle-favorite`, `remove`, `rate:*` and `add-to-queue` post through the
+ * flagged catalog/queue helpers (favorite flips per the live catalog
  * state — all-favorited clears, otherwise favorites — rating applies to every
- * selected media, removals post as one selection-ordered batch). Every other
- * action id passes through (`false`) — presentational actions
- * (details/lyrics/copy/navigation) and queue-building ones
- * (add-to-queue/replace-queue/shuffle-play/play-next, which need source
- * references the snapshot does not carry yet) plus `reset-play-count` stay
- * legacy-bound until later slices.
+ * selected media, removals post as one selection-ordered batch, and
+ * `add-to-queue` appends the entries' own catalog sources in selection
+ * order). Every other action id passes through (`false`) — presentational
+ * actions (details/lyrics/copy/navigation), remaining queue-building ones
+ * (replace-queue/shuffle-play/play-next, which need remove-all/up_next
+ * flows) plus `reset-play-count` stay legacy-bound until later slices.
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
  * through); without a live binding everything passes through. Failures warn
@@ -27,7 +28,7 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * shared observation reconciles the panel on success.
  */
 
-export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate';
+export type CoreLibraryPanelAction = 'toggle-favorite' | 'remove' | 'rate' | 'add-to-queue';
 
 function reportFailure(actionId: string, error: unknown): void {
   console.warn(`[core-library-panel-actions] ${actionId} failed`, String(error));
@@ -39,7 +40,12 @@ function reportFailure(actionId: string, error: unknown): void {
  * through to it.
  */
 export function tryCoreLibraryContextAction(actionId: string, ids: string[]): boolean {
-  if (actionId !== 'toggle-favorite' && actionId !== 'remove' && !parseTrackRatingAction(actionId).matched) {
+  if (
+    actionId !== 'toggle-favorite' &&
+    actionId !== 'remove' &&
+    actionId !== 'add-to-queue' &&
+    !parseTrackRatingAction(actionId).matched
+  ) {
     return false;
   }
   const mediaIds = parseCoreMediaIds(ids);
@@ -56,6 +62,13 @@ export function tryCoreLibraryContextAction(actionId: string, ids: string[]): bo
         await favoriteFlaggedMedia(media, target);
       }
     })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'add-to-queue') {
+    const rows = get(store.observation).catalog?.rows ?? null;
+    const sources = catalogAppendSources(rows, mediaIds);
+    if (!sources) return false;
+    void appendFlaggedSources(sources).catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   if (actionId === 'remove') {

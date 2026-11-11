@@ -2,6 +2,25 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-eighth slice — library add-to-queue reaches core (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice starts the A2f library queue-building cutover with single-realm means: behind the flag, Library and favorites `add-to-queue` now appends the entries' own catalog sources to the core queue instead of falling into the empty legacy queue.
+
+- `catalog-snapshot.ts` `CatalogSnapshotRow` gains `sourceKey`/`sourceKind`/`locator` (the entry's own source reference for appends) with facade/snapshot/test-helper updates.
+- New `catalog-source.ts` pure mapper (`catalogSourceForRow` validates and reuses the entry source verbatim — mirroring the crude `Append to Queue` button — plus `catalogAppendSources` joining selections in order while skipping images and unknowns) with 5 tests.
+- `append-batch.ts` gains sources-level `splitSourceAppendBatches`/`postSourceAppendBatches` (keys travel verbatim, no prefix restaging; count-capped, sequential, failure propagates after landed batches) with 5 tests; `flagged-queue.ts` gains `appendFlaggedSources` with 1 test.
+- `library-panel-actions.ts` and `favorites-panel-actions.ts` route `add-to-queue` (live catalog lookup, images skipped, nothing-appendable falls through, failures warn and stay handled) with 2 new tests each plus 1 new handler routing test; `replace-queue`/`shuffle-play`/`play-next` stay legacy-bound (need remove-all/up_next flows plus Helium proof).
+- No `scripts/smoke-libzci-profile.mjs` change this round (append headless sections await a build/Helium round).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 355 files / 2,203 passed (incl. the 16 new queue-building tests: 5 mapper + 5 batch + 1 flagged-append + 2 library + 2 favorites + 1 handler); full `npm test`: 355 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` — needs `go run ./cmd/izci-server`, unrelated, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run quality:architecture`: exit 0.
+
+Deliberate limits: `replace-queue`/`shuffle-play`/`play-next` from library/favorites stay legacy-bound; no selection jump after append (panel shows new rows via observation); images never queue; toolbar shuffle/repeat stay legacy-forwarded; core→legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-seventh slice — library panels show durations and play counts (tests-only)
 
 Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice deepens the A2f library read cutover with single-realm means: behind the flag, Library and favorites rows now carry core durations and play counts into the duration/plays columns instead of reading empty.

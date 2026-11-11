@@ -6,6 +6,8 @@
  * A2 work; nothing here writes.
  */
 
+import type { CoreSourceKind } from './source-reference';
+
 export type CoreCatalogKind = 'audio' | 'module' | 'video' | 'image';
 
 export interface CoreCatalogFacts {
@@ -58,6 +60,12 @@ export interface CatalogSnapshotRow {
   displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
   restorable: boolean;
+  /** Opaque core source key for queue appends (references the catalog entry). */
+  sourceKey: string;
+  /** Source kind for queue appends (`browser_handle` restores via capabilities). */
+  sourceKind: CoreSourceKind;
+  /** Read locator for queue appends (capability key, native URI, or reference key). */
+  locator: string;
 }
 
 export interface CatalogSnapshotView {
@@ -159,6 +167,9 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
       playCount: Math.max(0, Math.trunc(row.facts.play_count)),
       durationSeconds: row.metadata.duration_seconds,
       displayPath: row.source.display_path || title,
+      sourceKey: row.source.key,
+      sourceKind: row.source.kind,
+      locator: row.source.locator,
       restorable: row.source.kind === 'browser_handle'
     } satisfies CatalogSnapshotRow;
   });

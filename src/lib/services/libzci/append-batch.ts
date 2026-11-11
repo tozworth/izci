@@ -1,7 +1,9 @@
 import {
   buildAppendCommand,
   CORE_MAX_APPEND_BATCH,
-  type CoreQueueCommand
+  validateSourceReference,
+  type CoreQueueCommand,
+  type CoreSourceReference
 } from './queue-commands';
 import { executeOwnerCommand } from './owner-command-dispatch';
 import type { CoreOwnerClient, CoreProfileOutcome } from './owner-client';
@@ -72,4 +74,40 @@ export function splitAppendBatches(
     batches.push(buildAppendCommand(batch, prefixFor?.(batches.length)));
   }
   return batches;
+}
+
+/**
+ * Split catalog sources into validated `append` commands (count-capped, in
+ * order). Unlike staged drops, catalog keys travel verbatim (no prefix
+ * restaging) so appended occurrences resolve through the entries' own
+ * capability/native grants. Every source revalidates before anything posts.
+ */
+export function splitSourceAppendBatches(sources: CoreSourceReference[]): CoreQueueCommand[] {
+  if (!Array.isArray(sources) || sources.length === 0) {
+    throw new Error(`Invalid append batch: expected 1..${CORE_MAX_APPEND_BATCH} sources`);
+  }
+  for (const source of sources) validateSourceReference(source);
+  const batches: CoreQueueCommand[] = [];
+  for (let offset = 0; offset < sources.length; offset += CORE_MAX_APPEND_BATCH) {
+    batches.push({ kind: 'append', sources: sources.slice(offset, offset + CORE_MAX_APPEND_BATCH) });
+  }
+  return batches;
+}
+
+/**
+ * Post catalog sources batch by batch in selection order through the owner
+ * client, collecting the owner outcomes. Posting stays sequential (order
+ * preserved, worker load bounded — mirroring `postAppendBatches`); a failing
+ * batch rejects after earlier batches landed.
+ */
+export async function postSourceAppendBatches(
+  client: CoreOwnerClient,
+  sources: CoreSourceReference[]
+): Promise<CoreProfileOutcome[]> {
+  const batches = splitSourceAppendBatches(sources);
+  const outcomes: CoreProfileOutcome[] = [];
+  for (const batch of batches) {
+    outcomes.push((await executeOwnerCommand(client, batch)) as CoreProfileOutcome);
+  }
+  return outcomes;
 }

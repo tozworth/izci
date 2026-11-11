@@ -54,6 +54,9 @@ describe('core catalog snapshot probe', () => {
         playCount: 3,
         durationSeconds: 180,
         displayPath: '/music/one.mp3',
+        sourceKey: 'a',
+        sourceKind: 'browser_handle',
+        locator: 'fs:a',
         restorable: true
       },
       {
@@ -68,6 +71,9 @@ describe('core catalog snapshot probe', () => {
         playCount: 0,
         durationSeconds: null,
         displayPath: 'plain.ogg',
+        sourceKey: 'b',
+        sourceKind: 'ephemeral',
+        locator: 'blob:b',
         restorable: false
       }
     ]);

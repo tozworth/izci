@@ -1,5 +1,7 @@
+import { get } from 'svelte/store';
 import { getFlaggedProfileStore } from './flagged-binding';
-import { favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { appendFlaggedSources, favoriteFlaggedMedia, rateFlaggedMedia } from './flagged-queue';
+import { catalogAppendSources } from './catalog-source';
 import { parseCoreMediaIds } from './library-panel-feed';
 import { parseTrackRatingAction } from '$lib/services/track-ratings';
 
@@ -11,12 +13,12 @@ import { parseTrackRatingAction } from '$lib/services/track-ratings';
  * module owns the narrow dispatch the panel handler calls after the library
  * dispatcher and before the legacy collections path: `remove-favorite`
  * unfavorites every selected media in order, `rate:*` applies the parsed
- * value (clear included) to every selected media. The bare `rate` parent and
- * every other action id pass through (`false`) — queue-building actions
- * (add-to-queue/replace-queue/play-next, which need source references the
- * snapshot does not carry yet) plus presentational ones stay legacy-bound
- * until later slices. Note `rate:*` in the favorites view is already claimed
- * by the library dispatcher tried first (identical core call), so in practice
+ * value (clear included) to every selected media, and `add-to-queue`
+ * appends the entries' own catalog sources in selection order. The bare `rate` parent and
+ * every other action id pass through (`false`) — remaining queue-building
+ * actions (replace-queue/play-next) plus presentational ones stay
+ * legacy-bound until later slices. Note `rate:*` in the favorites view is already claimed
+ * by the library dispatcher tried first (identical core calls), so in practice
  * this module owns `remove-favorite` today.
  *
  * Only fully library-driven selections route (mixed or legacy ids fall
@@ -35,7 +37,11 @@ function reportFailure(actionId: string, error: unknown): void {
  * `false` to fall through to it.
  */
 export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): boolean {
-  if (actionId !== 'remove-favorite' && !parseTrackRatingAction(actionId).matched) {
+  if (
+    actionId !== 'remove-favorite' &&
+    actionId !== 'add-to-queue' &&
+    !parseTrackRatingAction(actionId).matched
+  ) {
     return false;
   }
   const mediaIds = parseCoreMediaIds(ids);
@@ -48,6 +54,13 @@ export function tryCoreFavoritesContextAction(actionId: string, ids: string[]): 
         await favoriteFlaggedMedia(media, false);
       }
     })().catch((error: unknown) => reportFailure(actionId, error));
+    return true;
+  }
+  if (actionId === 'add-to-queue') {
+    const rows = get(store.observation).catalog?.rows ?? null;
+    const sources = catalogAppendSources(rows, mediaIds);
+    if (!sources) return false;
+    void appendFlaggedSources(sources).catch((error: unknown) => reportFailure(actionId, error));
     return true;
   }
   const rating = parseTrackRatingAction(actionId).rating;

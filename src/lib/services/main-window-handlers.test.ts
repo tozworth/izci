@@ -113,6 +113,16 @@ describe('main window library context routing', () => {
     expect(d.sendTrackToChat).toHaveBeenCalled();
     expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
   });
+
+  it('routes add-to-queue through core when the dispatcher claims it', () => {
+    libraryRoute.mockReturnValue(true);
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'add-to-queue', ids: ['libzci-media-1', 'libzci-media-2'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('add-to-queue', ['libzci-media-1', 'libzci-media-2']);
+    expect(favoritesRoute).not.toHaveBeenCalled();
+    expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
+  });
 });
 
 describe('main window favorites context routing', () => {

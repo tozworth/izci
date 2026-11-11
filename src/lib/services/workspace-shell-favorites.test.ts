@@ -31,6 +31,9 @@ describe('Flag-gated core favorites panel feed', () => {
       playCount: 0,
       durationSeconds: null,
       displayPath: `track-${mediaId}.mp3`,
+      sourceKey: `key-${mediaId}`,
+      sourceKind: 'browser_handle',
+      locator: `fs:key-${mediaId}`,
       restorable: true
     };
   }
