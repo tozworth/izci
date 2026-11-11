@@ -22,6 +22,20 @@ import type { TrackItem, TrackKind } from '$lib/types';
 
 export const LIBRARY_DRIVEN_TRACK_ID_PREFIX = 'libzci-media-';
 
+/**
+ * Parse one library panel id back to its catalog media id (`null` for
+ * foreign ids). Media ids are positive safe integers without leading zeros;
+ * the core validates them again on post, so this stays a syntactic gate for
+ * routing display actions.
+ */
+export function parseCoreMediaId(id: unknown): number | null {
+  if (typeof id !== 'string' || !id.startsWith(LIBRARY_DRIVEN_TRACK_ID_PREFIX)) return null;
+  const raw = id.slice(LIBRARY_DRIVEN_TRACK_ID_PREFIX.length);
+  if (!/^[1-9][0-9]*$/.test(raw)) return null;
+  const media = Number(raw);
+  return Number.isSafeInteger(media) ? media : null;
+}
+
 function mapCoreCatalogKind(kind: CatalogSnapshotRow['kind']): TrackKind {
   switch (kind) {
     case 'module':
@@ -60,4 +74,21 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
     items.push(item);
   }
   return items;
+}
+
+/**
+ * Parse panel-selected ids back to catalog media ids for action routing.
+ * Returns the media ids in selection order, or `null` unless every id is
+ * library-driven and at least one is present (mixed/legacy/empty selections
+ * stay on the legacy path).
+ */
+export function parseCoreMediaIds(ids: string[] | null | undefined): number[] | null {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  const mediaIds: number[] = [];
+  for (const id of ids) {
+    const media = parseCoreMediaId(id);
+    if (media === null) return null;
+    mediaIds.push(media);
+  }
+  return mediaIds;
 }

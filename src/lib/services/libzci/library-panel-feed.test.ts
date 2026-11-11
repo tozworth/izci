@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toLibraryPanelItems } from './library-panel-feed';
+import { parseCoreMediaIds, toLibraryPanelItems } from './library-panel-feed';
 import type { CatalogSnapshotRow } from './catalog-snapshot';
 
 function row(overrides: Partial<CatalogSnapshotRow> = {}): CatalogSnapshotRow {
@@ -61,5 +61,15 @@ describe('library panel feed', () => {
     expect(toLibraryPanelItems([])).toEqual([]);
     expect(toLibraryPanelItems(null)).toEqual([]);
     expect(toLibraryPanelItems(undefined)).toEqual([]);
+  });
+
+  it('parses fully library-driven selections for action routing', () => {
+    expect(parseCoreMediaIds(['libzci-media-2', 'libzci-media-7'])).toEqual([2, 7]);
+    expect(parseCoreMediaIds([])).toBeNull();
+    expect(parseCoreMediaIds(null)).toBeNull();
+    expect(parseCoreMediaIds(undefined)).toBeNull();
+    expect(parseCoreMediaIds(['libzci-media-2', 'legacy-9'])).toBeNull();
+    expect(parseCoreMediaIds(['legacy-9'])).toBeNull();
+    expect(parseCoreMediaIds(['libzci-media-0'])).toBeNull();
   });
 });

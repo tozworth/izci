@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writable } from 'svelte/store';
+import { tryCoreLibraryContextAction } from './library-panel-actions';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './flagged-binding';
+import type { CoreProfileObservation } from './profile-observation';
+import type { CatalogSnapshotRow } from './catalog-snapshot';
+
+const channels = vi.hoisted(() => ({
+  favorite: vi.fn(async (_media: number, _favorite: boolean) => ({})),
+  rate: vi.fn(async (_media: number, _rating: number | undefined) => ({})),
+  remove: vi.fn(async (_mediaIds: number[]) => [])
+}));
+
+vi.mock('./flagged-queue', () => ({
+  favoriteFlaggedMedia: channels.favorite,
+  rateFlaggedMedia: channels.rate
+}));
+
+vi.mock('./flagged-catalog-remove', () => ({
+  removeFlaggedMedia: channels.remove
+}));
+
+function catalogRow(mediaId: number, favorite = false): CatalogSnapshotRow {
+  return {
+    mediaId,
+    title: `track-${mediaId}.mp3`,
+    artist: 'Artist',
+    album: 'Album',
+    kind: 'audio',
+    inLibrary: true,
+    favorite,
+    rating: undefined,
+    playCount: 0,
+    displayPath: `track-${mediaId}.mp3`,
+    restorable: true
+  };
+}
+
+function observe(rows: CatalogSnapshotRow[] | null): void {
+  const observation: CoreProfileObservation = {
+    queue: null,
+    catalog: rows === null
+      ? null
+      : {
+          revision: 11,
+          total: rows.length,
+          rows
+        },
+    access: 'granted',
+    scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+  };
+  setFlaggedBinding({ store: { observation: writable(observation) } } as unknown as FlaggedBinding);
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('core library panel actions', () => {
+  it('favorites when not all selected are favorited', async () => {
+    observe([catalogRow(1, true), catalogRow(2, false)]);
+    expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.favorite.mock.calls.map((call) => call.slice(0, 2))).toEqual([[1, true], [2, true]]);
+  });
+
+  it('unfavorites when all selected are favorited', async () => {
+    observe([catalogRow(1, true), catalogRow(2, true)]);
+    expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.favorite.mock.calls.map((call) => call.slice(0, 2))).toEqual([[1, false], [2, false]]);
+  });
+
+  it('passes favorite through without a catalog snapshot', () => {
+    observe(null);
+    expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1'])).toBe(false);
+    expect(channels.favorite).not.toHaveBeenCalled();
+  });
+
+  it('routes remove as one selection-ordered batch', () => {
+    observe([catalogRow(1), catalogRow(2)]);
+    expect(tryCoreLibraryContextAction('remove', ['libzci-media-3', 'libzci-media-1'])).toBe(true);
+    expect(channels.remove).toHaveBeenCalledTimes(1);
+    expect(channels.remove).toHaveBeenCalledWith([3, 1]);
+  });
+
+  it('routes rate values and clears per media in order', async () => {
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryContextAction('rate:4.5', ['libzci-media-1', 'libzci-media-2'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.rate.mock.calls.map((call) => call.slice(0, 2))).toEqual([[1, 4.5], [2, 4.5]]);
+    vi.clearAllMocks();
+    expect(tryCoreLibraryContextAction('rate:clear', ['libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.rate).toHaveBeenCalledWith(1, undefined);
+  });
+
+  it('passes non-routed actions through to the legacy path', () => {
+    observe([catalogRow(1)]);
+    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'add-to-queue', 'replace-queue', 'play-next', 'reset-play-count', 'rate', 'go-to-library']) {
+      expect(tryCoreLibraryContextAction(actionId, ['libzci-media-1'])).toBe(false);
+    }
+    expect(channels.favorite).not.toHaveBeenCalled();
+    expect(channels.rate).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('passes legacy, mixed and empty selections through', () => {
+    observe([catalogRow(1)]);
+    expect(tryCoreLibraryContextAction('remove', ['legacy-9'])).toBe(false);
+    expect(tryCoreLibraryContextAction('remove', ['libzci-media-1', 'legacy-9'])).toBe(false);
+    expect(tryCoreLibraryContextAction('remove', [])).toBe(false);
+    expect(tryCoreLibraryContextAction('toggle-favorite', ['legacy-9'])).toBe(false);
+    expect(channels.favorite).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('passes everything through without a live binding', () => {
+    expect(tryCoreLibraryContextAction('remove', ['libzci-media-1'])).toBe(false);
+    expect(tryCoreLibraryContextAction('toggle-favorite', ['libzci-media-1'])).toBe(false);
+    expect(channels.favorite).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('warns and stays handled when a post rejects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    observe([catalogRow(1)]);
+    channels.remove.mockRejectedValueOnce(new Error('owner unreachable'));
+    expect(tryCoreLibraryContextAction('remove', ['libzci-media-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalled();
+  });
+});

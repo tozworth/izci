@@ -2,9 +2,14 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createMainWindowPanelHandlers } from './main-window-handlers';
 
 const coreRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
+const libraryRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
 
 vi.mock('$lib/services/libzci/queue-panel-actions', () => ({
   tryCoreQueueContextAction: coreRoute
+}));
+
+vi.mock('$lib/services/libzci/library-panel-actions', () => ({
+  tryCoreLibraryContextAction: libraryRoute
 }));
 
 function deps(overrides: Record<string, unknown> = {}) {
@@ -41,6 +46,8 @@ function deps(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   coreRoute.mockReset();
   coreRoute.mockReturnValue(false);
+  libraryRoute.mockReset();
+  libraryRoute.mockReturnValue(false);
 });
 
 describe('main window queue context routing', () => {
@@ -69,5 +76,34 @@ describe('main window queue context routing', () => {
     expect(coreRoute).toHaveBeenCalledWith('send-to-chat', ['libzci-occurrence-1']);
     expect(d.sendTrackToChat).toHaveBeenCalledWith('queue', 'libzci-occurrence-1');
     expect(d.workspaceCollections.handleQueueContextAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('main window library context routing', () => {
+  it('prefers core when the panel selection is library-driven', () => {
+    libraryRoute.mockReturnValue(true);
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'toggle-favorite', ids: ['libzci-media-1'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('toggle-favorite', ['libzci-media-1']);
+    expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
+    expect(d.sendTrackToChat).not.toHaveBeenCalled();
+  });
+
+  it('falls through to legacy when core passes', () => {
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'remove', ids: ['legacy-9'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('remove', ['legacy-9']);
+    expect(d.workspaceCollections.handleLibraryContextAction).toHaveBeenCalledWith('remove', ['legacy-9']);
+  });
+
+  it('keeps send-to-chat on the legacy path after a core pass', () => {
+    const d = deps();
+    const { libraryPanelHandlers } = createMainWindowPanelHandlers(d);
+    libraryPanelHandlers.contextAction({ detail: { actionId: 'send-to-chat', ids: ['libzci-media-1'] } } as never);
+    expect(libraryRoute).toHaveBeenCalledWith('send-to-chat', ['libzci-media-1']);
+    expect(d.sendTrackToChat).toHaveBeenCalled();
+    expect(d.workspaceCollections.handleLibraryContextAction).not.toHaveBeenCalled();
   });
 });
