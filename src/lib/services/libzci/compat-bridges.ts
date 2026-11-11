@@ -11,9 +11,11 @@
  *   The only core-adjacent policy is the `auto-amp` video bypass owned by
  *   `player-controller`. Full rack/loadout/gapless parity is M4 backlog.
  *
- * Playback-rate and normalization gaps are logged once as explicit warnings
+ * Playback-rate and module-separation gaps are logged once as explicit warnings
  * by the stream/module services; this module pins the list so future slices
- * cannot silently widen it.
+ * cannot silently widen it. Stream ReplayGain is core-owned since the
+ * normalization-program slice (worklet gain schedule + effective linear
+ * fallback); the bus local gain stays at unity for libzci transport.
  */
 
 /** Native video bridge: presentation-owned element, never a core transport. */
@@ -53,11 +55,6 @@ export const PLAYBACK_GAPS = [
     service: 'LibzciModulePlayerService',
     setting: 'Hively tempoFactor/pitchFactor',
     log: 'libzci Hively tempo/pitch is not adopted yet'
-  },
-  {
-    service: 'LibzciStreamPlayerService',
-    setting: 'ReplayGain via shared bus local gain',
-    log: 'shell bridge until metadata normalization moves into the queue/library slice'
   }
 ] as const;
 

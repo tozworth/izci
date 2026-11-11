@@ -2,6 +2,25 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 hundred-ninety-eighth slice — core normalization owns Svelte stream ReplayGain
+
+Status: **implemented; full matrix + headless transport evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte + `scripts/`-adjacent pure seam only; the `gain_schedule`/`renderer_gain_*` bindings and audio WASM already shipped for the crude). This slice starts the A2b music-processing cutover with single-realm means: the production Svelte transport now programs the shared session's normalization program into the worklet and carries its effective linear fallback, and the shell-side bus ReplayGain double is gone.
+
+- Worker (`playback.worker.ts`): `sendSettings` now sends the snapshot's effective `normalization.linear` (unity fallback on absent/out-of-range) instead of fixed `1`, and programs `web.gain_schedule()` behind the crude's `${generation}/${revision}` key (`gainProgramKey`; malformed schedules stay best-effort so transport never blocks on gain). New `replay-gain` request applies console edits mid-play via `web.replay_gain()` and drops the key so the next sync reprograms without a generation change.
+- Worklet (`playback.worklet.ts`): new `gain-schedule` branch mirrors the crude output worklet (`begin`/`point`/`commit` with the 1..1024-point bound; invalid schedules fail the link loudly instead of playing half-gained). No process-path change.
+- Stream player (`stream-player.ts`): `setVolume` stores mode/preamp for future loads, pins the bus local gain to unity, and forwards the same payload the load path sends (both built by the new `buildStreamReplayGainSettings`, so load-time and edit-time settings cannot drift; stray preamps clamp to the `-12..12` dB console domain instead of throwing the transport path). The per-track metadata argument stays for signature stability — core resolves tags from provider comments/points at open time. `protocol.ts` gains `WorkerReplayGainRequest`.
+- New `normalization-program.ts` pure seam (parse/validate `gain_schedule` payloads, wrap worklet messages, read the linear fallback, build the worker payload) with 6 tests (multi-point order, full malformed matrix, fallback unity, payload shape + clamp). `compat-bridges.ts` drops the resolved ReplayGain gap entry.
+- Audibility note: fixtures without gain tags resolve to unity on both paths (verified by reasoning over `resolve` + the store clamp, not by ear), so this slice changes ownership, not loudness — the headless transport loop passing with the schedule armed is the regression proof. Chained multi-link Opus schedules now ride the per-frame program instead of a single static bus gain.
+- Deliberate limits: master/mute/Raf stay shell-side (architecture unchanged); module ReplayGain stays mode-off as before; stream playback-rate, Hively tempo/pitch and stereo separation stay pinned gaps.
+- Round note: two consecutive full-battery runs stalled at the pre-existing `queue-checkpoint` Live wait (same worker-warmup/port-reuse flake family as prior rounds — base tree went SMOKE PASS on a fresh port in between, and a bisect probe replicating the exact battery choreography passed on the slice build); a third fresh-port run went SMOKE PASS with zero code changes.
+
+Evidence on Windows x64 (Helium, muted, fresh temp profile, production `dist/`, temp port 5414; Rust 1.98.1/MSVC + Emscripten 4.0.10 per the recipes):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test`: 346 files / 2,112 passed (incl. the 6 new normalization-program tests); `npm run test:quality-tools`: 11 passed; `npm run quality:architecture` exit 0.
+- `npm run build` passes (178 precache entries, 19,670.96 KiB).
+- `npm run smoke:libzci-profile`: SMOKE PASS — all round-8 sections (incl. `transport-loop`, both Hively repeat sections, failure banner/stays, `prep-stability`, `oda-boot`) with the gain schedule armed on every load, and a clean console.
+
 ## 2026-11-11: A2 hundred-ninety-seventh slice — Hively finite repeats end to end
 
 Status: **implemented; native matrix + full Svelte matrix + headless repeat evidence passed**. No persistence-default change and no Rust WASM rebuild (the browser engine decodes modules in m1, not in `libzci-web`). This slice closes the explicit Hively-repeat parity gap on both module paths plus the shell seam: AHX/HVL repeat counts now loop audibly under `?libzci-profile=1`, while tempo/pitch factors and ramping stay legacy-worklet behavior.

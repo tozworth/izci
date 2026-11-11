@@ -16,6 +16,9 @@ type AudioWasm = WebAssembly.Exports & {
   renderer_reset(pointer: number, generation: number, position: number): void;
   renderer_settings(pointer: number, running: number, volume: number, mute: number, latency: number): void;
   renderer_replay_gain(pointer: number, gain: number): void;
+  renderer_gain_begin(pointer: number, generation: number): number;
+  renderer_gain_point(pointer: number, frame: number, linear: number): number;
+  renderer_gain_commit(pointer: number, generation: number): number;
   renderer_enqueue(
     pointer: number,
     id: number,
@@ -159,6 +162,33 @@ class LibzciOutput extends AudioWorkletProcessor {
         Number(message.latency)
       );
       this.#wasm.renderer_replay_gain(this.#pointer, Number(message.replayGain));
+    } else if (message.type === 'gain-schedule' && message.generation === this.#generation) {
+      // Core normalization program for the current generation, mirroring the
+      // crude output worklet. Invalid schedules fail the link loudly so a
+      // half-programmed gain map can never play silently wrong.
+      const points = (message as { points?: unknown }).points;
+      let valid =
+        Array.isArray(points) &&
+        points.length > 0 &&
+        points.length <= 1024 &&
+        this.#wasm.renderer_gain_begin(this.#pointer, Number(message.generation)) === 1;
+      if (valid) {
+        for (const point of points as Array<{ source_frame?: unknown; linear?: unknown }>) {
+          if (
+            this.#wasm.renderer_gain_point(
+              this.#pointer,
+              Number(point.source_frame),
+              Number(point.linear)
+            ) !== 1
+          ) {
+            valid = false;
+            break;
+          }
+        }
+      }
+      if (!valid || this.#wasm.renderer_gain_commit(this.#pointer, Number(message.generation)) !== 1) {
+        this.#control.postMessage({ type: 'failed', detail: 'invalid source gain schedule' });
+      }
     }
   }
 

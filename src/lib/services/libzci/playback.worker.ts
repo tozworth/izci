@@ -54,6 +54,7 @@ let nextSourceId = 1;
 let running = false;
 let free = new Map<number, ArrayBuffer>();
 let generation = -1;
+let gainProgramKey = '';
 let lastPublishedAt = -1;
 let lastPublishedRevision = -1;
 let lastPublishedState = '';
@@ -455,15 +456,37 @@ function publish(force = false): void {
 function sendSettings(): void {
   if (!control || !web) return;
   const core = snapshot();
+  const normalization = (core.normalization as { linear?: unknown } | undefined)?.linear;
+  const replayGain =
+    typeof normalization === 'number' && Number.isFinite(normalization) && normalization >= 0 && normalization <= 1000
+      ? normalization
+      : 1;
   control.postMessage({
     type: 'settings',
     generation: core.generation,
     running: core.requested === 'Running' && !core.pending_operation && core.state !== 'Failed',
     volume: 1,
     mute: false,
-    replayGain: 1,
+    replayGain,
     latency: latencyFrames
   });
+  // Program the core normalization schedule behind the same
+  // `${generation}/${revision}` gate the crude engine worker uses. A malformed
+  // schedule never blocks transport: the linear fallback above still carries
+  // the effective gain and the next snapshot retries.
+  try {
+    const revision = (core.normalization_revision as number | undefined) ?? 0;
+    const key = `${core.generation}/${revision}`;
+    if (key !== gainProgramKey) {
+      const schedule = JSON.parse(web.gain_schedule()) as { revision?: unknown; points?: unknown };
+      if (Array.isArray(schedule.points) && schedule.points.length > 0) {
+        control.postMessage({ type: 'gain-schedule', generation: core.generation, ...schedule });
+        gainProgramKey = key;
+      }
+    }
+  } catch {
+    // Best effort: transport snapshots remain authoritative.
+  }
 }
 
 function syncOutput(forceReset = false): void {
@@ -725,6 +748,24 @@ async function handle(message: WorkerRequest): Promise<void> {
       await initialize();
       const response = runCommand(message.kind, message.value);
       await settleActions(response, null, message.kind === 'play', 0);
+      publish(true);
+      post({ type: 'result', request: message.request, value: snapshot() });
+    } catch (error) {
+      const failure = error as { kind?: string; detail?: string; message?: string };
+      post({ type: 'result', request: message.request, error: String(failure.detail ?? failure.message ?? error) });
+      post({ type: 'error', kind: failure.kind ?? 'decoder-failure', detail: String(failure.detail ?? failure.message ?? error) });
+    }
+    return;
+  }
+
+  if (message.type === 'replay-gain') {
+    try {
+      await initialize();
+      web!.replay_gain(JSON.stringify(message.replayGain));
+      // The new settings change the normalization program without changing
+      // the generation, so drop the schedule key and reprogram on next sync.
+      gainProgramKey = '';
+      syncOutput();
       publish(true);
       post({ type: 'result', request: message.request, value: snapshot() });
     } catch (error) {

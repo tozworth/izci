@@ -125,7 +125,13 @@ export interface WorkerContextRequest {
   state: AudioContextState;
 }
 
-export type WorkerRequest = WorkerInitRequest | WorkerLoadRequest | WorkerCommandRequest | WorkerCloseRequest | WorkerContextRequest;
+export interface WorkerReplayGainRequest {
+  type: 'replay-gain';
+  request: string;
+  replayGain: Record<string, unknown>;
+}
+
+export type WorkerRequest = WorkerInitRequest | WorkerLoadRequest | WorkerCommandRequest | WorkerReplayGainRequest | WorkerCloseRequest | WorkerContextRequest;
 
 export interface WorkerSnapshotMessage {
   type: 'snapshot';

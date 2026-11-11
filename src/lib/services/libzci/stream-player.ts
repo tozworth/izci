@@ -1,7 +1,7 @@
 import { audioBusService } from '$lib/services/audio-bus';
 import { logInfo, logWarning } from '$lib/services/logging';
-import { applyReplayGain } from '$lib/services/volume';
 import type { PlaybackSnapshot, ReplayGainMetadata, ReplayGainMode, TrackItem, TrackMetadata } from '$lib/types';
+import { buildStreamReplayGainSettings } from './normalization-program';
 import {
   type CoreFacts,
   type WorkerSnapshotMessage
@@ -99,7 +99,6 @@ export class LibzciStreamPlayerService {
   #link: EngineLink | null = null;
   #linkReady: Promise<EngineLink> | null = null;
   #transitionGain = 1;
-  #replayGain: ReplayGainMetadata | undefined;
   #replayGainMode: ReplayGainMode = 'track';
   #replayGainPreampDb = 0;
   #metadataPublished = false;
@@ -140,14 +139,7 @@ export class LibzciStreamPlayerService {
         startSeconds: initialPosition,
         subsong: null,
         autoPlay: options.autoPlay === true,
-        replayGain: {
-          mode: this.#replayGainMode,
-          fallback: true,
-          preamp_db: this.#replayGainPreampDb,
-          missing_gain_db: 0,
-          r128_target_lufs: -18,
-          prevent_clipping: true
-        }
+        replayGain: buildStreamReplayGainSettings(this.#replayGainMode, this.#replayGainPreampDb)
       });
       logInfo('playback', 'libzci stream loaded', { id: track.id, name: track.name });
     } catch (error) {
@@ -175,21 +167,29 @@ export class LibzciStreamPlayerService {
   setVolume(
     _volume: number,
     _logarithmicVolume: boolean,
-    replayGain: ReplayGainMetadata | undefined = this.#replayGain,
+    _replayGain: ReplayGainMetadata | undefined = undefined,
     replayGainMode: ReplayGainMode = this.#replayGainMode,
     replayGainPreampDb: number = this.#replayGainPreampDb
   ): void {
     // Master volume and logarithmic slider shaping remain on the shared bus.
-    // ReplayGain is the shell-side bridge until metadata normalization moves
-    // fully into the core in the queue/library slice.
-    this.#replayGain = replayGain;
+    // ReplayGain is core-owned: the worklet applies the shared session's
+    // normalization program plus the effective linear fallback, so the bus
+    // local gain stays at unity and never doubles. Later console edits
+    // forward the same payload the load path sends; the worker reprograms
+    // the schedule without changing the generation. The per-track metadata
+    // argument stays for signature stability — core resolves tags from the
+    // provider's own comments/normalization points at open time.
     this.#replayGainMode = replayGainMode;
     this.#replayGainPreampDb = replayGainPreampDb;
     if (this.#link) {
-      audioBusService.setSourceReplayGain(
-        this.#link.node,
-        applyReplayGain(1, replayGain, replayGainMode, replayGainPreampDb)
-      );
+      audioBusService.setSourceReplayGain(this.#link.node, 1);
+      void this.#link
+        .request({
+          type: 'replay-gain',
+          request: crypto.randomUUID(),
+          replayGain: buildStreamReplayGainSettings(replayGainMode, replayGainPreampDb)
+        })
+        .catch((error) => this.#reportError(error));
     }
   }
 
@@ -239,7 +239,7 @@ export class LibzciStreamPlayerService {
         link.notifyContextState();
         audioBusService.connectAudioNode(link.node);
         audioBusService.setSourceGain(link.node, this.#transitionGain);
-        audioBusService.setSourceReplayGain(link.node, applyReplayGain(1, this.#replayGain, this.#replayGainMode, this.#replayGainPreampDb));
+        audioBusService.setSourceReplayGain(link.node, 1);
         return link;
       })();
       try {
