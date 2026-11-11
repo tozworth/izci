@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-nineteenth slice — context menus resolve against the effective panel feed (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + menu builders only; legacy default feed untouched). This slice unlocks the previous five: menus previously resolved tracks from the empty legacy collections behind the flag, so conditional actions (ratings, multi-select replace-queue, group shuffle-play, go-to-library) never appeared for core rows even though their dispatchers already routed core.
+
+- `main-window-runtime.ts` workspace-collections `getState` now reads the shell-served panel props (which prefer the live core rows/selection and fall back to the legacy collections), so menu building, guards, and fall-throughs all see the effective feed. Flag-off identical by construction (same fallback refs).
+- `workspace-actions.ts` hides actions with no core route for fully core-driven selections (`toggle-library` in queue, `reset-play-count` in library) instead of offering a legacy no-op or wrong-realm write; everything else now resolves and stays offered. Separate-subsongs needs no exclusion (the queue feed carries no subsong-count metadata, so it never appears for core rows).
+- 2 new builder tests (full core-routed menu incl. ratings/replace-queue; exclusions with legacy controls unchanged).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-actions.test.ts main-window-handlers.test.ts workspace-shell.test.ts workspace-shell-library.test.ts workspace-shell-favorites.test.ts`: 5 files / 53 passed (incl. the 2 new menu tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: no new cycles from the builder prefix imports).
+- No `scripts/smoke-libzci-profile.mjs` change this round (menu headless sections await a build/Helium round).
+
+Deliberate limits: keyboard Delete/Enter still read legacy selection (runtime shortcut wiring stays legacy-bound); up-next panel stays legacy-fed; details/lyrics content stays legacy-fed; images copy paths but never queue; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-eighteenth slice — full-matrix consolidation after five speedrun slices (tests-only verification)
 
 Status: **implemented; full matrix passed, no behavior change (tests-only round)**. No persistence-default, Rust, or generated-WASM change; no Svelte behavior change. This slice consolidates the five preceding speedrun slices (shuffle-play, queue favorite/rate, library activation, copy-filename, metadata richness) with a full unit-matrix run instead of another behavior slice.

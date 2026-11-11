@@ -7,6 +7,8 @@ import {
 } from '$lib/services/library-navigation';
 import { getFavoriteIdentity, getTrackIdentity } from '$lib/utils/files';
 import { buildTrackRatingAction } from '$lib/services/track-ratings';
+import { CORE_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/queue-track-adapter';
+import { LIBRARY_DRIVEN_TRACK_ID_PREFIX } from '$lib/services/libzci/library-panel-feed';
 
 const GO_TO_LIBRARY_ACTION_PREFIX = 'go-to-library-';
 
@@ -143,6 +145,19 @@ export function resolveTrackLibraryNavigationAction(
   return resolveTrackLibraryNavigationTargets(track, libraryItems)[field] ?? null;
 }
 
+/**
+ * True when every selected id is core-driven (a panel rendering the live core
+ * feed). Core dispatchers own these selections; legacy-only mutations with no
+ * core route (library membership, subsong splitting, play-count resets) must
+ * stay unoffered instead of falling through to a legacy no-op or, worse, a
+ * wrong-realm write once menus resolve against the effective feed.
+ */
+function isFullyCoreDriven(ids: string[]): boolean {
+  return ids.length > 0 && ids.every(
+    (id) => id.startsWith(CORE_DRIVEN_TRACK_ID_PREFIX) || id.startsWith(LIBRARY_DRIVEN_TRACK_ID_PREFIX)
+  );
+}
+
 export function buildQueueContextActions(
   queueItems: TrackItem[],
   libraryItems: TrackItem[],
@@ -181,11 +196,15 @@ export function buildQueueContextActions(
       label: 'Copy filename',
       icon: 'content_copy'
     },
-    {
-      id: 'toggle-library',
-      label: inLibrary ? 'Remove from library' : 'Add to library',
-      icon: inLibrary ? 'remove_circle' : 'library_add'
-    },
+    // No core route for library membership (separate-subsongs never appears
+    // for core rows: the queue feed carries no subsong-count metadata).
+    ...(isFullyCoreDriven(ids)
+      ? []
+      : [{
+          id: 'toggle-library',
+          label: inLibrary ? 'Remove from library' : 'Add to library',
+          icon: inLibrary ? 'remove_circle' : 'library_add'
+        }]),
     buildFavoriteToggleAction(favoriteItems, tracks),
     ...(ratingsEnabled && tracks.length > 0 ? [buildTrackRatingAction(tracks)] : []),
     ...(canSeparateSubsongs
@@ -262,12 +281,15 @@ export function buildLibraryContextActions(
     },
     buildFavoriteToggleAction(favoriteItems, tracks),
     ...(ratingsEnabled && tracks.length > 0 ? [buildTrackRatingAction(tracks)] : []),
-    {
-      id: 'reset-play-count',
-      label: 'Reset play count',
-      icon: 'restart_alt',
-      separatorBefore: true
-    },
+    // No core route for play-count resets.
+    ...(isFullyCoreDriven(ids)
+      ? []
+      : [{
+          id: 'reset-play-count',
+          label: 'Reset play count',
+          icon: 'restart_alt',
+          separatorBefore: true
+        }]),
     {
       id: 'remove',
       label: 'Remove',

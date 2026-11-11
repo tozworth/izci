@@ -249,13 +249,17 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
   });
   publish({ workspaceShellState: workspaceShell.getSnapshot() });
   const workspaceCollections = createWorkspaceCollectionsController({
+    // Menus and collection guards resolve against the effective panel feed:
+    // the shell-served props already prefer the live core rows/selection
+    // behind the flag and fall back to the legacy collections otherwise, so
+    // this is identical flag-off and core-aware flag-on.
     getState: () => ({
-      queueItems: state.queueItems,
-      libraryItems: state.libraryItems,
-      favoriteItems: state.favoriteItems,
-      queueSelectionIds: state.queueSelectionIds,
-      librarySelectionIds: state.librarySelectionIds,
-      favoriteSelectionIds: state.favoriteSelectionIds,
+      queueItems: state.workspaceShellState.queuePanelProps.items,
+      libraryItems: state.workspaceShellState.libraryPanelProps.items,
+      favoriteItems: state.workspaceShellState.libraryPanelProps.favoriteItems ?? state.favoriteItems,
+      queueSelectionIds: state.workspaceShellState.queuePanelProps.selectedIds,
+      librarySelectionIds: state.workspaceShellState.libraryPanelProps.selectedIds,
+      favoriteSelectionIds: state.workspaceShellState.libraryPanelProps.favoriteSelectedIds ?? state.favoriteSelectionIds,
       playingTrack: state.playingTrack
     }),
     handlers: {
