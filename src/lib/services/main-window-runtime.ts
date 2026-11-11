@@ -48,6 +48,7 @@ import {
   createWorkspaceCollectionsController,
   syncPlayingTrackMetadata
 } from '$lib/services/workspace-collections';
+import { tryCoreLibraryActivate } from '$lib/services/libzci/library-panel-actions';
 import { windowManager } from '$lib/services/window-manager';
 import { favoritesStore, libraryStore, queueStore } from '$lib/stores/queue';
 import { cloneTrackItems } from '$lib/utils/files';
@@ -563,24 +564,37 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
   });
   const appShortcuts = createAppShortcuts({
     getPatternSeekTimes,
-    getState: () => ({
-      isNowPlayingLayoutActive: state.isNowPlayingLayoutActive,
-      videoTrackActive: state.videoTrackActive,
-      isRightPanelVisible: state.workspaceShellState.isRightPanelVisible,
-      activeCollection: state.workspaceShellState.activeCollection,
-      queueSelectionIds: state.queueSelectionIds,
-      librarySelectionIds:
-        libraryViewSettings.getSnapshot().activeView === 'favorites'
-          ? state.favoriteSelectionIds
-          : state.librarySelectionIds,
-      selectedTrackItem: state.selectedTrackItem,
-      selectedLibraryItem:
-        libraryViewSettings.getSnapshot().activeView === 'favorites'
-          ? state.selectedFavoriteItem
-          : state.selectedLibraryItem,
-      playingTrack: state.playingTrack,
-      playbackSnapshot: state.playbackSnapshot
-    }),
+    getState: () => {
+      // Keyboard state resolves against the effective panel feed: the shell
+      // props already prefer the live core rows/selection behind the flag and
+      // fall back to the legacy collections otherwise, so Delete/Enter keep
+      // working flag-on while flag-off stays identical.
+      const shellState = state.workspaceShellState;
+      const queueProps = shellState.queuePanelProps;
+      const libraryProps = shellState.libraryPanelProps;
+      const isFavoritesView = libraryViewSettings.getSnapshot().activeView === 'favorites';
+      const librarySelectedIds = isFavoritesView
+        ? (libraryProps.favoriteSelectedIds ?? state.favoriteSelectionIds)
+        : libraryProps.selectedIds;
+      const librarySelectedId = librarySelectedIds[0];
+      const libraryItems = isFavoritesView
+        ? (libraryProps.favoriteItems ?? state.favoriteItems)
+        : libraryProps.items;
+      return {
+        isNowPlayingLayoutActive: state.isNowPlayingLayoutActive,
+        videoTrackActive: state.videoTrackActive,
+        isRightPanelVisible: shellState.isRightPanelVisible,
+        activeCollection: shellState.activeCollection,
+        queueSelectionIds: queueProps.selectedIds,
+        librarySelectionIds: librarySelectedIds,
+        selectedTrackItem: queueProps.items.find((item) => item.id === queueProps.selectedIds[0]) ??
+          state.selectedTrackItem,
+        selectedLibraryItem: libraryItems.find((item) => item.id === librarySelectedId) ??
+          (isFavoritesView ? state.selectedFavoriteItem : state.selectedLibraryItem),
+        playingTrack: state.playingTrack,
+        playbackSnapshot: state.playbackSnapshot
+      };
+    },
     handlers: {
       toggleFullscreenPresentation: () => videoActions.toggleFullscreenPresentation(),
       closeNowPlayingView: () => videoActions.closeNowPlayingView(),
@@ -615,7 +629,12 @@ export function createMainWindowRuntime(deps: MainWindowRuntimeDeps): MainWindow
         if (multiplayerController.activateTrack('queue', id)) return;
         return playbackCommands.activateQueueTrack(id);
       },
-      activateLibraryTrack: (id) => deps.activateLibraryPanelTrack(id),
+      activateLibraryTrack: (id) => {
+        // Flag-gated core rows (keyboard Enter) append and start through core;
+        // anything else keeps the App.svelte activation below.
+        if (tryCoreLibraryActivate(id)) return;
+        return deps.activateLibraryPanelTrack(id);
+      },
       togglePlayback: () => transport.togglePlayback(),
       toggleMute: () => transport.toggleMute(),
       selectAllTracks: (collection) =>

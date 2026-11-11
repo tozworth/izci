@@ -2,6 +2,23 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-first slice — keyboard Delete/Enter follow the effective feed (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte wiring only; zero new tests — the flag-off path resolves the identical refs, and every core target below is pinned by its own suite). This slice closes the round-10 gap it named: Delete passed empty legacy ids (early return before the core-routed mutators), and Enter resolved no selected track, so keyboard users were locked out of flag mode.
+
+- `main-window-runtime.ts` shortcut state now resolves against the shell-served panel props (live core rows/selection behind the flag, legacy fallback otherwise): selection ids plus first-selected queue/library items. Flag-off resolves the same refs as before by construction.
+- The shortcut library activator tries the catalog activation helper first (covers library/favorites Enter); queue Enter already reached the core-capable queue activation. Delete flows into the round-10 core-routed mutators with real ids.
+- Verified by typecheck plus the 74-test affected matrix (collections, playback, handlers, actions, shell, selection) with zero regressions; boundary gate holds.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- workspace-collections.test.ts playback-commands.test.ts playback-commands-core.test.ts main-window-handlers.test.ts workspace-actions.test.ts workspace-shell.test.ts main-window-selection.test.ts`: 7 files / 74 passed.
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- No `scripts/smoke-libzci-profile.mjs` change this round (keyboard headless sections await a build/Helium round — real key focus cannot be proven unit-only).
+
+Deliberate limits: no new unit tests (runtime has no harness; building one for two wiring lines is anti-sparing — the helpers they call are pinned, and the fallback refs are identical); up-next panel stays legacy-fed; details/lyrics content stays legacy-fed; core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-twentieth slice — Oda and keyboard Delete work in flag mode via core-routed mutators (tests-only, big slice)
 
 Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + shared mutators + one playback entry point + two Oda prop wires; legacy default feed untouched). This slice unblocks two flag-mode dead ends at once: Oda's queue remove/reorder and keyboard Delete now post through core instead of no-oping against the empty legacy stores.
