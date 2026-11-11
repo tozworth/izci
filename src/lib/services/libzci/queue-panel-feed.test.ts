@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toQueuePanelItems } from './queue-panel-feed';
+import { parseCoreOccurrenceIds, toQueuePanelItems } from './queue-panel-feed';
 import type { QueueSnapshotRow } from './queue-snapshot';
 
 function row(overrides: Partial<QueueSnapshotRow> = {}): QueueSnapshotRow {
@@ -57,5 +57,15 @@ describe('queue panel feed', () => {
     expect(toQueuePanelItems([])).toEqual([]);
     expect(toQueuePanelItems(null)).toEqual([]);
     expect(toQueuePanelItems(undefined)).toEqual([]);
+  });
+
+  it('parses fully core-driven selections for action routing', () => {
+    expect(parseCoreOccurrenceIds(['libzci-occurrence-2', 'libzci-occurrence-7'])).toEqual([2, 7]);
+    expect(parseCoreOccurrenceIds([])).toBeNull();
+    expect(parseCoreOccurrenceIds(null)).toBeNull();
+    expect(parseCoreOccurrenceIds(undefined)).toBeNull();
+    expect(parseCoreOccurrenceIds(['libzci-occurrence-2', 'legacy-9'])).toBeNull();
+    expect(parseCoreOccurrenceIds(['legacy-9'])).toBeNull();
+    expect(parseCoreOccurrenceIds(['libzci-occurrence-0'])).toBeNull();
   });
 });

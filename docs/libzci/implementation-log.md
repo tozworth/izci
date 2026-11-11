@@ -2,6 +2,25 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-second slice — main queue panel actions reach core (tests-only)
+
+Status: **implemented; unit matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice continues the A2f shell cutover with single-realm means: behind the flag, the main-window Queue tab context actions `randomize-queue`, `remove` and `play-next` now post through the flagged queue when every selected id is core-driven, instead of falling into the empty legacy queue.
+
+- `queue-panel-feed.ts` gains `parseCoreOccurrenceIds` (strict fully-core selection gate: mixed/legacy/empty pass through) with 1 test.
+- New `queue-panel-actions.ts` narrow dispatcher (`randomize-queue` shuffles over the live observation order, `remove` posts per occurrence in selection order, `play-next` posts one order-preserving batch; every other action passes through; no binding passes through; failures warn and stay handled) with 7 tests.
+- `main-window-handlers.ts` prefers the core dispatcher before the legacy collections path (send-to-chat and multiplayer/freeplay keep their existing order after the core gate) with 3 handler routing tests.
+- Battery: new `panel-queue-shuffle` (workspace Randomize preserves set+current) and `panel-queue-remove` (workspace Remove drops the non-current row, current holds) sections authored in `smoke:libzci-profile` (`node --check` clean) but **not run this round** per the tests-only constraint.
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- --exclude src/lib/services/multiplayer-server-integration.test.ts`: 349 files / 2,149 passed (incl. the 11 new panel-action tests: 1 feed gate + 7 dispatcher + 3 handler routing); full `npm test`: 349 passed + 1 failed suite (`multiplayer-server-integration.test.ts`, `server did not become healthy` in `beforeAll` — needs `go run ./cmd/izci-server`, unrelated to this slice, pre-existing environmental).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: every libzci seam tested, no legacy store imports).
+- `npm run quality:architecture`: exit 0.
+- `node --check scripts/smoke-libzci-profile.mjs`: clean.
+
+Deliberate limits: toolbar shuffle/repeat stay legacy (they already forward to core via the legacy-to-core settings bridge; direct core writes would dual-write); details/lyrics/copy/favorites/ratings/library/separate-subsongs stay legacy-bound until later slices; up-next panel and Library stay legacy-fed; selection/search/DnD stay legacy-bound (core ids already flow as strings). Core-to-legacy settings stays forward-only per the 195th-slice race.
+
 ## 2026-11-11: A2 two-hundred-first slice — main queue panel shows and plays the core queue
 
 Status: **implemented; full matrix + headless panel evidence passed**. No persistence-default, Rust, or generated-WASM change (Svelte seams only; legacy default feed untouched). This slice starts the A2f shell cutover with single-realm means: behind the flag, the main-window Queue tab renders the live core queue (part 1: read + activate) instead of the empty legacy queue, while selection/search/DnD/context actions stay legacy-bound until the actions slice follows.

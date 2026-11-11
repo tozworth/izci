@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writable } from 'svelte/store';
+import { tryCoreQueueContextAction } from './queue-panel-actions';
+import {
+  closeFlaggedBinding,
+  setFlaggedBinding,
+  type FlaggedBinding
+} from './flagged-binding';
+import type { CoreProfileObservation } from './profile-observation';
+import type { QueueSnapshotRow } from './queue-snapshot';
+
+const channels = vi.hoisted(() => ({
+  shuffle: vi.fn(async (_order: number[]) => []),
+  remove: vi.fn(async (_occurrence: number) => ({})),
+  nextBatch: vi.fn(async (_occurrences: number[]) => [])
+}));
+
+vi.mock('./flagged-queue', () => ({
+  shuffleFlaggedQueue: channels.shuffle,
+  removeFlaggedOccurrence: channels.remove,
+  queueFlaggedNextBatch: channels.nextBatch
+}));
+
+function row(occurrenceId: number): QueueSnapshotRow {
+  return {
+    occurrenceId,
+    title: `track-${occurrenceId}.mp3`,
+    displayPath: `track-${occurrenceId}.mp3`,
+    restorable: false,
+    source: null,
+    subsong: null,
+    isCurrent: false
+  };
+}
+
+function observe(rows: QueueSnapshotRow[]): void {
+  const observation: CoreProfileObservation = {
+    queue: {
+      revision: 7,
+      catalogRevision: 3,
+      rows,
+      currentId: null,
+      upNext: [],
+      positionSeconds: 0,
+      settings: null
+    },
+    catalog: null,
+    access: 'granted',
+    scan: { state: 'idle' as const, root: null, visited: 0, accepted: 0, ignored: 0, detail: '' }
+  };
+  setFlaggedBinding({ store: { observation: writable(observation) } } as unknown as FlaggedBinding);
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  closeFlaggedBinding('test teardown');
+});
+
+describe('core queue panel actions', () => {
+  it('routes randomize through the live observation order', () => {
+    observe([row(1), row(2), row(3)]);
+    expect(tryCoreQueueContextAction('randomize-queue', ['libzci-occurrence-2'])).toBe(true);
+    expect(channels.shuffle).toHaveBeenCalledTimes(1);
+    expect(channels.shuffle).toHaveBeenCalledWith([1, 2, 3]);
+  });
+
+  it('routes remove per occurrence in selection order', async () => {
+    observe([row(1), row(2), row(3)]);
+    expect(tryCoreQueueContextAction('remove', ['libzci-occurrence-3', 'libzci-occurrence-1'])).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channels.remove.mock.calls.map((call) => call[0])).toEqual([3, 1]);
+  });
+
+  it('routes play-next as one order-preserving batch', () => {
+    observe([row(1), row(2), row(3)]);
+    expect(tryCoreQueueContextAction('play-next', ['libzci-occurrence-2', 'libzci-occurrence-3'])).toBe(true);
+    expect(channels.nextBatch).toHaveBeenCalledTimes(1);
+    expect(channels.nextBatch).toHaveBeenCalledWith([2, 3]);
+  });
+
+  it('passes non-routed actions through to the legacy path', () => {
+    observe([row(1)]);
+    for (const actionId of ['track-details', 'track-lyrics', 'copy-filename', 'toggle-library', 'toggle-favorite', 'separate-subsongs', 'remove-favorite']) {
+      expect(tryCoreQueueContextAction(actionId, ['libzci-occurrence-1'])).toBe(false);
+    }
+    expect(channels.shuffle).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+    expect(channels.nextBatch).not.toHaveBeenCalled();
+  });
+
+  it('passes legacy, mixed and empty selections through', () => {
+    observe([row(1)]);
+    expect(tryCoreQueueContextAction('remove', ['legacy-9'])).toBe(false);
+    expect(tryCoreQueueContextAction('remove', ['libzci-occurrence-1', 'legacy-9'])).toBe(false);
+    expect(tryCoreQueueContextAction('remove', [])).toBe(false);
+    expect(tryCoreQueueContextAction('randomize-queue', ['legacy-9'])).toBe(false);
+    expect(channels.shuffle).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('passes everything through without a live binding', () => {
+    expect(tryCoreQueueContextAction('remove', ['libzci-occurrence-1'])).toBe(false);
+    expect(tryCoreQueueContextAction('randomize-queue', ['libzci-occurrence-1'])).toBe(false);
+    expect(channels.shuffle).not.toHaveBeenCalled();
+    expect(channels.remove).not.toHaveBeenCalled();
+  });
+
+  it('warns and stays handled when a post rejects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    observe([row(1)]);
+    channels.shuffle.mockRejectedValueOnce(new Error('owner unreachable'));
+    expect(tryCoreQueueContextAction('randomize-queue', ['libzci-occurrence-1'])).toBe(true);
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalled();
+  });
+});

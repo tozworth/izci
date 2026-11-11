@@ -507,6 +507,47 @@ async function main() {
       { timeout: 45000, polling: 1000 }
     );
     pass('core-advance-playing', `Live ${advancedLive} → ${await readLive()}`);
+    // Main queue panel actions (A2 shell cutover, part 2): randomizing
+    // from the workspace Queue tab shuffles the live core queue (set and
+    // current preserved, mirroring the inspector proof).
+    const panelShuffleBefore = await readQueueIds();
+    const panelShuffleCurrent = await options.evaluate(() => {
+      const h2s = [...document.querySelectorAll('h2')];
+      const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+      let node = q?.nextElementSibling;
+      while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+      if (!node) return -1;
+      const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+        el.textContent?.includes('(current)')
+      );
+      const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+      return match ? Number(match[1]) : -1;
+    });
+    await page.locator('[aria-label="Queue list"] li[data-track-id="libzci-occurrence-1"]').click({ button: 'right', timeout: 15000 });
+    await page.getByRole('menuitem', { name: 'Randomize' }).click({ timeout: 15000 });
+    await options.waitForTimeout(2000);
+    const panelShuffledIds = await readQueueIds();
+    const panelShuffledSorted = panelShuffleBefore.slice().sort((a, b) => a - b);
+    if (
+      panelShuffledIds.length !== panelShuffleBefore.length ||
+      !panelShuffledIds.slice().sort((a, b) => a - b).every((id, i) => id === panelShuffledSorted[i])
+    ) {
+      throw new Error('workspace Randomize lost occurrences');
+    }
+    const panelShuffledCurrent = await options.evaluate(() => {
+      const h2s = [...document.querySelectorAll('h2')];
+      const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+      let node = q?.nextElementSibling;
+      while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+      if (!node) return -1;
+      const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+        el.textContent?.includes('(current)')
+      );
+      const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+      return match ? Number(match[1]) : -1;
+    });
+    if (panelShuffledCurrent !== panelShuffleCurrent) throw new Error('workspace Randomize moved current');
+    pass('panel-queue-shuffle', 'workspace Randomize preserves set+current');
     // Core-driven transport pauses and resumes via the main PlayerControls
     // (facade covers libzci occurrences, not just the legacy queue).
     await page.getByRole('button', { name: 'Pause playback', exact: true }).click({ timeout: 15000 });
@@ -920,6 +961,47 @@ async function main() {
         throw new Error('preparation cleared the held transport error');
       }
       pass('prep-stability', `rapid Previous/Next/Previous converges at #${prepMid}, error holds`);
+
+      // Main queue panel removal (part 2): removing a non-current row from
+      // the workspace Queue tab drops it from the live core queue with the
+      // current marker held (removal of other content stays silent).
+      const panelRemoveIds = await readQueueIds();
+      const panelRemoveCurrent = await readFailedCurrent();
+      const panelRemoveTarget = panelRemoveIds.find((id) => id !== panelRemoveCurrent) ?? panelRemoveIds[0];
+      const panelRowsBefore = await page.locator('[aria-label="Queue list"] li[data-track-id]').count();
+      await page.locator(`[aria-label="Queue list"] li[data-track-id="libzci-occurrence-${panelRemoveTarget}"]`).click({ button: 'right', timeout: 15000 });
+      await page.getByRole('menuitem', { name: 'Remove' }).click({ timeout: 15000 });
+      await waitFn(
+        options,
+        (before) => {
+          const h2s = [...document.querySelectorAll('h2')];
+          const q = h2s.find((h) => h.textContent?.trim() === 'Queue console');
+          let node = q?.nextElementSibling;
+          while (node && node.tagName !== 'UL') node = node.nextElementSibling;
+          if (!node) return false;
+          const ids = [...node.querySelectorAll(':scope > li')]
+            .map((li) => /#(\d+)/.exec(li.textContent ?? ''))
+            .filter(Boolean)
+            .map((m) => Number(m[1]));
+          const li = [...node.querySelectorAll(':scope > li')].find((el) =>
+            el.textContent?.includes('(current)')
+          );
+          const match = li ? /#(\d+)/.exec(li.textContent ?? '') : null;
+          return (
+            ids.length === before.ids.length - 1 &&
+            !ids.includes(before.target) &&
+            match !== null &&
+            Number(match[1]) === before.current
+          );
+        },
+        { ids: panelRemoveIds, current: panelRemoveCurrent, target: panelRemoveTarget }
+      );
+      await waitFn(
+        page,
+        (before) => document.querySelectorAll('[aria-label="Queue list"] li[data-track-id]').length === before - 1,
+        panelRowsBefore
+      );
+      pass('panel-queue-remove', `workspace Remove drops #${panelRemoveTarget}, current holds`);
     } finally {
       if (garbagePath) rmSync(garbagePath, { force: true });
       if (garbagePath2) rmSync(garbagePath2, { force: true });

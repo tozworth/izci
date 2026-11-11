@@ -21,6 +21,7 @@ import type {
   WorkspaceCollection
 } from '$lib/types';
 import type { MultiplayerCollection } from '$lib/services/multiplayer-protocol';
+import { tryCoreQueueContextAction } from '$lib/services/libzci/queue-panel-actions';
 
 interface MainWindowPanelHandlerDeps {
   getIsMultiplayerClient(): boolean;
@@ -106,6 +107,9 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
       }
     },
     contextAction: (event) => {
+      // Flag-gated core rows act through core (see `queue-panel-actions.ts`);
+      // everything else keeps the legacy collections path below.
+      if (tryCoreQueueContextAction(event.detail.actionId, event.detail.ids)) return;
       if (event.detail.actionId === 'send-to-chat') {
         deps.sendTrackToChat('queue', event.detail.ids[0] ?? '');
         return;

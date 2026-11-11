@@ -1,5 +1,5 @@
 import { inferExtension, inferKind } from '$lib/utils/files';
-import { CORE_DRIVEN_TRACK_ID_PREFIX } from './queue-track-adapter';
+import { CORE_DRIVEN_TRACK_ID_PREFIX, parseCoreDrivenTrackId } from './queue-track-adapter';
 import type { QueueSnapshotRow } from './queue-snapshot';
 import type { TrackItem, TrackKind } from '$lib/types';
 
@@ -39,4 +39,21 @@ export function toQueuePanelItems(rows: QueueSnapshotRow[] | null | undefined): 
     }
     return item;
   });
+}
+
+/**
+ * Parse panel-selected ids back to queue occurrences for action routing.
+ * Returns the occurrences in selection order, or `null` unless every id is
+ * core-driven and at least one is present (mixed/legacy/empty selections
+ * stay on the legacy path).
+ */
+export function parseCoreOccurrenceIds(ids: string[] | null | undefined): number[] | null {
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  const occurrences: number[] = [];
+  for (const id of ids) {
+    const occurrence = parseCoreDrivenTrackId(id);
+    if (occurrence === null) return null;
+    occurrences.push(occurrence);
+  }
+  return occurrences;
 }
