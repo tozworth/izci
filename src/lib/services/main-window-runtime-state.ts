@@ -175,6 +175,7 @@ export function createMainWindowRuntimeState(): {
       workspaceTabs: [],
       queuePanelProps: null as never,
       libraryPanelProps: null as never,
+      upNextItems: null,
       queueJumpRequest: null,
       libraryGroupRequest: null
     },

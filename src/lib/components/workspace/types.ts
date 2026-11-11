@@ -63,6 +63,7 @@ export interface UpNextPanelProps {
 export interface UpNextPanelHandlers {
   activate: (event: CustomEvent<string>) => void;
   contextAction: (event: CustomEvent<{ actionId: string; ids: string[] }>) => void;
+  clear: () => void;
 }
 
 export interface WorkspacePanelHandlers {

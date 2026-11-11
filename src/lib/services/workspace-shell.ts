@@ -50,6 +50,7 @@ import {
   onFlaggedBindingChange
 } from '$lib/services/libzci/flagged-binding';
 import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
+import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
 import { toLibraryPanelItems, toFavoritesPanelItems } from '$lib/services/libzci/library-panel-feed';
 
 type TrackCollectionStore = typeof queueStore;
@@ -111,6 +112,7 @@ export interface WorkspaceShellState {
   workspaceTabs: WorkspaceTabDefinition[];
   queuePanelProps: WorkspacePanelProps;
   libraryPanelProps: WorkspacePanelProps;
+  upNextItems: TrackItem[] | null;
   queueJumpRequest: WorkspaceJumpRequest | null;
   libraryGroupRequest: WorkspaceLibraryGroupRequest | null;
 }
@@ -416,7 +418,8 @@ function createInitialState(
     queueJumpRequest: null,
     libraryGroupRequest: null,
     queuePanelProps: createQueuePanelProps(getQueueContextActions),
-    libraryPanelProps: createLibraryPanelProps(getLibraryContextActions)
+    libraryPanelProps: createLibraryPanelProps(getLibraryContextActions),
+    upNextItems: null
   };
 }
 
@@ -434,6 +437,7 @@ export function createWorkspaceShellController({
   // render core rows instead of the legacy collections. Multiplayer clients keep
   // their remote feed through the `readOnly` gate below.
   let coreQueueItems: TrackItem[] | null = null;
+  let coreUpNextItems: TrackItem[] | null = null;
   let coreLibraryItems: TrackItem[] | null = null;
   let coreFavoriteItems: TrackItem[] | null = null;
   // Flag-gated core selection (A2 shell cutover, part 3: selection). Legacy
@@ -651,7 +655,8 @@ export function createWorkspaceShellController({
         libraryGroupRequest: state.libraryGroupRequest,
         readOnly: lastInputs.readOnly,
         getContextMenuActions: getLibraryContextActions
-      }
+      },
+      upNextItems: lastInputs.readOnly || coreUpNextItems === null ? null : coreUpNextItems
     };
     publishState();
   }
@@ -676,10 +681,11 @@ export function createWorkspaceShellController({
     }
     const store = getFlaggedProfileStore();
     if (!store) {
-      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null) {
+      if (coreQueueItems !== null || coreLibraryItems !== null || coreFavoriteItems !== null || coreUpNextItems !== null) {
         coreQueueItems = null;
         coreLibraryItems = null;
         coreFavoriteItems = null;
+        coreUpNextItems = null;
         coreQueueSelection = { ...emptySelection };
         coreLibrarySelection = { ...emptySelection };
         coreFavoritesSelection = { ...emptySelection };
@@ -692,6 +698,7 @@ export function createWorkspaceShellController({
       // lands (an empty core queue/library maps to empty items, never legacy).
       const next = observation.queue ? toQueuePanelItems(observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreQueueItems = next;
+      coreUpNextItems = observation.queue ? toUpNextPanelItems(observation.queue.upNext, observation.queue.rows, observation.catalog?.rows ?? null) : null;
       coreLibraryItems = observation.catalog ? toLibraryPanelItems(observation.catalog.rows) : null;
       coreFavoriteItems = observation.catalog ? toFavoritesPanelItems(observation.catalog.rows) : null;
       recomputeDerivedState();

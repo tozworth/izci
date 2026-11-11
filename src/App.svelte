@@ -509,7 +509,7 @@
   $: if (!isMultiplayerClient && queueItems.length > 0) {
     upNext.prune(queueItems.map((item) => item.id));
   }
-  $: upNextDisplayItems = $view.upNextEntries
+  $: upNextDisplayItems = $workspaceShellStore.upNextItems ?? $view.upNextEntries
     .flatMap((entry) => {
       const item = queueItems.find((candidate) => candidate.id === entry.id);
       return item ? [item] : [];

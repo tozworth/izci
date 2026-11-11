@@ -51,6 +51,7 @@
       getContextMenuActions={content.upNextPanelProps.getContextMenuActions}
       on:activate={content.upNextPanelHandlers.activate}
       on:contextAction={content.upNextPanelHandlers.contextAction}
+      on:clear={content.upNextPanelHandlers.clear}
     />
   </div>
 {:else if tab === 'library'}

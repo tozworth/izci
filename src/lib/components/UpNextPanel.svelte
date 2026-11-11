@@ -7,7 +7,6 @@
     MIN_UP_NEXT_PANEL_HEIGHT_PX,
     upNextPanelSettings
   } from '$lib/stores/up-next-panel-settings';
-  import { upNext } from '$lib/stores/up-next';
   import type { MenuActionItem, TrackItem } from '$lib/types';
   import TrackRow from '$lib/components/track-list-panel/TrackRow.svelte';
   import MenuSurface from '$lib/components/MenuSurface.svelte';
@@ -24,6 +23,7 @@
   const dispatch = createEventDispatcher<{
     activate: string;
     contextAction: { actionId: string; ids: string[] };
+    clear: void;
   }>();
 
   let contextMenu: TrackListPanelContextMenu | null = null;
@@ -147,7 +147,7 @@
   }
 
   function handleClearQueue(): void {
-    upNext.clear();
+    dispatch('clear');
   }
 
   function getContextMenuActionLabel(action: MenuActionItem): string {

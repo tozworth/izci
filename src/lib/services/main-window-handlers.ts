@@ -22,6 +22,7 @@ import type {
 } from '$lib/types';
 import type { MultiplayerCollection } from '$lib/services/multiplayer-protocol';
 import { tryCoreQueueContextAction } from '$lib/services/libzci/queue-panel-actions';
+import { tryCoreUpNextActivate, tryCoreUpNextClear, tryCoreUpNextContextAction } from '$lib/services/libzci/upnext-panel-actions';
 import { tryCoreLibraryActivate, tryCoreLibraryContextAction } from '$lib/services/libzci/library-panel-actions';
 import { tryCoreFavoritesContextAction } from '$lib/services/libzci/favorites-panel-actions';
 
@@ -67,6 +68,7 @@ interface MainWindowPanelHandlerDeps {
   };
   upNext: {
     remove(ids: string[]): void;
+    clear(): void;
   };
   playbackCommands: {
     activateQueueTrack(id: string): Promise<void>;
@@ -181,6 +183,7 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
   const upNextPanelHandlers: UpNextPanelHandlers = {
     activate: (event) => {
       if (deps.getIsFreeplayClient() || deps.getIsMultiplayerClient()) return;
+      if (tryCoreUpNextActivate(event.detail)) return;
       deps.upNext.remove([event.detail]);
       void deps.playbackCommands.activateQueueTrack(event.detail);
     },
@@ -190,7 +193,14 @@ export function createMainWindowPanelHandlers(deps: MainWindowPanelHandlerDeps):
         return;
       }
       if (deps.getIsFreeplayClient() || deps.getIsMultiplayerClient()) return;
+      if (tryCoreUpNextContextAction(event.detail.actionId, event.detail.ids)) return;
+      if (tryCoreQueueContextAction(event.detail.actionId, event.detail.ids)) return;
       deps.workspaceCollections.handleUpNextContextAction(event.detail.actionId, event.detail.ids);
+    },
+    clear: () => {
+      if (deps.getIsFreeplayClient() || deps.getIsMultiplayerClient()) return;
+      if (tryCoreUpNextClear()) return;
+      deps.upNext.clear();
     }
   };
 

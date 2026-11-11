@@ -2,6 +2,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createMainWindowPanelHandlers } from './main-window-handlers';
 
 const coreRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
+const upnextRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
+const upnextClearRoute = vi.hoisted(() => vi.fn(() => false));
+const upnextActivateRoute = vi.hoisted(() => vi.fn((_id: string) => false));
 const libraryRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
 const favoritesRoute = vi.hoisted(() => vi.fn((_actionId: string, _ids: string[]) => false));
 
@@ -15,6 +18,12 @@ vi.mock('$lib/services/libzci/library-panel-actions', () => ({
 
 vi.mock('$lib/services/libzci/favorites-panel-actions', () => ({
   tryCoreFavoritesContextAction: favoritesRoute
+}));
+
+vi.mock('$lib/services/libzci/upnext-panel-actions', () => ({
+  tryCoreUpNextContextAction: upnextRoute,
+  tryCoreUpNextClear: upnextClearRoute,
+  tryCoreUpNextActivate: upnextActivateRoute
 }));
 
 function deps(overrides: Record<string, unknown> = {}) {
@@ -40,7 +49,7 @@ function deps(overrides: Record<string, unknown> = {}) {
     multiplayerController: { activateTrack: () => false },
     sendTrackToChat: vi.fn(),
     freeplayActions: { handleQueueContextAction: vi.fn(), handleLibraryContextAction: vi.fn() },
-    upNext: { remove: vi.fn() },
+    upNext: { remove: vi.fn(), clear: vi.fn() },
     playbackCommands: { activateQueueTrack: vi.fn() },
     activateLibraryPanelTrack: vi.fn(),
     transport: { toggleQueueShuffle: vi.fn(), cycleQueueRepeat: vi.fn() },
@@ -51,6 +60,12 @@ function deps(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   coreRoute.mockReset();
   coreRoute.mockReturnValue(false);
+  upnextRoute.mockReset();
+  upnextRoute.mockReturnValue(false);
+  upnextClearRoute.mockReset();
+  upnextClearRoute.mockReturnValue(false);
+  upnextActivateRoute.mockReset();
+  upnextActivateRoute.mockReturnValue(false);
   libraryRoute.mockReset();
   libraryRoute.mockReturnValue(false);
   favoritesRoute.mockReset();
@@ -145,5 +160,48 @@ describe('main window favorites context routing', () => {
     expect(libraryRoute).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
     expect(favoritesRoute).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
     expect(d.workspaceCollections.handleFavoriteContextAction).toHaveBeenCalledWith('remove-favorite', ['legacy-9']);
+  });
+});
+
+describe('main window up-next routing', () => {
+  it('prefers core for remove-from-up-next, then falls back to the queue dispatcher', () => {
+    upnextRoute.mockReturnValue(true);
+    const d = deps();
+    const { upNextPanelHandlers } = createMainWindowPanelHandlers(d);
+    upNextPanelHandlers.contextAction({ detail: { actionId: 'remove-from-up-next', ids: ['libzci-occurrence-1'] } } as never);
+    expect(upnextRoute).toHaveBeenCalledWith('remove-from-up-next', ['libzci-occurrence-1']);
+    expect(coreRoute).not.toHaveBeenCalled();
+    expect(d.workspaceCollections.handleUpNextContextAction).not.toHaveBeenCalled();
+  });
+
+  it('routes other up-next row actions through the queue dispatcher before legacy', () => {
+    const d = deps();
+    const { upNextPanelHandlers } = createMainWindowPanelHandlers(d);
+    upNextPanelHandlers.contextAction({ detail: { actionId: 'toggle-favorite', ids: ['libzci-occurrence-1'] } } as never);
+    expect(upnextRoute).toHaveBeenCalledWith('toggle-favorite', ['libzci-occurrence-1']);
+    expect(coreRoute).toHaveBeenCalledWith('toggle-favorite', ['libzci-occurrence-1']);
+    expect(d.workspaceCollections.handleUpNextContextAction).toHaveBeenCalledWith('toggle-favorite', ['libzci-occurrence-1']);
+  });
+
+  it('clears core first, falling back to the legacy store', () => {
+    upnextClearRoute.mockReturnValue(true);
+    const claimed = deps();
+    createMainWindowPanelHandlers(claimed).upNextPanelHandlers.clear();
+    expect(upnextClearRoute).toHaveBeenCalledTimes(1);
+    expect(claimed.upNext.clear).not.toHaveBeenCalled();
+    upnextClearRoute.mockReturnValue(false);
+    const legacy = deps();
+    createMainWindowPanelHandlers(legacy).upNextPanelHandlers.clear();
+    expect(legacy.upNext.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('activates core rows without touching the legacy up-next list', () => {
+    upnextActivateRoute.mockReturnValue(true);
+    const d = deps();
+    const { upNextPanelHandlers } = createMainWindowPanelHandlers(d);
+    upNextPanelHandlers.activate({ detail: 'libzci-occurrence-2' } as never);
+    expect(upnextActivateRoute).toHaveBeenCalledWith('libzci-occurrence-2');
+    expect(d.upNext.remove).not.toHaveBeenCalled();
+    expect(d.playbackCommands.activateQueueTrack).not.toHaveBeenCalled();
   });
 });

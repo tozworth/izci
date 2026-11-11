@@ -2,6 +2,24 @@
 
 Pre-monster-phase history (everything up to the 2026-11-10 verification / headed-Helium acceptance run, including A2 slices 1-119, the MVP rescope, M3/M2/M1, recovery, and Phase 0-2) now lives in [implementation-log-pre-monster-phase.md](../../archive/libzci/implementation-log-pre-monster-phase.md). This file keeps the A2 monster-phase continuation (120th slice onward).
 
+## 2026-11-11: A2 two-hundred-twenty-fifth slice — Up Next panel shows the core queued order and acts through core (tests-only, big slice)
+
+Status: **implemented; targeted matrix passed, build/headless pending (tests-only round)**. No persistence-default, Rust, or generated-WASM change (Svelte seams + two new libzci seams + panel/handler/shell wiring; legacy default feed untouched). This slice closes the most visible flag-mode breakage left after the panel read/action cutover: Up Next was always empty behind the flag (legacy up-next store resolved against legacy queue ids), and its remove/clear/activate touched only legacy state.
+
+- New `upnext-panel-feed.ts` (`toUpNextPanelItems`): maps the live core `upNext` occurrence order to display items through the queue panel mapping (stable occurrence ids, durations joined from the catalog), dropping queued ids with no live row; 2 feed tests.
+- New `upnext-panel-actions.ts`: `tryCoreUpNextContextAction` (single `remove-from-up-next` via clear + re-add of the surviving live order — core has no single-remove), `tryCoreUpNextClear` (`clear_up_next`), `tryCoreUpNextActivate` (drop from the queued list when present, then play); other up-next row actions (favorite/rate/copy) route via the existing queue dispatcher tried next by the handler; 4 action tests.
+- `workspace-shell.ts` owns `upNextItems` (null when the flag is off/readOnly/unpublished, else the core order); `App.svelte` prefers it over the legacy resolution.
+- `UpNextPanel.svelte` dispatches `clear` instead of touching the legacy store (presentation only); `WorkspaceTabContent` forwards it; `main-window-handlers.ts` tries core activate/context/clear first, then the queue dispatcher, then legacy.
+- 4 new handler routing tests (core-first remove, queue-dispatcher fall-through, core-first clear + legacy fallback, core activate without legacy touch).
+
+Evidence on Windows x64 (tests-only, no build, no Helium):
+
+- `npm run check`: 0 errors, 0 warnings.
+- `npm test -- upnext-panel-feed upnext-panel-actions main-window-handlers workspace-shell workspace-shell-library workspace-shell-favorites`: 6 files / 59 passed (incl. the 10 new tests).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds: new seams tested, no legacy-store imports).
+
+Deliberate limits: up-next selection stays panel-local (no core selection wiring); presentational actions (details/lyrics/navigation) stay legacy-bound for core rows; images never queue; queue `toggle-library`/`separate-subsongs` stay legacy-bound; toolbar shuffle/repeat stay legacy-forwarded; core-to-legacy settings stays forward-only per the 195th-slice race; headless proof (panel shows core order, remove/clear/activate) awaits a build/Helium round.
+
 ## 2026-11-11: A2 smoke-battery timing fix — pause before shuffle, full green re-run (scripts only)
 
 Status: **implemented; full matrix + SMOKE PASS (no product change)**. No persistence-default, Rust, generated-WASM, or Svelte change (scripts + log only). Fixes the deterministic `transport-pause` failure from the big session above: the 2 s post-shuffle wait crossed Ended on the 2.5 s `lyrics` fixtures, flipping Pause back to Play before the click.
