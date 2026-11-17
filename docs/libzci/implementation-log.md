@@ -4587,3 +4587,21 @@ Evidence (tests only, no build/Helium per round goal):
 - `npm run test:quality-tools`: 11 passed (boundary gate holds).
 - `npm run check`: 0 errors, 0 warnings.
 
+## 2026-11-17: A2 read-path composition proof — 1205-track refresh into panels
+
+Status: **implemented; check + full matrix green**. No product change
+(one test file); pins the round-1/3/5 slices composing end to end.
+
+- The paged refresh, facade revision guard, and panel feeds were each
+  unit-tested, but nothing proved a large library lands whole: a stubbed
+  owner answers three 500-row pages for a 1205-track collection and the
+  test asserts pinned revisions/offsets, one merged facade push, and
+  1205 render-ready library items (stable ids, genre/year/track/size/
+  mtime/bitrate richness) plus the matching favorites subset.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Full `npm test`: 358 files / 2349 passed (new composition test).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run check`: 0 errors, 0 warnings.
+
