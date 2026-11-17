@@ -26,7 +26,7 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Checkout
 
 - Workspace: `C:\Users\Toz\Projects\izci`, branch `libzci-codex`.
-- Implementation commit: `0490e019` (`Fix smoke-battery workspace dblclick background throttling (A2)`); prior `8aa3ffed` matched file loadouts across realms plus `46eae91a` scan cancel, all after `c1a5cc0a` scan pill.
+- Implementation commit: `177589d2` (`Chunk oversized catalog adds past the 256 cap (A2)`); since `0490e019`, six tests-only slices landed with full-matrix green and no builds/Helium: catalog richness to panel feeds (`dc542194`: genre/year/track/disc/size through snapshot→library/queue feeds), superseded legacy module/Hively transports deleted (`363a1572`), core file versions completed with a path+size loadout tier (`5e8f3b48`: mtime through feeds), `check` gate repaired after restoring the missing declared sqlite-wasm dep (`ab0f69ec`), paged library refresh past 500 rows (`406d72e8`), chunked catalog adds (`177589d2`). See the [log](implementation-log.md) for evidence.
 - Worktree: clean. No task-owned preview, browser, Cargo, or audio process
   should remain running (the pre-existing `:5199` preview + throwaway Helium
   window from the earlier manual run are not task-owned).
@@ -134,7 +134,10 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Next (do in this order)
 
 1. **Evidence the live worker (A2c foundation).** Content reads (lyrics/artwork/thumbnails/queue facts), shell chrome, picker files/folders, and scan progress are now wired main-realm through the flagged worker (see Last evidence). Remaining headed items: a picker-granted folder run with a real user gesture (no headless path for the native picker dialog), plus headless proof for the 233rd–242nd slices (blocked on the Rust snapshot OOB fix).
-   Log commands + results; headed proof gates the default flip.
+   Log commands + results; headed proof gates the default flip. Svelte-side
+   verification is green without builds/Helium (`npm run check` 0/0 after
+   the sqlite-wasm restore, full `npm test` 357 files green, quality-tools
+   11/11): the next session can go straight to headed/Helium work.
 
 
 
@@ -153,8 +156,11 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 4. **Wire details and counts (A2d).** Main-realm reads now cover lyrics/artwork/thumbnails/queue facts plus scan progress display (see Last evidence);
    remaining: rendition jobs + cache + viewer, play-count sync from engine
    observations, groups/bookmark execution, image navigation, panel drop plus
-   Options folder routing, scan cancel/rescan surfaces, and wire publication
-   for sizes/bitrates/genre/source_revision.
+   Options folder routing, scan cancel/rescan surfaces, and Rust-side
+   metadata richness (Svelte wire publication is closed: snapshot rows carry
+   genre/year/track/disc/source_revision plus parsed size/mtime, feeds
+   estimate bitrate and surface real file versions, loadout file keys match
+   exactly — only Rust `Metadata` size/bitrate fields remain open).
 
 
 5. **Close gapless + loadouts + settings (A2e).** Prepared/next-source overlap,
