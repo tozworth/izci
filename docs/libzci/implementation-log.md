@@ -4560,3 +4560,30 @@ Evidence (tests only, no build/Helium per round goal):
 - `npm run test:quality-tools`: 11 passed (boundary gate holds).
 - `npm run check`: 0 errors, 0 warnings.
 
+## 2026-11-17: A2 chunked catalog adds — oversized drops no longer die on the 256 cap
+
+Status: **implemented; check + full matrix green**. No worker, transport,
+Rust, or default-behavior change (upload-side batching only; the `add_files`
+channel and core `add` batch bounds are untouched).
+
+- `addFlaggedFiles` posted every picker/drag-drop/file-association selection
+  as one `add_files` request, and both document and worker validation cap
+  requests at 256 files — so any 257+ file selection failed whole instead
+  of adding anything (fire-and-forget warn on picker drops, transport
+  error on launches).
+- `flagged-catalog-add.ts` now splits uploads into 256-capped sequential
+  requests with one merged outcome (concatenated media, latest revision,
+  OR-ed duplicate flag); a cap-less `validateAddFilesUpload` pre-check
+  (`add-files-request.ts`, sharing `validateAddFilesRequest` messages)
+  fails invalid uploads before the first post instead of half-adding.
+  Callers (picker/drag-drop, launches, inspector) and the worker contract
+  are unchanged.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Full `npm test`: 357 files / 2348 passed (new: 257-file split into
+  256+1 with merged media/revision, exact-256 single post, parallel
+  handle slicing, fail-fast before any post).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run check`: 0 errors, 0 warnings.
+

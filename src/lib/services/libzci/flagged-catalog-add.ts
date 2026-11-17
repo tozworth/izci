@@ -1,4 +1,5 @@
 import { getFlaggedProfileStore } from './flagged-binding';
+import { ADD_FILES_MAX_FILES, validateAddFilesUpload } from './add-files-request';
 import type { CoreCatalogOutcome } from './owner-client';
 
 /**
@@ -12,9 +13,13 @@ import type { CoreCatalogOutcome } from './owner-client';
  *
  * - `addFlaggedFiles` posts picked `File` objects (plus parallel picker
  *   file handles when present, else ephemeral sources) through the
- *   `add_files` owner channel; the worker probes, normalizes, stages, and
- *   issues the core `add` command, then files ephemeral sources for
- *   restores and completes handle capabilities.
+ *   `add_files` owner channel in 256-capped sequential requests; the
+ *   worker probes, normalizes, stages, and issues the core `add` command,
+ *   then files ephemeral sources for restores and completes handle
+ *   capabilities. Oversized drops split with one merged outcome (a bad
+ *   file anywhere fails the whole upload before the first post), so
+ *   large picker/drag-drop/file-association selections no longer die on
+ *   the per-request file cap.
  *
  * Validation throws before anything posts; results stay caller-local while
  * snapshots update the shared observation for all subscribers. Callers reset
@@ -35,5 +40,19 @@ export async function addFlaggedFiles(
   verifyUnknown = true
 ): Promise<CoreCatalogOutcome> {
   const store = requireStore();
-  return store.client.addFiles(files, handles, verifyUnknown);
+  // Fail fast on the whole upload: a bad file at index 300 must not
+  // half-add the first 256 before the channel rejects the rest.
+  validateAddFilesUpload(files, handles, verifyUnknown);
+  const outcomes: CoreCatalogOutcome[] = [];
+  for (let offset = 0; offset < files.length; offset += ADD_FILES_MAX_FILES) {
+    const chunk = files.slice(offset, offset + ADD_FILES_MAX_FILES);
+    const chunkHandles = handles.length === 0 ? [] : handles.slice(offset, offset + ADD_FILES_MAX_FILES);
+    outcomes.push(await store.client.addFiles(chunk, chunkHandles, verifyUnknown));
+  }
+  const last = outcomes[outcomes.length - 1]!;
+  return {
+    ...last,
+    duplicate: outcomes.some((outcome) => outcome.duplicate),
+    media: outcomes.flatMap((outcome) => outcome.media)
+  };
 }

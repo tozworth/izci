@@ -64,23 +64,35 @@ export function validateFileHandle(handle: unknown): void {
 
 /** Validate one `add_files` upload before it reaches the channel. */
 export function validateAddFilesRequest(input: CoreAddFilesRequest): void {
-  if (!Array.isArray(input.files) || input.files.length === 0 || input.files.length > ADD_FILES_MAX_FILES) {
+  validateAddFilesUpload(input.files, input.handles, input.verifyUnknown);
+  if (input.files.length > ADD_FILES_MAX_FILES) {
     throw new Error(`Invalid add_files files: expected 1..${ADD_FILES_MAX_FILES} files`);
   }
-  for (const file of input.files) {
+  validateQueueRequestId(input.request);
+}
+
+/**
+ * Validate an `add_files` file set without the per-request file cap, so
+ * multi-request uploads fail fast before the first post instead of
+ * half-adding. Message shapes mirror `validateAddFilesRequest`.
+ */
+export function validateAddFilesUpload(files: File[], handles: unknown[], verifyUnknown: boolean): void {
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new Error(`Invalid add_files files: expected 1..${ADD_FILES_MAX_FILES} files`);
+  }
+  for (const file of files) {
     if (!isFile(file)) throw new Error('Invalid add_files file: expected a genuine File');
-    if (file.size > ADD_FILES_MAX_FILE_BYTES) {
-      throw new Error(`Invalid add_files file size: ${file.name} exceeds 1 GiB`);
+    if ((file as File).size > ADD_FILES_MAX_FILE_BYTES) {
+      throw new Error(`Invalid add_files file size: ${(file as File).name} exceeds 1 GiB`);
     }
   }
-  if (!Array.isArray(input.handles) || (input.handles.length !== 0 && input.handles.length !== input.files.length)) {
+  if (!Array.isArray(handles) || (handles.length !== 0 && handles.length !== files.length)) {
     throw new Error('Invalid add_files handles: expected empty or one per file');
   }
-  for (const handle of input.handles) validateFileHandle(handle);
-  if (typeof input.verifyUnknown !== 'boolean') {
+  for (const handle of handles) validateFileHandle(handle);
+  if (typeof verifyUnknown !== 'boolean') {
     throw new Error('Invalid add_files verifyUnknown: expected boolean');
   }
-  validateQueueRequestId(input.request);
 }
 
 /** Build a validated `add_files` upload (handles kept, request kept). */
