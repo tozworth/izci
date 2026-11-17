@@ -16,8 +16,8 @@ import type { CoreScanObservation } from '$lib/services/libzci/scan-observation'
 import type { TrackItem, WorkspaceTabFocusMode } from '$lib/types';
 
 const shellMocks = vi.hoisted(() => ({
-  queryCatalog: vi.fn(
-    async (_query: unknown): Promise<{ revision: number; total: number; rows: CatalogSnapshotRow[] }> => ({
+  queryCatalogAll: vi.fn(
+    async (_query: unknown, _revision: unknown): Promise<{ revision: number; total: number; rows: CatalogSnapshotRow[] }> => ({
       revision: 0,
       total: 0,
       rows: []
@@ -27,7 +27,7 @@ const shellMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./libzci/flagged-observation', () => ({
-  queryFlaggedCatalog: shellMocks.queryCatalog
+  queryFlaggedCatalogAll: shellMocks.queryCatalogAll
 }));
 
 vi.mock('./libzci/flagged-scan', () => ({
@@ -896,8 +896,8 @@ describe('Flag-gated core catalog refresh', () => {
     const shell = createShell();
     try {
       syncShell(shell);
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
-      expect(shellMocks.queryCatalog.mock.calls[0]?.[0]).toEqual({
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll.mock.calls[0]?.[0]).toEqual({
         collection: 'library',
         search: '',
         sort: 'title',
@@ -905,6 +905,8 @@ describe('Flag-gated core catalog refresh', () => {
         offset: 0,
         limit: 500
       });
+      // The read pins the revision it was issued for.
+      expect(shellMocks.queryCatalogAll.mock.calls[0]?.[1]).toBe(7);
     } finally {
       shell.destroy();
     }
@@ -915,10 +917,10 @@ describe('Flag-gated core catalog refresh', () => {
     const shell = createShell();
     try {
       syncShell(shell);
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
       store.observation.set(observation(7, null));
       store.observation.set(observation(7, null));
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
     } finally {
       shell.destroy();
     }
@@ -929,9 +931,9 @@ describe('Flag-gated core catalog refresh', () => {
     const shell = createShell();
     try {
       syncShell(shell);
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
       store.observation.set(observation(8, null));
-      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(2));
     } finally {
       shell.destroy();
     }
@@ -939,7 +941,7 @@ describe('Flag-gated core catalog refresh', () => {
 
   it('converges the feed once the page lands', async () => {
     const store = bind(7, null);
-    shellMocks.queryCatalog.mockImplementationOnce(async () => {
+    shellMocks.queryCatalogAll.mockImplementationOnce(async () => {
       const page = { revision: 7, total: 1, rows: [catalogMedia(1, 'key-1')] };
       store.observation.set({
         queue: {
@@ -965,7 +967,7 @@ describe('Flag-gated core catalog refresh', () => {
           'libzci-media-1'
         ]);
       });
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
     } finally {
       shell.destroy();
     }
@@ -976,7 +978,7 @@ describe('Flag-gated core catalog refresh', () => {
     const shell = createShell();
     try {
       syncShell(shell);
-      expect(shellMocks.queryCatalog).not.toHaveBeenCalled();
+      expect(shellMocks.queryCatalogAll).not.toHaveBeenCalled();
     } finally {
       shell.destroy();
     }
@@ -984,7 +986,7 @@ describe('Flag-gated core catalog refresh', () => {
     const unbound = createShell();
     try {
       syncShell(unbound);
-      expect(shellMocks.queryCatalog).not.toHaveBeenCalled();
+      expect(shellMocks.queryCatalogAll).not.toHaveBeenCalled();
     } finally {
       unbound.destroy();
     }
@@ -994,10 +996,10 @@ describe('Flag-gated core catalog refresh', () => {
     const readonlyShell = createShell();
     try {
       syncShell(readonlyShell, true);
-      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1));
       store.observation.set(observation(8, null));
       await new Promise((resolve) => setTimeout(resolve, 25));
-      expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1);
+      expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1);
     } finally {
       readonlyShell.destroy();
     }
@@ -1006,14 +1008,14 @@ describe('Flag-gated core catalog refresh', () => {
   it('warns and retries on the next revision after a failure', async () => {
     const { logWarning } = await import('$lib/services/logging');
     const store = bind(7, null);
-    shellMocks.queryCatalog.mockRejectedValueOnce(new Error('owner unreachable'));
+    shellMocks.queryCatalogAll.mockRejectedValueOnce(new Error('owner unreachable'));
     const shell = createShell();
     try {
       syncShell(shell);
-      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(1));
       expect(logWarning).toHaveBeenCalledWith('library', 'Core catalog refresh failed', expect.anything());
       store.observation.set(observation(8, null));
-      await vi.waitFor(() => expect(shellMocks.queryCatalog).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(shellMocks.queryCatalogAll).toHaveBeenCalledTimes(2));
     } finally {
       shell.destroy();
     }

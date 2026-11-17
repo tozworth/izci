@@ -6,7 +6,8 @@ import {
   closeFlaggedBinding,
   getFlaggedProfileStore,
   onFlaggedBindingChange,
-  setFlaggedBinding
+  setFlaggedBinding,
+  type FlaggedBinding
 } from './flagged-binding';
 import {
   flaggedBindingRole,
@@ -14,6 +15,7 @@ import {
   idleFlaggedObservation,
   isFlaggedProfileLive,
   queryFlaggedCatalog,
+  queryFlaggedCatalogAll,
   queryFlaggedRoots,
   type FlaggedBindingRole
 } from './flagged-observation';
@@ -459,5 +461,28 @@ describe('flagged profile observation facade', () => {
 
     closeFlaggedBinding('test done');
     binding.close();
+  });
+
+  it('rejects catalog-all reads while the flag is off', async () => {
+    await expect(
+      queryFlaggedCatalogAll({ collection: 'library', search: '', sort: 'title', descending: false, offset: 0, limit: 5 }, 7)
+    ).rejects.toThrow('?libzci-profile=1');
+  });
+
+  it('forwards catalog-all reads with the pinned revision', async () => {
+    const calls: unknown[][] = [];
+    const store = {
+      client: {
+        queryCatalogAll: async (...args: unknown[]) => {
+          calls.push(args);
+          return { revision: 7, total: 0, rows: [] };
+        }
+      }
+    };
+    setFlaggedBinding({ store } as unknown as FlaggedBinding);
+    const query = { collection: 'library' as const, search: '', sort: 'title' as const, descending: false, offset: 0, limit: 500 };
+    await expect(queryFlaggedCatalogAll(query, 7)).resolves.toEqual({ revision: 7, total: 0, rows: [] });
+    expect(calls).toEqual([[query, 7]]);
+    closeFlaggedBinding('test done');
   });
 });

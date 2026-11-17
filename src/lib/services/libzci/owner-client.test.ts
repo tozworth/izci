@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CoreOwnerClient, OWNER_MAX_IN_FLIGHT, type OwnerOutgoingMessage } from './owner-client';
+import { CATALOG_ALL_MAX_PAGES, CoreOwnerClient, OWNER_MAX_IN_FLIGHT, type OwnerOutgoingMessage } from './owner-client';
 import { createCoreCatalogFacade } from './catalog-facade';
 import { createCoreQueueFacade } from './queue-facade';
 import { get } from 'svelte/store';
@@ -372,6 +372,132 @@ describe('core owner client', () => {
     await stale;
     expect(get(catalogFacade.revision)).toBe(21);
     expect(get(catalogFacade.view)?.total).toBe(1);
+  });
+
+  describe('paged catalog reads', () => {
+    function catalogRow(id: number): CoreCatalogPage['rows'][number] {
+      return {
+        id,
+        kind: 'audio',
+        in_library: true,
+        source: { key: `k-${id}`, kind: 'browser_handle', locator: `fs:k-${id}`, display_path: `/music/${id}.mp3` },
+        metadata: { title: `Track ${id}`, artist: 'Artist', album: '', duration_seconds: null },
+        facts: { favorite: false, rating: 0, play_count: 0, last_played_ms: null }
+      };
+    }
+
+    function page(revision: number, total: number, ids: number[]): CoreCatalogPage {
+      return { revision, total, rows: ids.map(catalogRow) };
+    }
+
+    function requestOf(posted: OwnerOutgoingMessage[], index: number): string {
+      return (posted[index] as unknown as { request: string }).request;
+    }
+
+    /** Answer the latest posted request, then yield so the client posts the next page. */
+    async function answerLatest(
+      client: CoreOwnerClient,
+      posted: OwnerOutgoingMessage[],
+      value: CoreCatalogPage | { error: string }
+    ): Promise<void> {
+      const request = requestOf(posted, posted.length - 1);
+      if ('error' in value) {
+        client.handleMessage({ type: 'result', request, error: value.error });
+      } else {
+        client.handleMessage({ type: 'result', request, value });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    function baseQuery(limit: number) {
+      return { collection: 'library' as const, search: '', sort: 'title' as const, descending: false, offset: 0, limit };
+    }
+
+    it('walks offsets with the revision pinned and pushes one merged page', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const catalogFacade = createCoreCatalogFacade();
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message), catalogFacade });
+      const pending = client.queryCatalogAll(baseQuery(2), 9, 'all');
+      await answerLatest(client, posted, page(9, 5, [1, 2]));
+      await answerLatest(client, posted, page(9, 5, [3, 4]));
+      await answerLatest(client, posted, page(9, 5, [5]));
+      const merged = await pending;
+      expect(merged.revision).toBe(9);
+      expect(merged.total).toBe(5);
+      expect(merged.rows.map((row) => row.id)).toEqual([1, 2, 3, 4, 5]);
+      expect(posted).toHaveLength(3);
+      expect(posted.map((message) => (message as unknown as { query: { offset: number; revision: number } }).query)).toEqual([
+        { offset: 0, revision: 9 },
+        { offset: 2, revision: 9 },
+        { offset: 4, revision: 9 }
+      ].map((expected) => expect.objectContaining(expected)));
+      // One facade push for the merged collection, not one per page.
+      expect(get(catalogFacade.revision)).toBe(9);
+      expect(get(catalogFacade.view)?.rows.map((row) => row.mediaId)).toEqual([1, 2, 3, 4, 5]);
+      expect(get(catalogFacade.view)?.total).toBe(5);
+    });
+
+    it('stops on a short page and on an exact total', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+      const short = client.queryCatalogAll(baseQuery(5), 3, 'short');
+      await answerLatest(client, posted, page(3, 99, [1, 2, 3, 4, 5]));
+      await answerLatest(client, posted, page(3, 99, [6, 7]));
+      const mergedShort = await short;
+      expect(mergedShort.rows.map((row) => row.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(posted).toHaveLength(2);
+
+      const postedExact: OwnerOutgoingMessage[] = [];
+      const exactClient = new CoreOwnerClient({ post: (message) => postedExact.push(message) });
+      const exact = exactClient.queryCatalogAll(baseQuery(2), 4, 'exact');
+      await answerLatest(exactClient, postedExact, page(4, 4, [1, 2]));
+      await answerLatest(exactClient, postedExact, page(4, 4, [3, 4]));
+      const mergedExact = await exact;
+      expect(mergedExact.total).toBe(4);
+      expect(mergedExact.rows.map((row) => row.id)).toEqual([1, 2, 3, 4]);
+      expect(postedExact).toHaveLength(2);
+    });
+
+    it('aborts without touching the facade when a later page fails', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const catalogFacade = createCoreCatalogFacade();
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message), catalogFacade });
+      const pending = client.queryCatalogAll(baseQuery(2), 9, 'abort');
+      const assertion = expect(pending).rejects.toThrow('stale-query');
+      await answerLatest(client, posted, page(9, 5, [1, 2]));
+      await answerLatest(client, posted, { error: 'stale-query: catalog changed; restart pagination' });
+      await assertion;
+      expect(get(catalogFacade.revision)).toBeNull();
+      expect(get(catalogFacade.view)).toBeNull();
+    });
+
+    it('rejects a mid-read revision move instead of mixing pages', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+      const pending = client.queryCatalogAll(baseQuery(2), 9, 'moved');
+      const assertion = expect(pending).rejects.toThrow('revision moved');
+      await answerLatest(client, posted, page(10, 5, [1, 2]));
+      await assertion;
+    });
+
+    it('rejects invalid revisions without posting', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+      await expect(client.queryCatalogAll(baseQuery(2), -1, 'bad')).rejects.toThrow('revision');
+      expect(posted).toHaveLength(0);
+    });
+
+    it('caps runaway totals', async () => {
+      const posted: OwnerOutgoingMessage[] = [];
+      const client = new CoreOwnerClient({ post: (message) => posted.push(message) });
+      const pending = client.queryCatalogAll(baseQuery(2), 9, 'capped');
+      for (let index = 0; index < CATALOG_ALL_MAX_PAGES; index += 1) {
+        await answerLatest(client, posted, page(9, Number.MAX_SAFE_INTEGER, [index * 2 + 1, index * 2 + 2]));
+      }
+      const merged = await pending;
+      expect(posted).toHaveLength(CATALOG_ALL_MAX_PAGES);
+      expect(merged.rows).toHaveLength(CATALOG_ALL_MAX_PAGES * 2);
+    });
   });
 
   it('queries catalog groups with validation', async () => {

@@ -89,6 +89,19 @@ export function queryFlaggedCatalog(query: CoreCatalogQuery): Promise<CoreCatalo
 }
 
 /**
+ * Read one bounded library collection across pages through the live
+ * binding — direct to the worker as owner, forwarded through the election
+ * channel as follower. Single facade push for the merged page; rejects
+ * while the flag is off. Read-only; feeds the main-realm library refresh
+ * so collections past one 500-row page still reach the panels.
+ */
+export function queryFlaggedCatalogAll(query: CoreCatalogQuery, revision: number): Promise<CoreCatalogPage> {
+  const store = getFlaggedProfileStore();
+  if (!store) return Promise.reject(new Error('Profile binding is off: open with ?libzci-profile=1'));
+  return store.client.queryCatalogAll(query, revision);
+}
+
+/**
  * Live profile observation for components adopting the core profile.
  * Subscribe once instead of tracking the binding plus four store sources.
  */

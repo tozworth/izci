@@ -8,7 +8,7 @@ import {
 import { makeDurableRequestId } from './durable-request';
 import { validateQueueLoad, type QueueLoadLike } from './source-registry';
 import { serializeCatalogCommand, type CoreCatalogCommand } from './catalog-commands';
-import { serializeCatalogQuery, type CoreCatalogQuery } from './catalog-query';
+import { buildCatalogQuery, serializeCatalogQuery, type CoreCatalogQuery } from './catalog-query';
 import {
   validateCatalogGroupBy,
   validateCatalogGroupPage,
@@ -66,8 +66,11 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  *   Worker-owned `finish_scan` stays on the `finishScan` helper.
  * - `queryCatalog(query)` posts `{type:'catalog_query', query, request}` and
  *   feeds the returned page into the read-only catalog facade (newer
- *   revisions win). Full Rust rows are projected to the facade's
- *   title/artist/album/duration subset for MVP observation.
+ *   revisions win). Rows are projected to the facade's snapshot subset
+ *   (identity, display path, metadata, facts, source references).
+ * - `queryCatalogAll(base, revision)` walks the same channel across offsets
+ *   (revision pinned, sequential) and feeds one merged page to the facade,
+ *   so collections past one 500-row page still reach the panels.
  * - `queryGroups(by, query)` posts `{type:'catalog_groups', by, query,
  *   request}` and validates the returned group page. No groups facade exists
  *   yet; callers render from the returned page.
@@ -103,6 +106,18 @@ import { validateQueueSnapshot, type CoreProfileQueueState } from './queue-snaps
  */
 
 export const OWNER_MAX_IN_FLIGHT = 32;
+
+/**
+ * Upper bound on pages per multi-page catalog read (128 × 500 rows). Totals
+ * are owner-reported, so an unbounded loop would chase a lying total
+ * forever; the read stops early here and the panels render what landed.
+ */
+export const CATALOG_ALL_MAX_PAGES = 128;
+
+/** Validated page size for a catalog read (1..500, mirroring the query bounds). */
+function validatedPageLimit(base: CoreCatalogQuery): number {
+  return buildCatalogQuery(base).limit;
+}
 
 function validateScanToken(token: string): void {
   if (typeof token !== 'string' || token.length === 0 || token.length > SCAN_MAX_TOKEN || token.includes('\0')) {
@@ -780,6 +795,61 @@ export class CoreOwnerClient {
    * facade. Shares the 32-request budget with all other channels.
    */
   async queryCatalog(query: CoreCatalogQuery, scope = 'catalog_query'): Promise<CoreCatalogPage> {
+    const page = await this.#requestCatalogPage(query, scope);
+    this.#catalogFacade?.pushObservation(page);
+    return page;
+  }
+
+  /**
+   * Read one bounded library collection across pages and feed the merged
+   * page to the catalog facade once. The main-window library/favorites
+   * panels render a single 500-row page, so libraries past one page would
+   * silently lose tracks from panels, search, and grouping; this walks
+   * offsets until the rows run out or the total lands (revision pinned on
+   * every request, so a mid-read mutation rejects through the core
+   * stale-query guard and the caller retries on the next revision like any
+   * other refresh failure). Requests stay sequential (one in flight), and
+   * the page cap backstops owner-reported totals.
+   */
+  async queryCatalogAll(
+    base: CoreCatalogQuery,
+    revision: number,
+    scope = 'catalog_query_all'
+  ): Promise<CoreCatalogPage> {
+    if (!Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error(`Invalid catalog revision: ${String(revision)}`);
+    }
+    const first = await this.#requestCatalogPage({ ...base, offset: 0, revision }, scope);
+    if (first.revision !== revision) {
+      throw new Error(`Catalog revision moved during paged read: ${first.revision} !== ${revision}`);
+    }
+    const limit = validatedPageLimit(base);
+    const pages = [first];
+    let accumulated = first.rows.length;
+    while (
+      accumulated < first.total &&
+      pages.length < CATALOG_ALL_MAX_PAGES &&
+      pages[pages.length - 1]!.rows.length === limit
+    ) {
+      const next = await this.#requestCatalogPage({ ...base, offset: accumulated, revision }, scope);
+      if (next.revision !== revision) {
+        throw new Error(`Catalog revision moved during paged read: ${next.revision} !== ${revision}`);
+      }
+      pages.push(next);
+      accumulated += next.rows.length;
+    }
+    const merged: CoreCatalogPage = {
+      revision,
+      total: first.total,
+      rows: pages.flatMap((page) => page.rows)
+    };
+    validateCatalogPage(merged);
+    this.#catalogFacade?.pushObservation(merged);
+    return merged;
+  }
+
+  /** Raw page request without facade delivery (shared by single- and multi-page reads). */
+  async #requestCatalogPage(query: CoreCatalogQuery, scope: string): Promise<CoreCatalogPage> {
     if (this.#table.size >= OWNER_MAX_IN_FLIGHT) {
       throw new Error('Owner request budget exhausted: 32 in-flight owner requests');
     }
@@ -794,7 +864,6 @@ export class CoreOwnerClient {
     });
     const page = await pending;
     validateCatalogPage(page);
-    this.#catalogFacade?.pushObservation(page);
     return page;
   }
 

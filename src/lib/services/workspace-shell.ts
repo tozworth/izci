@@ -53,7 +53,7 @@ import { toQueuePanelItems } from '$lib/services/libzci/queue-panel-feed';
 import { parseCoreDrivenTrackId } from '$lib/services/libzci/queue-track-adapter';
 import { playingFactsForOccurrence, type PlayingCoreFacts } from '$lib/services/libzci/catalog-source';
 import { CATALOG_QUERY_MAX_PAGE } from '$lib/services/libzci/catalog-query';
-import { queryFlaggedCatalog } from '$lib/services/libzci/flagged-observation';
+import { queryFlaggedCatalogAll } from '$lib/services/libzci/flagged-observation';
 import { cancelFlaggedScan } from '$lib/services/libzci/flagged-scan';
 import { logWarning } from '$lib/services/logging';
 import { toUpNextPanelItems } from '$lib/services/libzci/upnext-panel-feed';
@@ -585,12 +585,14 @@ export function createWorkspaceShellController({
   }
 
   /**
-   * Request one bounded library page when the live catalog revision moves
-   * past the loaded snapshot. The owner client pushes the returned page
-   * into the shared facade, so the panels refresh from observation. Fires
-   * at most once per revision (plus one re-check after an in-flight
-   * refresh settles, for mutations that landed mid-flight); a failed
-   * refresh warns and retries on the next revision instead of stalling.
+   * Request the live library collection across pages when its revision moves
+   * past the loaded snapshot. One 500-row page would silently drop tracks
+   * past the first page from panels, search, and grouping; the paged read
+   * pushes a single merged page into the shared facade, so the panels
+   * refresh from observation. Fires at most once per revision (plus one
+   * re-check after an in-flight refresh settles, for mutations that landed
+   * mid-flight); a failed refresh warns and retries on the next revision
+   * instead of stalling.
    */
   function maybeRefreshCatalog(catalogRevision: number | null): void {
     if (lastInputs?.readOnly) return;
@@ -605,14 +607,17 @@ export function createWorkspaceShellController({
     }
     lastCatalogRefreshRevision = catalogRevision;
     catalogRefreshInFlight = true;
-    void queryFlaggedCatalog({
-      collection: 'library',
-      search: '',
-      sort: 'title',
-      descending: false,
-      offset: 0,
-      limit: CATALOG_QUERY_MAX_PAGE
-    })
+    void queryFlaggedCatalogAll(
+      {
+        collection: 'library',
+        search: '',
+        sort: 'title',
+        descending: false,
+        offset: 0,
+        limit: CATALOG_QUERY_MAX_PAGE
+      },
+      catalogRevision
+    )
       .catch((error: unknown) => {
         logWarning('library', 'Core catalog refresh failed', { error: String(error) });
       })

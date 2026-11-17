@@ -4531,3 +4531,32 @@ Evidence (tests only, no build/Helium per round goal):
 - Full `npm test`: 357 files / 2336 passed after the restore (no behavior
   drift from the environment fix).
 
+## 2026-11-17: A2 paged library refresh — collections past 500 rows reach the panels
+
+Status: **implemented; check + full matrix green**. No worker, transport,
+Rust, or default-behavior change (one refresh path now pages; single-page
+inspector reads untouched; flag gating untouched).
+
+- The main-realm library refresh issued exactly one 500-row catalog page,
+  so libraries past 500 tracks silently lost rows from the library and
+  favorites panels, search, counts, and grouping behind the flag.
+- `owner-client.ts` gains `queryCatalogAll(base, revision)`: sequential
+  offset walks with the revision pinned on every request (a mid-read
+  mutation rejects through the core stale-query guard and retries on the
+  next revision like any other refresh failure), stopping on short pages,
+  exact totals, or a 128-page backstop against lying totals; one merged
+  page pushes to the catalog facade. Single-page `queryCatalog` shares the
+  raw request path with unchanged behavior.
+- `flagged-observation.ts` gains the `queryFlaggedCatalogAll` wrapper;
+  `workspace-shell.ts` refreshes through it with the revision it was
+  issued for. The Experimental inspector keeps single-page reads.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Full `npm test`: 357 files / 2344 passed (new: pinned-revision merge,
+  short-page/exact-total stops, mid-read abort without facade writes,
+  revision-move and invalid-revision rejections, 128-page cap, wrapper
+  off/forward, shell refresh revision assertions).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run check`: 0 errors, 0 warnings.
+
