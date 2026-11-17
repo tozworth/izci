@@ -36,6 +36,10 @@ describe('core catalog facade', () => {
         title: 'One',
         artist: 'Artist',
         album: 'Album',
+        genre: '',
+        year: null,
+        trackNumber: null,
+        discNumber: null,
         kind: 'audio',
         inLibrary: true,
         favorite: true,
@@ -47,6 +51,8 @@ describe('core catalog facade', () => {
         sourceKey: 'a',
         sourceKind: 'browser_handle',
         locator: 'fs:a',
+        sourceRevision: '',
+        fileSize: 0,
         restorable: true
       }
     ]);

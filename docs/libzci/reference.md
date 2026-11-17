@@ -26,7 +26,7 @@ that the new engine reproduces all behavior.
 | Area | Source |
 | --- | --- |
 | Transport/preparation | [Controller](../../src/lib/services/player-controller.ts), [commands](../../src/lib/services/playback-commands.ts), characterization tests |
-| Modules | [OpenMPT](../../src/lib/services/openmpt/), [module player](../../src/lib/services/module-player.ts), [Hively C wrapper](../../scripts/vendor/ahx/ahx-wrapper.c), [Hively tests](../../src/lib/services/ahx-worklet.test.ts) |
+| Modules | [OpenMPT](../../src/lib/services/openmpt/), [core module transport](../../src/lib/services/libzci/module-player.ts), [Hively C wrapper](../../scripts/vendor/ahx/ahx-wrapper.c), [Hively tests](../../src/lib/services/hively-channel-render.test.ts) |
 | Queue/facts | [Types](../../src/lib/types.ts), [queue](../../src/lib/stores/queue.ts), navigation/dedupe/reconciliation tests, [ratings](../../src/lib/services/track-ratings.ts), [counts](../../src/lib/services/play-count.ts), [bookmarks](../../src/lib/services/playback-bookmarks.ts) |
 | Sources/scans | [Platform](../../src/platform/README.md), [filesystem contract](../../src/lib/services/platform-files-types.ts), [scanner](../../src/lib/services/library-folder-scanner.ts) |
 | Metadata/lyrics | [Reader](../../src/lib/services/media-metadata/reader.ts), stream-meta MP3/FLAC/Ogg/ReplayGain modules, [lyrics](../../src/lib/services/lyrics.ts) |

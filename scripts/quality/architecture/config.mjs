@@ -2,7 +2,6 @@ export const architectureConfig = Object.freeze({
   sourceRoots: ['src'],
   sourceFiles: [
     'public/raf-upward-compressor.worklet.js',
-    'public/vendor/ahx-worklet.js',
     'deployment/sites-worker.js',
     'svelte.config.js',
     'vite.config.ts'
@@ -162,7 +161,6 @@ export const architectureConfig = Object.freeze({
     /^src\/(?:options|tools\/[^/]+)\/main\.ts$/,
     /(?:^|\/)\w[\w.-]*\.worker\.[jt]s$/,
     /(?:^|\/)\w[\w.-]*\.worklet\.[jt]s$/,
-    /^public\/vendor\/ahx-worklet\.js$/,
     /^deployment\/sites-worker\.js$/,
     /^(?:svelte|vite)\.config\.[jt]s$/
   ],

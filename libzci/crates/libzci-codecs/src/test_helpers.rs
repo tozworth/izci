@@ -3,7 +3,7 @@
 //! `tone_module` ports `toneModule()` from
 //! `src/lib/services/openmpt/test-fixtures.ts` byte-for-byte;
 //! `blank_ahx`/`blank_hvl` port the blank-tune construction from
-//! `src/lib/services/ahx-worklet.test.ts`. Blank Hively tunes prove
+//! `src/lib/services/hively-channel-render.test.ts`. Blank Hively tunes prove
 //! lifecycle only; audible M1 AHX/HVL and XM/S3M/IT/MO3 inputs are generated
 //! separately by `tests/generate-m1-media.py`.
 

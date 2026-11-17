@@ -4444,3 +4444,37 @@ Evidence (tests only, no build/Helium per round goal):
   `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
   in the touched seams.
 
+## 2026-11-17: A2 legacy-transport removal — superseded module/Hively players deleted
+
+Status: **implemented; full suite green**. No behavior change: production
+`player-controller.ts` already drives modules/Hively exclusively through
+`LibzciModulePlayerService`, so the removed code had zero production
+importers (verified by grep before deletion). Shared OpenMPT/Hively
+inspection stays: `openmpt/decoder` + `hively-pattern-inspect` serve the
+core transport, `hively-replay.wasm` still serves pattern inspection, the
+editor, and multiplayer render.
+
+- Deleted (9 files): legacy `services/module-player.ts` (+ test),
+  `services/ahx-player.ts` (+ test), orphaned `hively-pattern-timing.ts` /
+  `.worker.ts` / `.test.ts` (only used by the dead Hively player), the
+  legacy-worklet-only `ahx-worklet.test.ts`, and the now-unloaded
+  `public/vendor/ahx-worklet.js`.
+- Follow-ups: dropped the worklet from `scripts/quality/architecture/
+  config.mjs`, repointed the realm-classification fixture test at the
+  surviving worklet/vendor files, `reference.md` Modules row now links the
+  core transport + `hively-channel-render.test.ts`, and the Rust
+  `test_helpers.rs` provenance comment points at the same surviving test.
+- Fixed a round-1 miss the full suite caught: `catalog-facade.test.ts`
+  asserted the exact pre-richness snapshot view; now expects the
+  genre/year/track/disc/revision/size fields.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Full `npm test`: 357 files / 2335 tests passed.
+- `npm run test:quality-tools`: 11 passed (boundary gate + fixtures).
+- `node scripts/quality/architecture/report.mjs --no-bundle`: exit 0, no
+  references to the deleted files.
+- `npm run check`: 1 pre-existing environmental error in untouched
+  `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
+  from the deletions.
+
