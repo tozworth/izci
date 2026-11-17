@@ -4418,3 +4418,29 @@ Evidence on Windows x64 (no browser, no device):
   `profile-owner.worker-*.js` chunk is requested and a matching worker target
   is alive, OPFS root holds `izci-v1`, zero page/console errors.
 
+## 2026-11-17: A2 catalog-richness slice — genre/year/track/disc/size through panel feeds
+
+Status: **implemented; focused tests passed**. No worker, transport, Rust, or
+default-behavior changes (Svelte seams only; flag gating untouched). This slice
+does not close A2.
+
+- Core `CatalogRow` already publishes full metadata (genre/year/track/disc) and
+  `source_revision` (`size:mtime` for probed files), but the Svelte snapshot
+  type dropped everything except title/artist/album/duration, so the library
+  and queue panels rendered `size: 0` with empty genre/year/track columns.
+- `catalog-snapshot.ts` now carries `genre/year/track/disc` plus
+  `sourceRevision` through validation into `CatalogSnapshotRow`, with
+  `fileSizeFromSourceRevision` parsing the byte size out of the opaque
+  revision (0 when absent/unparseable).
+- `library-panel-feed.ts` and `queue-panel-feed.ts` (plus up-next via the
+  shared queue mapping) surface genre/year/track/disc, real file sizes, and
+  estimated bitrates (`size*8/duration`) on `TrackItem`s instead of zeros.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Focused vitest (`catalog-snapshot`, `library-panel-feed`,
+  `queue-panel-feed`): 23 passed.
+- `npm run check`: 1 pre-existing environmental error in untouched
+  `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
+  in the touched seams.
+

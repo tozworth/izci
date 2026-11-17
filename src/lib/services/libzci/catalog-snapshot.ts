@@ -22,6 +22,8 @@ export interface CoreCatalogRow {
   id: number;
   kind: CoreCatalogKind;
   in_library: boolean;
+  /** Opaque size/mtime or provider revision (`${size}:${mtime}` for probed files). */
+  source_revision?: string;
   source: {
     key: string;
     kind: 'native_path' | 'browser_handle' | 'ephemeral';
@@ -32,6 +34,10 @@ export interface CoreCatalogRow {
     title: string;
     artist: string;
     album: string;
+    genre?: string;
+    year?: number | null;
+    track?: number | null;
+    disc?: number | null;
     duration_seconds: number | null;
   };
   facts: CoreCatalogFacts;
@@ -48,6 +54,13 @@ export interface CatalogSnapshotRow {
   title: string;
   artist: string;
   album: string;
+  genre?: string;
+  /** Calendar year (`null` when the core probe reported none). */
+  year?: number | null;
+  /** Track number within the release (`null` when unknown). */
+  trackNumber?: number | null;
+  /** Disc number (`null` when unknown). */
+  discNumber?: number | null;
   kind: CoreCatalogKind;
   inLibrary: boolean;
   favorite: boolean;
@@ -62,6 +75,10 @@ export interface CatalogSnapshotRow {
   displayPath: string;
   /** False for plain File inputs and unknown sources: not restorable. */
   restorable: boolean;
+  /** Opaque core source revision (`${size}:${mtime}` for probed files). */
+  sourceRevision?: string;
+  /** File size in bytes parsed from `source_revision` (0 when absent/unparseable). */
+  fileSize?: number;
   /** Opaque core source key for queue appends (references the catalog entry). */
   sourceKey: string;
   /** Source kind for queue appends (`browser_handle` restores via capabilities). */
@@ -108,11 +125,25 @@ function validateCatalogRow(row: CoreCatalogRow): void {
   if (source.kind !== 'native_path' && source.kind !== 'browser_handle' && source.kind !== 'ephemeral') {
     throw new Error(`Invalid catalog row source kind: ${String(source.kind)}`);
   }
+  if (row.source_revision !== undefined) {
+    if (typeof row.source_revision !== 'string' || row.source_revision.includes('\0')) {
+      throw new Error('Invalid catalog row source_revision: expected text without NUL');
+    }
+  }
   const metadata = row.metadata;
   if (typeof metadata !== 'object' || metadata === null) throw new Error('Invalid catalog row metadata: expected an object');
   for (const field of ['title', 'artist', 'album'] as const) {
     if (typeof metadata[field] !== 'string' || metadata[field].includes('\0')) {
       throw new Error(`Invalid catalog row metadata ${field}: expected text without NUL`);
+    }
+  }
+  if (metadata.genre !== undefined && (typeof metadata.genre !== 'string' || metadata.genre.includes('\0'))) {
+    throw new Error('Invalid catalog row metadata genre: expected text without NUL');
+  }
+  for (const field of ['year', 'track', 'disc'] as const) {
+    const value = metadata[field];
+    if (value !== undefined && value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new Error(`Invalid catalog row metadata ${field}: ${String(value)}`);
     }
   }
   if (
@@ -153,15 +184,27 @@ export function toSvelteRating(coreRating: number): number | undefined {
   return clamped / 2;
 }
 
+/** Parse the file size from an opaque core `source_revision` (`${size}:${mtime}`). */
+export function fileSizeFromSourceRevision(sourceRevision: string | undefined): number {
+  if (typeof sourceRevision !== 'string') return 0;
+  const size = Number(sourceRevision.split(':')[0]);
+  return Number.isSafeInteger(size) && size > 0 ? size : 0;
+}
+
 /** Join catalog rows into render rows without touching any Svelte store. */
 export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotView {
   const rows = page.rows.map((row) => {
     const title = row.metadata.title.trim() || row.source.display_path || `media #${row.id}`;
+    const sourceRevision = typeof row.source_revision === 'string' ? row.source_revision : '';
     return {
       mediaId: row.id,
       title,
       artist: row.metadata.artist,
       album: row.metadata.album,
+      genre: typeof row.metadata.genre === 'string' ? row.metadata.genre : '',
+      year: row.metadata.year ?? null,
+      trackNumber: row.metadata.track ?? null,
+      discNumber: row.metadata.disc ?? null,
       kind: row.kind,
       inLibrary: row.in_library,
       favorite: row.facts.favorite,
@@ -173,6 +216,8 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
       sourceKey: row.source.key,
       sourceKind: row.source.kind,
       locator: row.source.locator,
+      sourceRevision,
+      fileSize: fileSizeFromSourceRevision(sourceRevision),
       restorable: row.source.kind === 'browser_handle'
     } satisfies CatalogSnapshotRow;
   });

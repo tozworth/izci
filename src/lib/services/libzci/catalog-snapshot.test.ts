@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import {
+  fileSizeFromSourceRevision,
   isCatalogSnapshotStale,
   toCatalogSnapshotView,
   toSvelteRating,
@@ -17,8 +18,9 @@ const page: CoreCatalogPage = {
       id: 1,
       kind: 'audio',
       in_library: true,
+      source_revision: '4800000:1720000000000',
       source: { key: 'a', kind: 'browser_handle', locator: 'fs:a', display_path: '/music/one.mp3' },
-      metadata: { title: 'One', artist: 'Artist', album: 'Album', duration_seconds: 180 },
+      metadata: { title: 'One', artist: 'Artist', album: 'Album', genre: 'Rock', year: 1999, track: 3, disc: 1, duration_seconds: 180 },
       facts: { favorite: true, rating: 9, play_count: 3, last_played_ms: 123 }
     },
     {
@@ -47,6 +49,10 @@ describe('core catalog snapshot probe', () => {
         title: 'One',
         artist: 'Artist',
         album: 'Album',
+        genre: 'Rock',
+        year: 1999,
+        trackNumber: 3,
+        discNumber: 1,
         kind: 'audio',
         inLibrary: true,
         favorite: true,
@@ -58,6 +64,8 @@ describe('core catalog snapshot probe', () => {
         sourceKey: 'a',
         sourceKind: 'browser_handle',
         locator: 'fs:a',
+        sourceRevision: '4800000:1720000000000',
+        fileSize: 4800000,
         restorable: true
       },
       {
@@ -65,6 +73,10 @@ describe('core catalog snapshot probe', () => {
         title: 'plain.ogg',
         artist: '',
         album: '',
+        genre: '',
+        year: null,
+        trackNumber: null,
+        discNumber: null,
         kind: 'audio',
         inLibrary: false,
         favorite: false,
@@ -76,6 +88,8 @@ describe('core catalog snapshot probe', () => {
         sourceKey: 'b',
         sourceKind: 'ephemeral',
         locator: 'blob:b',
+        sourceRevision: '',
+        fileSize: 0,
         restorable: false
       }
     ]);
@@ -115,5 +129,18 @@ describe('core catalog snapshot probe', () => {
     expect(() =>
       validateCatalogPage({ ...page, rows: [{ ...page.rows[0], facts: { ...page.rows[0]!.facts, rating: 11 } }] })
     ).toThrow('rating');
+    expect(() =>
+      validateCatalogPage({ ...page, rows: [{ ...page.rows[0], metadata: { ...page.rows[0]!.metadata, year: -1 } }] })
+    ).toThrow('year');
+    expect(() =>
+      validateCatalogPage({ ...page, rows: [{ ...page.rows[0], source_revision: 'a\0b' }] })
+    ).toThrow('source_revision');
+  });
+
+  it('parses file sizes from source revisions', () => {
+    expect(fileSizeFromSourceRevision('4800000:1720000000000')).toBe(4800000);
+    expect(fileSizeFromSourceRevision('')).toBe(0);
+    expect(fileSizeFromSourceRevision(undefined)).toBe(0);
+    expect(fileSizeFromSourceRevision('nope')).toBe(0);
   });
 });

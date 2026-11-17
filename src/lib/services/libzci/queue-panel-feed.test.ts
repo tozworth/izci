@@ -198,4 +198,50 @@ describe('queue panel feed', () => {
     expect(parseCoreOccurrenceIds(['legacy-9'])).toBeNull();
     expect(parseCoreOccurrenceIds(['libzci-occurrence-0'])).toBeNull();
   });
+
+  it('joins genre, year, track, size and bitrate from the live catalog', () => {
+    const queueRow: QueueSnapshotRow = {
+      occurrenceId: 10,
+      title: 'track-10.mp3',
+      displayPath: 'track-10.mp3',
+      restorable: false,
+      source: { key: 'key-1', kind: 'browser_handle', locator: 'fs:key-1', display_path: 'track-10.mp3' },
+      subsong: null,
+      isCurrent: false
+    };
+    const catalogRow: CatalogSnapshotRow = {
+      mediaId: 1,
+      title: 'track-1.mp3',
+      artist: 'Artist',
+      album: 'Album',
+      genre: 'Rock',
+      year: 1999,
+      trackNumber: 3,
+      discNumber: 1,
+      kind: 'audio',
+      inLibrary: true,
+      favorite: false,
+      rating: undefined,
+      playCount: 0,
+      durationSeconds: 180,
+      lastPlayedMs: null,
+      displayPath: 'track-1.mp3',
+      sourceKey: 'key-1',
+      sourceKind: 'browser_handle',
+      locator: 'fs:key-1',
+      sourceRevision: '4800000:1720000000000',
+      fileSize: 4800000,
+      restorable: true
+    };
+    const [item] = toQueuePanelItems([queueRow], [catalogRow]);
+    expect(item!.size).toBe(4800000);
+    expect(item!.metadata).toMatchObject({
+      genre: 'Rock',
+      year: '1999',
+      trackNumber: '3',
+      discNumber: '1',
+      duration: 180,
+      bitrate: 213
+    });
+  });
 });

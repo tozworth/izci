@@ -5,15 +5,16 @@ import type { TrackItem, TrackKind } from '$lib/types';
 /**
  * Main-window library panel feed for the A2 shell cutover (part 1: read).
  *
- * Maps core catalog rows to skeletal display `TrackItem`s so the existing
- * panel renders the live core library under the flag without learning core
+ * Maps core catalog rows to display `TrackItem`s so the existing panel
+ * renders the live core library under the flag without learning core
  * shapes: stable `libzci-media-<id>` ids, titles, centrally inferred
  * extensions with the authoritative core kind (`audio` renders as `stream`),
  * canonical display paths (so folder/format columns and search keep working),
- * artist/album metadata, half-star ratings, durations, play counts and last-played. Sizes,
- * bitrates and file sizes read zero/empty until the facade owns
- * richer facts; selection, grouping, search, DnD and context actions stay
- * legacy-bound until the actions slice follows.
+ * artist/album/genre/year/track/disc metadata, half-star ratings, durations,
+ * play counts, last-played, file sizes parsed from the core source revision,
+ * and estimated bitrates when size and duration are both known; selection,
+ * grouping, search, DnD and context actions stay legacy-bound until the
+ * actions slice follows.
  *
  * Only `inLibrary` rows become items (the catalog can also carry
  * non-library entries such as plain File inputs). Pure: no stores, no
@@ -56,21 +57,30 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
   for (const row of rows) {
     if (!row.inLibrary) continue;
     const extension = inferExtension(row.displayPath);
+    const duration = typeof row.durationSeconds === 'number' && Number.isFinite(row.durationSeconds) && row.durationSeconds > 0
+      ? row.durationSeconds
+      : undefined;
+    const size = typeof row.fileSize === 'number' && Number.isSafeInteger(row.fileSize) && row.fileSize > 0
+      ? row.fileSize
+      : 0;
     const item: TrackItem = {
       id: `${LIBRARY_DRIVEN_TRACK_ID_PREFIX}${row.mediaId}`,
       name: row.title,
       extension,
       kind: mapCoreCatalogKind(row.kind),
-      size: 0,
+      size,
       lastModified: 0,
       path: row.displayPath,
       metadata: {
         title: row.title,
         artist: row.artist,
         album: row.album,
-        duration: typeof row.durationSeconds === 'number' && Number.isFinite(row.durationSeconds) && row.durationSeconds > 0
-          ? row.durationSeconds
-          : undefined,
+        genre: row.genre || undefined,
+        year: typeof row.year === 'number' && Number.isSafeInteger(row.year) ? String(row.year) : undefined,
+        trackNumber: typeof row.trackNumber === 'number' && Number.isSafeInteger(row.trackNumber) ? String(row.trackNumber) : undefined,
+        discNumber: typeof row.discNumber === 'number' && Number.isSafeInteger(row.discNumber) ? String(row.discNumber) : undefined,
+        duration,
+        bitrate: duration !== undefined && size > 0 ? Math.round((size * 8) / duration / 1000) : undefined,
         playCount: row.playCount > 0 ? row.playCount : undefined,
         lastPlayed: typeof row.lastPlayedMs === 'number' && Number.isFinite(row.lastPlayedMs) && row.lastPlayedMs > 0
           ? row.lastPlayedMs

@@ -100,4 +100,25 @@ describe('library panel feed', () => {
     expect(toFavoritesPanelItems(null)).toEqual([]);
     expect(toFavoritesPanelItems(undefined)).toEqual([]);
   });
+
+  it('surfaces genre, year, track, size and estimated bitrate from core facts', () => {
+    const [item] = toLibraryPanelItems([
+      row({
+        genre: 'Rock',
+        year: 1999,
+        trackNumber: 3,
+        discNumber: 1,
+        fileSize: 4800000,
+        sourceRevision: '4800000:1720000000000'
+      })
+    ]);
+    expect(item!.size).toBe(4800000);
+    expect(item!.metadata).toMatchObject({
+      genre: 'Rock',
+      year: '1999',
+      trackNumber: '3',
+      discNumber: '1',
+      bitrate: 213
+    });
+  });
 });
