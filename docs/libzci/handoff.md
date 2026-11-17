@@ -134,6 +134,13 @@ Subphases (logical, not a strict sequence — persistence foundation first):
 ## Next (do in this order)
 
 1. **Evidence the live worker (A2c foundation).** Content reads (lyrics/artwork/thumbnails/queue facts), shell chrome, picker files/folders, and scan progress are now wired main-realm through the flagged worker (see Last evidence). Remaining headed items: a picker-granted folder run with a real user gesture (no headless path for the native picker dialog), plus headless proof for the 233rd–242nd slices (blocked on the Rust snapshot OOB fix).
+   OOB triage note (tests-only read, no runtime repro): the snapshot path
+   itself is safe Rust — `Session` seeds a non-empty normalization program
+   (`session.rs` default), `normalization_program()` never returns empty, and
+   `WebEngine::snapshot`/`gain_schedule` only serialize. Suspects narrow to
+   the audio render path (worklet renderer, decode worker, gain application)
+   where the trap actually fires; needs the authorized rebuild + headless
+   repro, not more code reading.
    Log commands + results; headed proof gates the default flip. Svelte-side
    verification is green without builds/Helium (`npm run check` 0/0 after
    the sqlite-wasm restore, full `npm test` 357 files green, quality-tools
