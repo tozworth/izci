@@ -4509,7 +4509,25 @@ Evidence (tests only, no build/Helium per round goal):
   parsing, feed `lastModified`, ms-vs-nanos same-size match, size-mismatch
   rejection).
 - `npm run test:quality-tools`: 11 passed (boundary gate holds).
-- `npm run check`: 1 pre-existing environmental error in untouched
-  `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
-  in the touched seams.
+- `npm run check`: 0 errors, 0 warnings after the gate repair below; no
+  errors in the touched seams.
+
+## 2026-11-17: A2 gate repair — restored missing declared sqlite-wasm dependency
+
+Status: **implemented; check + full matrix green**. No product change
+(node_modules only; the working tree is untouched).
+
+- Since the 11/11 big session (`npm run check`: 0 errors), `node_modules`
+  lost the declared `@sqlite.org/sqlite-wasm@3.54.1-build1` dependency, so
+  every round since verified against a red baseline (1 error in untouched
+  `profile-storage.ts`) and could only claim "no new errors".
+- Restored exactly the pinned spec
+  (`npm install --no-save @sqlite.org/sqlite-wasm@3.54.1-build1`);
+  `package.json`/lockfile untouched, `git status` clean.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- `npm run check`: 0 errors, 0 warnings (baseline restored).
+- Full `npm test`: 357 files / 2336 passed after the restore (no behavior
+  drift from the environment fix).
 
