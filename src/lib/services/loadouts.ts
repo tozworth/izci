@@ -62,9 +62,10 @@ function getNormalizedTrackLocation(track: LoadoutTrackContext): string | null {
 }
 
 /**
- * True for the unknown `0/0` file version core rows carry instead of
- * size/mtime. Lets a file-scoped loadout captured from either realm match
- * the same path in the other one; versioned rows keep their exact key match.
+ * True for the unknown `0/0` file version rows without a revision carry
+ * instead of size/mtime. Lets a file-scoped loadout captured from either
+ * realm match the same path in the other one; versioned rows keep their
+ * exact key match (plus the path+size tier below).
  */
 function isUnknownVersion(size: number, lastModified: number): boolean {
   return size === 0 && lastModified === 0;
@@ -75,7 +76,7 @@ function isUnknownVersion(size: number, lastModified: number): boolean {
  * from the right so Windows drive letters and colon-bearing names survive.
  * Returns `null` when the key has no numeric version tail.
  */
-function getFileKeyPath(fileKey: string): { path: string; unknownVersion: boolean } | null {
+function getFileKeyPath(fileKey: string): { path: string; size: number; lastModified: number; unknownVersion: boolean } | null {
   const parts = fileKey.split(':');
 
   if (parts.length < 3) {
@@ -91,15 +92,24 @@ function getFileKeyPath(fileKey: string): { path: string; unknownVersion: boolea
 
   return {
     path: normalizedComparisonText(parts.slice(0, -2).join(':')),
+    size,
+    lastModified,
     unknownVersion: size === 0 && lastModified === 0
   };
 }
 
+/** True for a known (nonzero) byte size shared by both sides of a match. */
+function isKnownSize(size: number): boolean {
+  return Number.isSafeInteger(size) && size > 0;
+}
+
 /**
- * File-identity match with a cross-realm fallback: exact versioned keys win,
- * otherwise an unknown version on either side matches on the normalized path
- * alone. Keeps per-file loadouts working for core rows (which carry no
- * size/mtime) without weakening version precision between versioned rows.
+ * File-identity match with cross-realm fallbacks: exact versioned keys win;
+ * otherwise the same normalized path plus the same known size matches even
+ * when mtimes disagree (browser ms-epoch vs native nanosecond revisions, or
+ * a same-size in-place rewrite); otherwise an unknown version on either side
+ * matches on the normalized path alone. Versioned rows with differing sizes
+ * or paths never match.
  */
 function matchesLoadoutFileKey(fileKey: string, track: LoadoutTrackContext): boolean {
   if (fileKey === getLoadoutFileKey(track)) {
@@ -111,6 +121,10 @@ function matchesLoadoutFileKey(fileKey: string, track: LoadoutTrackContext): boo
 
   if (location === null || stored === null || stored.path !== location) {
     return false;
+  }
+
+  if (isKnownSize(track.size) && isKnownSize(stored.size) && track.size === stored.size) {
+    return true;
   }
 
   return isUnknownVersion(track.size, track.lastModified) || stored.unknownVersion;

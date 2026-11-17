@@ -79,6 +79,8 @@ export interface CatalogSnapshotRow {
   sourceRevision?: string;
   /** File size in bytes parsed from `source_revision` (0 when absent/unparseable). */
   fileSize?: number;
+  /** Modification ms epoch parsed from `source_revision` (0 when absent/unparseable). */
+  fileModifiedMs?: number;
   /** Opaque core source key for queue appends (references the catalog entry). */
   sourceKey: string;
   /** Source kind for queue appends (`browser_handle` restores via capabilities). */
@@ -184,11 +186,33 @@ export function toSvelteRating(coreRating: number): number | undefined {
   return clamped / 2;
 }
 
-/** Parse the file size from an opaque core `source_revision` (`${size}:${mtime}`). */
-export function fileSizeFromSourceRevision(sourceRevision: string | undefined): number {
-  if (typeof sourceRevision !== 'string') return 0;
-  const size = Number(sourceRevision.split(':')[0]);
-  return Number.isSafeInteger(size) && size > 0 ? size : 0;
+export interface FileVersion {
+  /** File size in bytes (0 when the revision carries none). */
+  fileSize: number;
+  /**
+   * Modification time in ms epoch (0 when the revision carries none or the
+   * value exceeds safe-integer range, e.g. native nanosecond revisions —
+   * still deterministic per revision string, matched by the size tier).
+   */
+  fileModifiedMs: number;
+}
+
+/**
+ * Parse the file version from an opaque core `source_revision`
+ * (`${size}:${mtime}`). Browser revisions carry ms-epoch mtimes (matching
+ * `File.lastModified`, so versioned file keys line up exactly); native
+ * revisions carry nanosecond mtimes that cannot survive a JS number, so
+ * only the size half is kept and the size tier covers the domain split.
+ */
+export function parseSourceRevision(sourceRevision: string | undefined): FileVersion {
+  if (typeof sourceRevision !== 'string') return { fileSize: 0, fileModifiedMs: 0 };
+  const [sizeRaw, mtimeRaw] = sourceRevision.split(':');
+  const size = Number(sizeRaw);
+  const mtime = Number(mtimeRaw);
+  return {
+    fileSize: Number.isSafeInteger(size) && size > 0 ? size : 0,
+    fileModifiedMs: Number.isSafeInteger(mtime) && mtime > 0 ? mtime : 0
+  };
 }
 
 /** Join catalog rows into render rows without touching any Svelte store. */
@@ -196,6 +220,7 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
   const rows = page.rows.map((row) => {
     const title = row.metadata.title.trim() || row.source.display_path || `media #${row.id}`;
     const sourceRevision = typeof row.source_revision === 'string' ? row.source_revision : '';
+    const version = parseSourceRevision(sourceRevision);
     return {
       mediaId: row.id,
       title,
@@ -217,7 +242,8 @@ export function toCatalogSnapshotView(page: CoreCatalogPage): CatalogSnapshotVie
       sourceKind: row.source.kind,
       locator: row.source.locator,
       sourceRevision,
-      fileSize: fileSizeFromSourceRevision(sourceRevision),
+      fileSize: version.fileSize,
+      fileModifiedMs: version.fileModifiedMs,
       restorable: row.source.kind === 'browser_handle'
     } satisfies CatalogSnapshotRow;
   });

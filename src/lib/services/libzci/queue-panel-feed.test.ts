@@ -231,10 +231,12 @@ describe('queue panel feed', () => {
       locator: 'fs:key-1',
       sourceRevision: '4800000:1720000000000',
       fileSize: 4800000,
+      fileModifiedMs: 1720000000000,
       restorable: true
     };
     const [item] = toQueuePanelItems([queueRow], [catalogRow]);
     expect(item!.size).toBe(4800000);
+    expect(item!.lastModified).toBe(1720000000000);
     expect(item!.metadata).toMatchObject({
       genre: 'Rock',
       year: '1999',

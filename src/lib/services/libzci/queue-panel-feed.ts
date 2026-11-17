@@ -38,13 +38,16 @@ export function toQueuePanelItems(
     const fileSize = typeof facts?.fileSize === 'number' && Number.isSafeInteger(facts.fileSize) && facts.fileSize > 0
       ? facts.fileSize
       : 0;
+    const fileModifiedMs = typeof facts?.fileModifiedMs === 'number' && Number.isSafeInteger(facts.fileModifiedMs) && facts.fileModifiedMs > 0
+      ? facts.fileModifiedMs
+      : 0;
     const item: TrackItem = {
       id: `${CORE_DRIVEN_TRACK_ID_PREFIX}${row.occurrenceId}`,
       name: row.title,
       extension,
       kind,
       size: fileSize,
-      lastModified: 0,
+      lastModified: fileModifiedMs,
       path: row.displayPath
     };
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import {
-  fileSizeFromSourceRevision,
+  parseSourceRevision,
   isCatalogSnapshotStale,
   toCatalogSnapshotView,
   toSvelteRating,
@@ -66,6 +66,7 @@ describe('core catalog snapshot probe', () => {
         locator: 'fs:a',
         sourceRevision: '4800000:1720000000000',
         fileSize: 4800000,
+        fileModifiedMs: 1720000000000,
         restorable: true
       },
       {
@@ -90,6 +91,7 @@ describe('core catalog snapshot probe', () => {
         locator: 'blob:b',
         sourceRevision: '',
         fileSize: 0,
+        fileModifiedMs: 0,
         restorable: false
       }
     ]);
@@ -137,10 +139,12 @@ describe('core catalog snapshot probe', () => {
     ).toThrow('source_revision');
   });
 
-  it('parses file sizes from source revisions', () => {
-    expect(fileSizeFromSourceRevision('4800000:1720000000000')).toBe(4800000);
-    expect(fileSizeFromSourceRevision('')).toBe(0);
-    expect(fileSizeFromSourceRevision(undefined)).toBe(0);
-    expect(fileSizeFromSourceRevision('nope')).toBe(0);
+  it('parses file versions from source revisions', () => {
+    expect(parseSourceRevision('4800000:1720000000000')).toEqual({ fileSize: 4800000, fileModifiedMs: 1720000000000 });
+    expect(parseSourceRevision('')).toEqual({ fileSize: 0, fileModifiedMs: 0 });
+    expect(parseSourceRevision(undefined)).toEqual({ fileSize: 0, fileModifiedMs: 0 });
+    expect(parseSourceRevision('nope')).toEqual({ fileSize: 0, fileModifiedMs: 0 });
+    // Native nanosecond mtimes exceed safe-integer range: size still parses, mtime reads 0.
+    expect(parseSourceRevision('4800000:1720000000000000000')).toEqual({ fileSize: 4800000, fileModifiedMs: 0 });
   });
 });

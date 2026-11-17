@@ -106,8 +106,20 @@ describe('loadout matching', () => {
     expect(matchesLoadoutTarget(target, track({ path: 'Modules/Album/Other.custom' }), [])).toBe(false);
   });
 
-  it('matches unknown-version core rows to versioned file targets by path', () => {
+  it('matches same path and size when mtime domains disagree', () => {
     const legacyKey = getLoadoutFileKey(track());
+    // Same ms-domain mtime as the stored key matches exactly.
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track(), [])).toBe(true);
+    // Browser ms vs native nanosecond revisions: same path and size still match.
+    expect(
+      matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track({ lastModified: 1720000000000000000 }), [])
+    ).toBe(true);
+    // Same path but a different known size never matches.
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track({ size: 124 }), [])).toBe(false);
+    expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, track({ size: 0, lastModified: 456 }), [])).toBe(false);
+  });
+
+  it('matches unknown-version core rows to versioned file targets by path', () => {    const legacyKey = getLoadoutFileKey(track());
     const coreRow = track({ size: 0, lastModified: 0 });
     expect(getLoadoutFileKey(coreRow)).toBe('modules/album/artist - song.custom:0:0');
     expect(matchesLoadoutTarget({ type: 'file', fileKey: legacyKey }, coreRow, [])).toBe(true);

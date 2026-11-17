@@ -63,13 +63,16 @@ export function toLibraryPanelItems(rows: CatalogSnapshotRow[] | null | undefine
     const size = typeof row.fileSize === 'number' && Number.isSafeInteger(row.fileSize) && row.fileSize > 0
       ? row.fileSize
       : 0;
+    const lastModified = typeof row.fileModifiedMs === 'number' && Number.isSafeInteger(row.fileModifiedMs) && row.fileModifiedMs > 0
+      ? row.fileModifiedMs
+      : 0;
     const item: TrackItem = {
       id: `${LIBRARY_DRIVEN_TRACK_ID_PREFIX}${row.mediaId}`,
       name: row.title,
       extension,
       kind: mapCoreCatalogKind(row.kind),
       size,
-      lastModified: 0,
+      lastModified,
       path: row.displayPath,
       metadata: {
         title: row.title,

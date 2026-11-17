@@ -53,6 +53,7 @@ describe('core catalog facade', () => {
         locator: 'fs:a',
         sourceRevision: '',
         fileSize: 0,
+        fileModifiedMs: 0,
         restorable: true
       }
     ]);

@@ -109,10 +109,12 @@ describe('library panel feed', () => {
         trackNumber: 3,
         discNumber: 1,
         fileSize: 4800000,
+        fileModifiedMs: 1720000000000,
         sourceRevision: '4800000:1720000000000'
       })
     ]);
     expect(item!.size).toBe(4800000);
+    expect(item!.lastModified).toBe(1720000000000);
     expect(item!.metadata).toMatchObject({
       genre: 'Rock',
       year: '1999',

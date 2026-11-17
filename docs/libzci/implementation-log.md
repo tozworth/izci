@@ -4478,3 +4478,38 @@ Evidence (tests only, no build/Helium per round goal):
   `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
   from the deletions.
 
+## 2026-11-17: A2 core file versions — mtime through feeds plus path+size loadout tier
+
+Status: **implemented; full matrix green**. No worker, transport, Rust, or
+default-behavior change (Svelte seams only; flag gating untouched).
+
+- The 242nd slice matched file loadouts across realms by path fallback
+  because core rows carried `0/0` versions; round 1 then populated real
+  sizes, which silently narrowed that fallback (a versioned legacy key and
+  a sized core row share the path but match on nothing). This slice
+  completes the version instead of weakening the fallback.
+- `catalog-snapshot.ts` now parses both halves of `source_revision`
+  (`parseSourceRevision` replaces `fileSizeFromSourceRevision`): sizes as
+  before, plus ms-epoch mtimes (native nanosecond revisions exceed
+  safe-integer range, so only their size half is kept — deterministic per
+  revision string either way). Feeds surface `lastModified` on library and
+  queue items instead of hardcoded `0`.
+- `loadouts.ts` gains a middle match tier: exact versioned keys win;
+  otherwise the same normalized path plus the same known size matches even
+  when mtimes disagree (browser ms vs native nanoseconds, or a same-size
+  rewrite); otherwise the unknown-version path fallback stands. Browser
+  picker-file rows now match legacy-captured keys exactly
+  (`<path>:<size>:<ms>` on both sides).
+- Callers carrying unknown revisions keep `size/lastModified 0/0`, so the
+  242nd-slice fallback behavior is unchanged for them.
+
+Evidence (tests only, no build/Helium per round goal):
+
+- Full `npm test`: 357 files / 2336 passed (new: revision mtime/nanos
+  parsing, feed `lastModified`, ms-vs-nanos same-size match, size-mismatch
+  rejection).
+- `npm run test:quality-tools`: 11 passed (boundary gate holds).
+- `npm run check`: 1 pre-existing environmental error in untouched
+  `profile-storage.ts` (missing `@sqlite.org/sqlite-wasm` types); no errors
+  in the touched seams.
+
