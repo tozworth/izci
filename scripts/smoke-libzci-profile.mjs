@@ -123,6 +123,8 @@ async function main() {
   };
   let context = null;
   const profileDir = mkdtempSync(join(tmpdir(), 'izci-profile-smoke-'));
+  const errors = [];
+  const warnings = [];
   try {
     await waitForPort(PORT, 60000);
     context = await chromium.launchPersistentContext(profileDir, {
@@ -136,8 +138,6 @@ async function main() {
     await context.addInitScript(() => {
       window.localStorage.setItem('izci.module-playback-settings.v1', JSON.stringify({ repeatCount: 1 }));
     });
-    const errors = [];
-    const warnings = [];
     const attach = (page, tag) => {
       page.on('pageerror', (e) => errors.push(`${tag} pageerror: ${String(e?.message ?? e)}`));
       page.on('console', (m) => {
@@ -390,6 +390,12 @@ async function main() {
     // main transport, whose checkpoints move Live with zero legacy touches
     // since the inspector Play above (no file inputs, no playback buttons).
     const coreBefore = await readLive();
+    // Main-page time advances with the transport even if the backgrounded
+    // inspector DOM stalls, so log both to separate relay/display stalls
+    // from a genuinely stuck transport.
+    const mainTimeBefore = await page.evaluate(
+      () => (document.body.textContent?.replace(/\s+/g, ' ') ?? '').match(/(\d\d:\d\d \d\d:\d\d)/)?.[1] ?? '?'
+    );
     await options.waitForFunction(
       (prev) => {
         const text = document.body.textContent ?? '';
@@ -398,7 +404,14 @@ async function main() {
       },
       coreBefore,
       { timeout: 45000, polling: 1000 }
-    );
+    ).catch(async (error) => {
+      const mainTimeAfter = await page.evaluate(
+        () => (document.body.textContent?.replace(/\s+/g, ' ') ?? '').match(/(\d\d:\d\d \d\d:\d\d)/)?.[1] ?? '?'
+      ).catch(() => '?');
+      notes.push(`core-loop-stall main=${mainTimeBefore}->${mainTimeAfter} inspector-live=${await readLive()}`);
+      console.log(`core-loop-stall main=${mainTimeBefore}->${mainTimeAfter} inspector-live=${await readLive()}`);
+      throw error;
+    });
     pass('core-loop', `Live ${coreBefore} → ${await readLive()}`);
 
     // Removal stop: drop the currently playing row the motion above just
@@ -1034,6 +1047,10 @@ async function main() {
   } catch (error) {
     fail(`battery@${notes.length ? notes[notes.length - 1] : 'start'}`, String(error?.message ?? error).slice(0, 400));
   } finally {
+    // Always surface captured page/console errors: aborts otherwise hide
+    // the engine evidence (e.g. a WASM trap) behind the wait timeout.
+    if (errors.length > 0) console.log(`PAGEERRORS ${JSON.stringify(errors.slice(0, 10))}`);
+    if (warnings.length > 0) console.log(`WARNINGS ${JSON.stringify(warnings.slice(0, 10))}`);
     await context?.close().catch(() => {});
     rmSync(profileDir, { recursive: true, force: true });
     killServer();
