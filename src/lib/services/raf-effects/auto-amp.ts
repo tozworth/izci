@@ -31,6 +31,7 @@ interface AutoAmpNode extends RafEffectNode {
   settings: RafAutoAmpSettings;
   lastTickAt: number;
   scheduledGainDb: number;
+  latencyFrames: number;
 }
 
 export class AutoAmpController {
@@ -130,7 +131,8 @@ export function createAutoAmpNode(context: BaseAudioContext, settings: RafAutoAm
     settings,
     timer: null,
     lastTickAt: Date.now(),
-    scheduledGainDb: controller.gainDb
+    scheduledGainDb: controller.gainDb,
+    latencyFrames: autoAmpLatencyFrames(settings, context.sampleRate)
   };
   if (settings.mode !== 'off') startAutoAmpAnalysis(node, context);
   publishRafAutoAmpGain(settings.id, controller.gainDb);
@@ -147,6 +149,7 @@ export function updateAutoAmpNode(
   const modeChanged = !previousSettings || settings.mode !== previousSettings.mode;
   const lookaheadChanged = !previousSettings || settings.lookaheadMs !== previousSettings.lookaheadMs;
   node.settings = settings;
+  node.latencyFrames = autoAmpLatencyFrames(settings, context.sampleRate);
   node.lastTickAt = Date.now();
   const gainDb = node.controller.updateSettings(settings);
   if (lookaheadChanged) {
@@ -164,6 +167,11 @@ export function updateAutoAmpNode(
     node.scheduledGainDb = gainDb;
   }
   publishRafAutoAmpGain(settings.id, gainDb);
+}
+
+/** Automatic modes route through the lookahead delay; Off takes the direct path. */
+function autoAmpLatencyFrames(settings: RafAutoAmpSettings, sampleRate: number): number {
+  return settings.mode === 'off' ? 0 : Math.round(settings.lookaheadMs / 1000 * sampleRate);
 }
 
 export function disposeAutoAmpNode(node: AutoAmpNode): void {

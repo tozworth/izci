@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rafSettings } from '$lib/stores/raf-settings';
 import { playbackSettings } from '$lib/stores/playback-settings';
 import type { RafGraphicEqSettings, RafPitchSettings } from '$lib/types';
+import { sloptimizerLatencyFrames } from './raf-effects/sloptimizer';
 import { RafEngine, sameEffectSettings, sameTopology } from './raf-engine';
 import { FakeContext } from './raf-effects/test-audio-context';
 
@@ -202,6 +203,26 @@ describe('RafEngine', () => {
     rafSettings.updateEffect(effect.id, (current) => ({ ...current, enabled: false }));
     expect(context.gains.filter((gain) => gain.gain.ramps.at(-1) === 1 && gain.gain.ramps.includes(0.6))).toHaveLength(1);
     expect(context.gains.filter((gain) => gain.gain.ramps.at(-1) === 0 && gain.gain.ramps.includes(0.4))).toHaveLength(1);
+    engine.destroy();
+  });
+
+  it('delays an effect dry path by its wet latency so mixes stay aligned', () => {
+    playbackSettings.update({ enableRaf: true });
+    const context = new FakeContext();
+    const engine = new RafEngine(context as unknown as BaseAudioContext);
+    rafSettings.addEffect('sloptimizer');
+    const latencySeconds = sloptimizerLatencyFrames(48_000) / 48_000;
+    // The engine's bypass delay plus Sloptimizer's transparent and phase-aligned dry paths.
+    expect(context.delays.filter((delay) => Math.abs(delay.delayTime.value - latencySeconds) < 1e-9)).toHaveLength(3);
+
+    // A partial mix takes the phase-aligned dry; the plain bypass dry stays closed.
+    const effect = rafSettings.getSnapshot().effects[0];
+    rafSettings.updateEffect(effect.id, (current) => ({ ...current, dryWet: 40 }));
+    const ramped = (value: number) => context.gains.filter((gain) => gain.gain.ramps.at(-1) === value);
+    expect(ramped(0.6)).toHaveLength(1);
+    expect(ramped(0.4)).toHaveLength(1);
+    const alignedMix = ramped(0.6)[0];
+    expect(context.delays.some((delay) => delay.connections.some(({ destination }) => destination === alignedMix as unknown))).toBe(true);
     engine.destroy();
   });
 });

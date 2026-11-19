@@ -12,11 +12,15 @@ import {
   calculateUpwardBoostDb,
   createSafeLimiterCurve,
   createSloptimizerNode,
+  deriveSloptimizerGraphParameters,
   mapSlopToParameters,
   SLOPTIMIZER_CROSSOVERS,
+  SLOPTIMIZER_MAKEUP_REFERENCE_DB,
   sloptimizerIsTransparent,
+  sloptimizerLatencyFrames,
   updateSloptimizerNode
 } from './sloptimizer';
+import { createCompressorCurve } from './compressor-curve';
 import { FakeAudioBuffer, FakeContext, FakeParam } from './test-audio-context';
 
 describe('Graphic EQ DSP', () => {
@@ -172,10 +176,20 @@ describe('Sloptimizer DSP', () => {
     expect(node.bands).toHaveLength(3);
     expect(context.compressors).toHaveLength(4);
     expect(node.bands.map((band) => band.filters.map((filter) => filter.frequency.value))).toEqual([
-      [180, 180],
+      [180, 180, 3000],
       [180, 180, 3000, 3000],
-      [3000, 3000]
+      [180, 180, 3000, 3000]
     ]);
+    expect(node.bands.map((band) => band.filters.map((filter) => filter.type))).toEqual([
+      ['lowpass', 'lowpass', 'allpass'],
+      ['highpass', 'highpass', 'lowpass', 'lowpass'],
+      ['highpass', 'highpass', 'highpass', 'highpass']
+    ]);
+    // Web Audio reads lowpass/highpass Q in dB (Butterworth = -3.01 dB) but allpass Q linearly.
+    const qValues = node.bands.flatMap((band) => band.filters.map((filter) => [filter.type, filter.Q.value] as const));
+    expect(qValues.every(([type, q]) => type === 'allpass' ? q === Math.SQRT1_2 : Math.abs(q - -3.0103) < 1e-4)).toBe(true);
+    expect(node.latencyFrames).toBe(2 * 288 + 128);
+    expect(node.dryDelay.delayTime.value).toBeCloseTo(node.latencyFrames / 48_000);
     expect(node.dry.gain.value).toBe(1);
     expect(node.processed.gain.value).toBe(0);
     expect(sloptimizerIsTransparent(settings)).toBe(true);
@@ -184,16 +198,46 @@ describe('Sloptimizer DSP', () => {
     updateSloptimizerNode(node, active, context as unknown as BaseAudioContext, settings);
     expect((node.dry.gain as unknown as FakeParam).ramps.at(-1)).toBe(0);
     expect((node.processed.gain as unknown as FakeParam).ramps.at(-1)).toBe(1);
-    expect((node.bands[2].lift.gain as unknown as FakeParam).ramps.at(-1)).toBeCloseTo(10 ** (11.5 / 20));
+    const band = createCompressorCurve(-32, 20, 12);
+    const compensationDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB) - band.autoMakeupDb;
+    expect((node.bands[2].lift.gain as unknown as FakeParam).ramps.at(-1)).toBeCloseTo(10 ** ((11.5 + compensationDb) / 20));
     expect(Math.max(...(node.saturator.curve ?? []))).toBeLessThanOrEqual(10 ** (-1 / 20));
 
     const focusedBass = { ...active, lowCrossoverHz: 120 };
     updateSloptimizerNode(node, focusedBass, context as unknown as BaseAudioContext, active);
     expect(node.bands.map((band) => band.filters.map((filter) => (filter.frequency as unknown as FakeParam).ramps))).toEqual([
-      [[120], [120]],
+      [[120], [120], []],
       [[120], [120], [], []],
-      [[], []]
+      [[120], [120], [], []]
     ]);
+  });
+
+  it('replaces hidden compressor makeup with gain matched at the reference level', () => {
+    const base = {
+      id: 'sloptimizer',
+      type: 'sloptimizer' as const,
+      enabled: true,
+      dryWet: 100,
+      advanced: false,
+      customized: false,
+      lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
+      highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1]
+    };
+    for (const slop of [10, 50, 100]) {
+      const settings = { ...base, slop, ...mapSlopToParameters(slop), lowLiftDb: 0, midLiftDb: 0, highLiftDb: 0 };
+      const graph = deriveSloptimizerGraphParameters(settings, 48_000);
+      const band = createCompressorCurve(graph.threshold, graph.knee, graph.ratio);
+      const netAtReferenceDb = band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB) + band.autoMakeupDb
+        + 20 * Math.log10(graph.bandGains[0]);
+      expect(netAtReferenceDb).toBeCloseTo(SLOPTIMIZER_MAKEUP_REFERENCE_DB, 6);
+      const limiter = createCompressorCurve(graph.limiterThreshold, 1.5, 20);
+      expect(20 * Math.log10(graph.limiterTrim) + limiter.autoMakeupDb).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('reports a latency of two compressor lookaheads plus clipper oversampling', () => {
+    expect(sloptimizerLatencyFrames(44_100)).toBe(2 * 264 + 128);
+    expect(sloptimizerLatencyFrames(48_000)).toBe(2 * 288 + 128);
   });
 
   it('keeps limiter curves monotonic, symmetric, and beneath their ceiling', () => {

@@ -11,7 +11,12 @@ interface LiveEffect {
   definition: RafEffectDefinition;
   processor: RafEffectNode | null;
   nodes: AudioNode[];
+  dryDelay: DelayNode;
+  dryLatencyFrames: number;
+  /** Bypass path: the plain input, delayed to the wet path's latency. */
   dryGain: GainNode;
+  /** Partial-mix dry path: the processor's phase-aligned dry, when it has one. */
+  mixDryGain: GainNode;
   wetGain: GainNode;
   wetConnected: boolean;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -25,6 +30,9 @@ interface LiveChain {
 }
 
 const GRAPH_CROSSFADE_SECONDS = 0.02;
+// Covers Auto Amp's longest lookahead and Pitch's high-quality latency.
+const MAXIMUM_DRY_COMPENSATION_SECONDS = 0.5;
+const DRY_COMPENSATION_RAMP_SECONDS = 0.05;
 
 export class RafEngine {
   readonly input: GainNode;
@@ -170,11 +178,15 @@ export class RafEngine {
     const definition = RAF_EFFECT_REGISTRY[settings.type];
     const entry = this.context.createGain();
     const exit = this.context.createGain();
+    const dryDelay = this.context.createDelay(MAXIMUM_DRY_COMPENSATION_SECONDS);
     const dryGain = this.context.createGain();
+    const mixDryGain = this.context.createGain();
     const wetGain = this.context.createGain();
     let processor: RafEffectNode | null = null;
 
-    entry.connect(dryGain);
+    dryDelay.delayTime.value = 0;
+    entry.connect(dryDelay);
+    dryDelay.connect(dryGain);
     dryGain.connect(exit);
 
     try {
@@ -183,8 +195,13 @@ export class RafEngine {
       console.error(`Raf could not construct effect ${settings.id}; using its dry path.`, error);
     }
 
+    if (processor?.alignedDry) {
+      processor.alignedDry.connect(mixDryGain);
+      mixDryGain.connect(exit);
+    }
+
     const enabled = this.#isEffectEnabled(settings, processor);
-    this.#setDryWetGains({ dryGain, wetGain, settings }, enabled, false);
+    this.#setDryWetGains({ dryGain, mixDryGain, wetGain, settings, processor }, enabled, false);
     let wetConnected = false;
     if (enabled && processor) {
       entry.connect(processor.input);
@@ -193,16 +210,35 @@ export class RafEngine {
       wetConnected = true;
     }
 
-    return {
+    const liveEffect: LiveEffect = {
       settings,
       definition,
       processor,
-      nodes: [entry, exit, dryGain, wetGain],
+      nodes: [entry, exit, dryDelay, dryGain, mixDryGain, wetGain],
+      dryDelay,
+      dryLatencyFrames: 0,
       dryGain,
+      mixDryGain,
       wetGain,
       wetConnected,
       disconnectTimer: null
     };
+    this.#syncDryLatency(liveEffect, false);
+    // Worklet-backed effects only know their latency once the worklet is live.
+    void processor?.ready?.then(() => {
+      if (!this.#destroyed) this.#syncDryLatency(liveEffect, true);
+    });
+    return liveEffect;
+  }
+
+  /** Delays the dry path by the wet path's latency so dry/wet mixes never comb-filter. */
+  #syncDryLatency(effect: LiveEffect, ramp: boolean): void {
+    const frames = Math.max(0, effect.processor?.latencyFrames ?? 0);
+    if (frames === effect.dryLatencyFrames) return;
+    effect.dryLatencyFrames = frames;
+    const seconds = Math.min(MAXIMUM_DRY_COMPENSATION_SECONDS, frames / this.context.sampleRate);
+    if (ramp) setAudioParam(effect.dryDelay.delayTime, seconds, this.context, DRY_COMPENSATION_RAMP_SECONDS);
+    else effect.dryDelay.delayTime.value = seconds;
   }
 
   #updateEffect(liveEffect: LiveEffect, settings: RafEffectSettings): void {
@@ -211,6 +247,7 @@ export class RafEngine {
       liveEffect.definition.updateNode(liveEffect.processor, settings, this.context, previousSettings);
     }
     liveEffect.settings = settings;
+    this.#syncDryLatency(liveEffect, true);
     const enabled = this.#isEffectEnabled(settings, liveEffect.processor);
     const previouslyEnabled = this.#isEffectEnabled(previousSettings, liveEffect.processor);
     if (enabled !== previouslyEnabled) {
@@ -302,16 +339,18 @@ export class RafEngine {
   }
 
   #setDryWetGains(
-    effect: Pick<LiveEffect, 'dryGain' | 'wetGain' | 'settings'>,
+    effect: Pick<LiveEffect, 'dryGain' | 'mixDryGain' | 'wetGain' | 'settings' | 'processor'>,
     enabled: boolean,
     ramp: boolean
   ): void {
     const wetRatio = dryWetToRatio(effect.settings.dryWet);
+    const aligned = Boolean(effect.processor?.alignedDry);
     const apply = (parameter: AudioParam, value: number) => {
       if (ramp) setAudioParam(parameter, value, this.context);
       else parameter.value = value;
     };
-    apply(effect.dryGain.gain, enabled ? 1 - wetRatio : 1);
+    apply(effect.dryGain.gain, enabled ? (aligned ? 0 : 1 - wetRatio) : 1);
+    apply(effect.mixDryGain.gain, enabled && aligned ? 1 - wetRatio : 0);
     apply(effect.wetGain.gain, enabled ? wetRatio : 0);
   }
 

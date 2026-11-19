@@ -1,6 +1,8 @@
 import { RAF_EFFECT_REGISTRY } from '$lib/services/raf-effect-registry';
 import { clampAutoGain } from '$lib/services/raf-effects/auto-amp';
+import { HEAT_LATENCY_FRAMES } from '$lib/services/raf-effects/heat';
 import { PITCH_LATENCY_FRAMES } from '$lib/services/raf-effects/pitch';
+import { sloptimizerLatencyFrames } from '$lib/services/raf-effects/sloptimizer';
 import type { RafAutoAmpSettings, RafEffectSettings } from '$lib/types';
 import { yieldEditorTask } from './editor-task';
 
@@ -116,25 +118,34 @@ async function renderRafEffect(
   }
 
   // Latency-bearing effects render a longer tail, trimmed back off the front.
-  const latencyAllowance = settings.type === 'pitch' ? PITCH_LATENCY_FRAMES[settings.quality] : 0;
+  const latencyAllowance = offlineLatencyAllowance(settings, source.sampleRate);
   const context = new OfflineAudioContext(2, Math.max(1, source.length + latencyAllowance), source.sampleRate);
   const input = context.createBufferSource();
   input.buffer = await copyForOfflineContext(context, source, signal);
   const definition = RAF_EFFECT_REGISTRY[settings.type];
   const effect = definition.createNode(context, settings);
   try {
-    if ('ready' in effect && effect.ready instanceof Promise) await effect.ready;
+    await effect.ready;
     signal?.throwIfAborted();
     input.connect(effect.input);
     effect.output.connect(context.destination);
     input.start();
     // A worklet that failed to load leaves a latency-free dry path.
-    const latency = 'latencyFrames' in effect && typeof effect.latencyFrames === 'number' ? effect.latencyFrames : 0;
+    const latency = effect.latencyFrames ?? 0;
     const rendered = await context.startRendering();
     signal?.throwIfAborted();
     return await restoreChannelLayout(source, rendered, signal, Math.min(latency, latencyAllowance));
   } finally {
     definition.disposeNode(effect);
+  }
+}
+
+function offlineLatencyAllowance(settings: RafEffectSettings, sampleRate: number): number {
+  switch (settings.type) {
+    case 'pitch': return PITCH_LATENCY_FRAMES[settings.quality];
+    case 'sloptimizer': return sloptimizerLatencyFrames(sampleRate);
+    case 'heat': return HEAT_LATENCY_FRAMES;
+    default: return 0;
   }
 }
 

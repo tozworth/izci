@@ -2,9 +2,19 @@ export class FakeParam {
   value: number;
   ramps: number[] = [];
   rampTimes: number[] = [];
+  sets: Array<{ value: number; time: number }> = [];
+  curves: Array<{ values: number[]; time: number; duration: number }> = [];
   constructor(value = 0) { this.value = value; }
   cancelScheduledValues(): void {}
-  setValueAtTime(value: number): void { this.value = value; }
+  setValueAtTime(value: number, time = 0): void {
+    this.value = value;
+    this.sets.push({ value, time });
+  }
+  setValueCurveAtTime(values: Iterable<number>, time: number, duration: number): void {
+    const list = Array.from(values);
+    this.value = list.at(-1) ?? this.value;
+    this.curves.push({ values: list, time, duration });
+  }
   linearRampToValueAtTime(value: number, time: number): void {
     this.value = value;
     this.ramps.push(value);

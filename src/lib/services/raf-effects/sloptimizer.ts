@@ -1,4 +1,5 @@
 import type { RafSloptimizerSettings } from '$lib/types';
+import { compressorLatencyFrames, createCompressorCurve, waveShaperLatencyFrames } from './compressor-curve';
 import { decibelsToGain, disconnectNode, setAudioParam, type RafEffectNode } from './shared';
 
 export const SLOPTIMIZER_SLOP_MIN = 0;
@@ -23,13 +24,36 @@ const SLOPTIMIZER_UPWARD_DETECTOR_FLOOR_DB = -72;
 export const SLOPTIMIZER_CEILING_MIN_DB = -6;
 export const SLOPTIMIZER_CEILING_MAX_DB = 0;
 export const SLOPTIMIZER_CROSSOVERS = [180, 3000] as const;
+/** Band level at which downward compression is gain-matched to its input. */
+export const SLOPTIMIZER_MAKEUP_REFERENCE_DB = -12;
 
-const LINKWITZ_RILEY_Q = Math.SQRT1_2;
+// Web Audio interprets lowpass/highpass Q in decibels but allpass Q linearly.
+const BUTTERWORTH_Q_DB = 20 * Math.log10(Math.SQRT1_2);
+const ALLPASS_Q = Math.SQRT1_2;
+const LIMITER_RATIO = 20;
+const LIMITER_KNEE_DB = 1.5;
+const LIMITER_ATTACK_SECONDS = 0.002;
+const SATURATOR_OVERSAMPLE: OverSampleType = '2x';
 const LIMITER_CURVE_SIZE = 4097;
 const UPWARD_FLOOR_FADE_DB = 6;
 const UPWARD_PROCESSOR_NAME = 'raf-upward-compressor';
 const UPWARD_WORKLET_URL = '/raf-upward-compressor.worklet.js';
 const upwardWorkletLoads = new WeakMap<BaseAudioContext, Promise<boolean>>();
+
+type CrossoverEdge = 'low' | 'high';
+
+// A Linkwitz-Riley tree: the low band carries the high crossover's allpass so
+// that low + mid + high sums to a flat allpass, AP(low) * AP(high), at any
+// setting. The aligned dry path applies the same pair for parallel mixing.
+const ALIGNED_DRY_STAGES: ReadonlyArray<readonly [BiquadFilterType, CrossoverEdge]> = [
+  ['allpass', 'low'],
+  ['allpass', 'high']
+];
+const BAND_STAGES: ReadonlyArray<ReadonlyArray<readonly [BiquadFilterType, CrossoverEdge]>> = [
+  [['lowpass', 'low'], ['lowpass', 'low'], ['allpass', 'high']],
+  [['highpass', 'low'], ['highpass', 'low'], ['lowpass', 'high'], ['lowpass', 'high']],
+  [['highpass', 'low'], ['highpass', 'low'], ['highpass', 'high'], ['highpass', 'high']]
+];
 
 interface SloptimizerMacroParameters {
   lowLiftDb: number;
@@ -45,6 +69,7 @@ interface SloptimizerMacroParameters {
 
 interface SloptimizerBandNode {
   filters: BiquadFilterNode[];
+  edges: CrossoverEdge[];
   upwardInput: GainNode;
   upwardBypass: GainNode;
   upwardWet: GainNode;
@@ -56,15 +81,39 @@ interface SloptimizerBandNode {
 interface SloptimizerNode extends RafEffectNode {
   input: GainNode;
   output: GainNode;
+  alignedDry: DelayNode;
+  alignedDryFilters: BiquadFilterNode[];
+  alignedDryEdges: CrossoverEdge[];
+  dryDelay: DelayNode;
   dry: GainNode;
   processed: GainNode;
   bands: SloptimizerBandNode[];
   limiter: DynamicsCompressorNode;
+  limiterTrim: GainNode;
   saturator: WaveShaperNode;
   nodes: AudioNode[];
   latestSettings: RafSloptimizerSettings;
   disposed: boolean;
   ready: Promise<void>;
+  latencyFrames: number;
+}
+
+/** Every audio-rate value the graph derives from one settings snapshot. */
+interface SloptimizerGraphParameters {
+  crossoverHz: Record<CrossoverEdge, number>;
+  threshold: number;
+  ratio: number;
+  knee: number;
+  attack: number;
+  release: number;
+  upward: Record<'thresholdDb' | 'ratio' | 'maximumBoostDb' | 'speed', number>;
+  bandGains: number[];
+  limiterThreshold: number;
+  limiterRelease: number;
+  limiterTrim: number;
+  ceilingDb: number;
+  dry: number;
+  processed: number;
 }
 
 export function mapSlopToParameters(slop: number): SloptimizerMacroParameters {
@@ -85,36 +134,40 @@ export function mapSlopToParameters(slop: number): SloptimizerMacroParameters {
   };
 }
 
+/** Fixed lag of the processed path: two compressor lookaheads plus the clipper's oversampling. */
+export function sloptimizerLatencyFrames(sampleRate: number): number {
+  return 2 * compressorLatencyFrames(sampleRate) + waveShaperLatencyFrames(SATURATOR_OVERSAMPLE);
+}
+
 export function createSloptimizerNode(
   context: BaseAudioContext,
   settings: RafSloptimizerSettings
 ): SloptimizerNode {
+  const latencyFrames = sloptimizerLatencyFrames(context.sampleRate);
+  const latencySeconds = latencyFrames / context.sampleRate;
   const input = context.createGain();
   const output = context.createGain();
+  const maximumDelaySeconds = Math.max(latencySeconds, 1 / context.sampleRate);
+  const dryDelay = context.createDelay(maximumDelaySeconds);
+  const alignedDryFilters = ALIGNED_DRY_STAGES.map(([type]) => createCrossoverFilter(context, type));
+  const alignedDry = context.createDelay(maximumDelaySeconds);
   const dry = context.createGain();
   const sum = context.createGain();
   const processed = context.createGain();
-  const low = createBand(context, [
-    createCrossoverFilter(context, 'lowpass', settings.lowCrossoverHz),
-    createCrossoverFilter(context, 'lowpass', settings.lowCrossoverHz)
-  ]);
-  const mid = createBand(context, [
-    createCrossoverFilter(context, 'highpass', settings.lowCrossoverHz),
-    createCrossoverFilter(context, 'highpass', settings.lowCrossoverHz),
-    createCrossoverFilter(context, 'lowpass', settings.highCrossoverHz),
-    createCrossoverFilter(context, 'lowpass', settings.highCrossoverHz)
-  ]);
-  const high = createBand(context, [
-    createCrossoverFilter(context, 'highpass', settings.highCrossoverHz),
-    createCrossoverFilter(context, 'highpass', settings.highCrossoverHz)
-  ]);
-  const bands = [low, mid, high];
+  const bands = BAND_STAGES.map((stages) => createBand(context, stages));
   const limiter = context.createDynamicsCompressor();
+  const limiterTrim = context.createGain();
   const saturator = context.createWaveShaper();
-  saturator.oversample = '2x';
+  saturator.oversample = SATURATOR_OVERSAMPLE;
+  limiter.ratio.value = LIMITER_RATIO;
+  limiter.knee.value = LIMITER_KNEE_DB;
+  limiter.attack.value = LIMITER_ATTACK_SECONDS;
+  // The transparent path lags like the processed one so switching never flams.
+  dryDelay.delayTime.value = latencySeconds;
+  alignedDry.delayTime.value = latencySeconds;
 
-  input.connect(dry);
-  dry.connect(output);
+  connectSequence([input, dryDelay, dry, output]);
+  connectSequence([input, ...alignedDryFilters, alignedDry]);
   for (const band of bands) {
     input.connect(band.filters[0]);
     connectSequence([...band.filters, band.upwardInput]);
@@ -122,42 +175,48 @@ export function createSloptimizerNode(
     band.upwardBypass.connect(band.compressor);
     connectSequence([band.compressor, band.lift, sum]);
   }
-  sum.connect(limiter);
-  limiter.connect(saturator);
-  saturator.connect(processed);
-  processed.connect(output);
+  connectSequence([sum, limiter, limiterTrim, saturator, processed, output]);
 
-  applySloptimizerParameters({ dry, processed, bands, limiter, saturator }, settings, context, false);
-  const nodes: AudioNode[] = [
-    input,
-    output,
-    dry,
-    sum,
-    processed,
-    limiter,
-    saturator,
-    ...bands.flatMap((band) => [
-      ...band.filters,
-      band.upwardInput,
-      band.upwardBypass,
-      band.upwardWet,
-      band.compressor,
-      band.lift
-    ])
-  ];
   const node: SloptimizerNode = {
     input,
     output,
+    alignedDry,
+    alignedDryFilters,
+    alignedDryEdges: ALIGNED_DRY_STAGES.map(([, edge]) => edge),
+    dryDelay,
     dry,
     processed,
     bands,
     limiter,
+    limiterTrim,
     saturator,
-    nodes,
+    nodes: [
+      input,
+      output,
+      ...alignedDryFilters,
+      alignedDry,
+      dryDelay,
+      dry,
+      sum,
+      processed,
+      limiter,
+      limiterTrim,
+      saturator,
+      ...bands.flatMap((band) => [
+        ...band.filters,
+        band.upwardInput,
+        band.upwardBypass,
+        band.upwardWet,
+        band.compressor,
+        band.lift
+      ])
+    ],
     latestSettings: settings,
     disposed: false,
-    ready: Promise.resolve()
+    ready: Promise.resolve(),
+    latencyFrames
   };
+  applySloptimizerParameters(node, settings, context, false);
   node.ready = activateUpwardProcessors(node, context);
   return node;
 }
@@ -224,14 +283,67 @@ export function sloptimizerIsTransparent(settings: RafSloptimizerSettings): bool
     && settings.ceilingDb === 0;
 }
 
-function createBand(context: BaseAudioContext, filters: BiquadFilterNode[]): SloptimizerBandNode {
+/**
+ * Derives the graph's values. Band gains replace the native compressors'
+ * hidden makeup with an explicit one that keeps a band at the reference level
+ * unchanged, so density squashes without silently turning things up; the
+ * limiter's hidden makeup is cancelled outright so the clipper stays a backstop.
+ */
+export function deriveSloptimizerGraphParameters(
+  settings: RafSloptimizerSettings,
+  sampleRate: number
+): SloptimizerGraphParameters {
+  const density = settings.density / 100;
+  const speed = settings.speed / 100;
+  const threshold = -3 - 29 * density ** 1.25;
+  const ratio = 1 + 11 * density ** 1.15;
+  const knee = 3 + 17 * density;
+  const band = createCompressorCurve(threshold, knee, ratio);
+  const bandMakeupDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB);
+  const bandCompensationDb = bandMakeupDb - band.autoMakeupDb;
+  const limiterThreshold = Math.max(-8, settings.ceilingDb - 2.5);
+  const limiter = createCompressorCurve(limiterThreshold, LIMITER_KNEE_DB, LIMITER_RATIO);
+  const transparent = sloptimizerIsTransparent(settings);
+  const maximumFrequency = sampleRate * 0.45;
+  return {
+    crossoverHz: {
+      low: Math.min(settings.lowCrossoverHz, maximumFrequency),
+      high: Math.min(settings.highCrossoverHz, maximumFrequency)
+    },
+    threshold,
+    ratio,
+    knee,
+    attack: (30 - 27 * speed) / 1000,
+    release: (320 - 250 * speed) / 1000,
+    upward: {
+      thresholdDb: settings.upwardThresholdDb,
+      ratio: settings.upwardRatio,
+      maximumBoostDb: settings.upwardMaximumBoostDb,
+      speed
+    },
+    bandGains: [settings.lowLiftDb, settings.midLiftDb, settings.highLiftDb]
+      .map((liftDb) => decibelsToGain(liftDb + bandCompensationDb)),
+    limiterThreshold,
+    limiterRelease: (110 - 55 * speed) / 1000,
+    limiterTrim: decibelsToGain(-limiter.autoMakeupDb),
+    ceilingDb: settings.ceilingDb,
+    dry: transparent ? 1 : 0,
+    processed: transparent ? 0 : 1
+  };
+}
+
+function createBand(
+  context: BaseAudioContext,
+  stages: ReadonlyArray<readonly [BiquadFilterType, CrossoverEdge]>
+): SloptimizerBandNode {
   const upwardInput = context.createGain();
   const upwardBypass = context.createGain();
   const upwardWet = context.createGain();
   upwardBypass.gain.value = 1;
   upwardWet.gain.value = 0;
   return {
-    filters,
+    filters: stages.map(([type]) => createCrossoverFilter(context, type)),
+    edges: stages.map(([, edge]) => edge),
     upwardInput,
     upwardBypass,
     upwardWet,
@@ -241,15 +353,10 @@ function createBand(context: BaseAudioContext, filters: BiquadFilterNode[]): Slo
   };
 }
 
-function createCrossoverFilter(
-  context: BaseAudioContext,
-  type: BiquadFilterType,
-  frequency: number
-): BiquadFilterNode {
+function createCrossoverFilter(context: BaseAudioContext, type: BiquadFilterType): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = type;
-  filter.frequency.value = Math.min(frequency, context.sampleRate * 0.45);
-  filter.Q.value = LINKWITZ_RILEY_Q;
+  filter.Q.value = type === 'allpass' ? ALLPASS_Q : BUTTERWORTH_Q_DB;
   return filter;
 }
 
@@ -262,18 +369,13 @@ async function activateUpwardProcessors(node: SloptimizerNode, context: BaseAudi
 
   for (const band of node.bands) {
     if (node.disposed) return;
-    const settings = node.latestSettings;
+    const { upward: parameterData } = deriveSloptimizerGraphParameters(node.latestSettings, context.sampleRate);
     let upward: AudioWorkletNode | null = null;
     try {
       upward = new AudioWorkletNode(context, UPWARD_PROCESSOR_NAME, {
         numberOfInputs: 1,
         numberOfOutputs: 1,
-        parameterData: {
-          thresholdDb: settings.upwardThresholdDb,
-          ratio: settings.upwardRatio,
-          maximumBoostDb: settings.upwardMaximumBoostDb,
-          speed: settings.speed / 100
-        }
+        parameterData
       });
       band.upward = upward;
       node.nodes.push(upward);
@@ -306,149 +408,43 @@ function ensureUpwardWorklet(context: BaseAudioContext): Promise<boolean> {
 }
 
 function applySloptimizerParameters(
-  node: Pick<SloptimizerNode, 'dry' | 'processed' | 'bands' | 'limiter' | 'saturator'>,
+  node: SloptimizerNode,
   settings: RafSloptimizerSettings,
   context: BaseAudioContext,
   ramp: boolean,
   previousSettings?: RafSloptimizerSettings
 ): void {
-  const density = settings.density / 100;
-  const speed = settings.speed / 100;
-  const threshold = -3 - 29 * density ** 1.25;
-  const ratio = 1 + 11 * density ** 1.15;
-  const knee = 3 + 17 * density;
-  const attack = (30 - 27 * speed) / 1000;
-  const release = (320 - 250 * speed) / 1000;
-  const lifts = [settings.lowLiftDb, settings.midLiftDb, settings.highLiftDb];
-  const transparent = sloptimizerIsTransparent(settings);
-  const previousDensity = previousSettings ? previousSettings.density / 100 : null;
-  const previousSpeed = previousSettings ? previousSettings.speed / 100 : null;
-  const previousThreshold = previousDensity === null ? null : -3 - 29 * previousDensity ** 1.25;
-  const previousRatio = previousDensity === null ? null : 1 + 11 * previousDensity ** 1.15;
-  const previousKnee = previousDensity === null ? null : 3 + 17 * previousDensity;
-  const previousAttack = previousSpeed === null ? null : (30 - 27 * previousSpeed) / 1000;
-  const previousRelease = previousSpeed === null ? null : (320 - 250 * previousSpeed) / 1000;
-  const previousUpwardRatio = previousSettings?.upwardRatio ?? null;
-  const previousUpwardThresholdDb = previousSettings?.upwardThresholdDb ?? null;
-  const previousUpwardMaximumBoostDb = previousSettings?.upwardMaximumBoostDb ?? null;
-  const previousLifts = previousSettings
-    ? [previousSettings.lowLiftDb, previousSettings.midLiftDb, previousSettings.highLiftDb]
-    : null;
-  const crossoverFrequencies = [
-    [settings.lowCrossoverHz, settings.lowCrossoverHz],
-    [settings.lowCrossoverHz, settings.lowCrossoverHz, settings.highCrossoverHz, settings.highCrossoverHz],
-    [settings.highCrossoverHz, settings.highCrossoverHz]
-  ];
-  const previousCrossoverFrequencies = previousSettings ? [
-    [previousSettings.lowCrossoverHz, previousSettings.lowCrossoverHz],
-    [previousSettings.lowCrossoverHz, previousSettings.lowCrossoverHz, previousSettings.highCrossoverHz, previousSettings.highCrossoverHz],
-    [previousSettings.highCrossoverHz, previousSettings.highCrossoverHz]
-  ] : null;
-  const previousTransparent = previousSettings ? sloptimizerIsTransparent(previousSettings) : null;
+  const next = deriveSloptimizerGraphParameters(settings, context.sampleRate);
+  const previous = previousSettings ? deriveSloptimizerGraphParameters(previousSettings, context.sampleRate) : null;
+  const set = (parameter: AudioParam | undefined, value: number, previousValue: number | undefined) => {
+    if (!parameter || previousValue === value) return;
+    if (ramp) setAudioParam(parameter, value, context);
+    else parameter.value = value;
+  };
 
+  const setCrossovers = (filters: BiquadFilterNode[], edges: CrossoverEdge[]) => filters.forEach((filter, index) => {
+    set(filter.frequency, next.crossoverHz[edges[index]], previous?.crossoverHz[edges[index]]);
+  });
+  setCrossovers(node.alignedDryFilters, node.alignedDryEdges);
   node.bands.forEach((band, index) => {
-    band.filters.forEach((filter, filterIndex) => {
-      const maximum = context.sampleRate * 0.45;
-      setParamIfChanged(
-        filter.frequency,
-        Math.min(crossoverFrequencies[index][filterIndex], maximum),
-        previousCrossoverFrequencies
-          ? Math.min(previousCrossoverFrequencies[index][filterIndex], maximum)
-          : null,
-        context,
-        ramp
-      );
-    });
-    setParamIfChanged(band.compressor.threshold, threshold, previousThreshold, context, ramp);
-    setParamIfChanged(band.compressor.ratio, ratio, previousRatio, context, ramp);
-    setParamIfChanged(band.compressor.knee, knee, previousKnee, context, ramp);
-    setParamIfChanged(band.compressor.attack, attack, previousAttack, context, ramp);
-    setParamIfChanged(band.compressor.release, release, previousRelease, context, ramp);
-    setWorkletParamIfChanged(
-      band.upward,
-      'thresholdDb',
-      settings.upwardThresholdDb,
-      previousUpwardThresholdDb,
-      context,
-      ramp
-    );
-    setWorkletParamIfChanged(
-      band.upward,
-      'ratio',
-      settings.upwardRatio,
-      previousUpwardRatio,
-      context,
-      ramp
-    );
-    setWorkletParamIfChanged(
-      band.upward,
-      'maximumBoostDb',
-      settings.upwardMaximumBoostDb,
-      previousUpwardMaximumBoostDb,
-      context,
-      ramp
-    );
-    setWorkletParamIfChanged(band.upward, 'speed', speed, previousSpeed, context, ramp);
-    setParamIfChanged(
-      band.lift.gain,
-      decibelsToGain(lifts[index]),
-      previousLifts ? decibelsToGain(previousLifts[index]) : null,
-      context,
-      ramp
-    );
+    setCrossovers(band.filters, band.edges);
+    set(band.compressor.threshold, next.threshold, previous?.threshold);
+    set(band.compressor.ratio, next.ratio, previous?.ratio);
+    set(band.compressor.knee, next.knee, previous?.knee);
+    set(band.compressor.attack, next.attack, previous?.attack);
+    set(band.compressor.release, next.release, previous?.release);
+    for (const [name, value] of Object.entries(next.upward) as Array<[keyof typeof next.upward, number]>) {
+      set(band.upward?.parameters.get(name), value, previous?.upward[name]);
+    }
+    set(band.lift.gain, next.bandGains[index], previous?.bandGains[index]);
   });
 
-  setParamIfChanged(
-    node.limiter.threshold,
-    Math.max(-8, settings.ceilingDb - 2.5),
-    previousSettings ? Math.max(-8, previousSettings.ceilingDb - 2.5) : null,
-    context,
-    ramp
-  );
-  setParamIfChanged(node.limiter.ratio, 20, previousSettings ? 20 : null, context, ramp);
-  setParamIfChanged(node.limiter.knee, 1.5, previousSettings ? 1.5 : null, context, ramp);
-  setParamIfChanged(node.limiter.attack, 0.002, previousSettings ? 0.002 : null, context, ramp);
-  setParamIfChanged(
-    node.limiter.release,
-    (110 - 55 * speed) / 1000,
-    previousSpeed === null ? null : (110 - 55 * previousSpeed) / 1000,
-    context,
-    ramp
-  );
-  if (!previousSettings || settings.ceilingDb !== previousSettings.ceilingDb) {
-    node.saturator.curve = createSafeLimiterCurve(settings.ceilingDb);
-  }
-  setParamIfChanged(node.dry.gain, transparent ? 1 : 0, previousTransparent === null ? null : previousTransparent ? 1 : 0, context, ramp);
-  setParamIfChanged(node.processed.gain, transparent ? 0 : 1, previousTransparent === null ? null : previousTransparent ? 0 : 1, context, ramp);
-}
-
-function setWorkletParamIfChanged(
-  node: AudioWorkletNode | null,
-  name: string,
-  value: number,
-  previousValue: number | null,
-  context: BaseAudioContext,
-  ramp: boolean
-): void {
-  if (!node || previousValue === value) return;
-  const parameter = node.parameters.get(name);
-  if (parameter) setParam(parameter, value, context, ramp);
-}
-
-function setParamIfChanged(
-  parameter: AudioParam,
-  value: number,
-  previousValue: number | null,
-  context: BaseAudioContext,
-  ramp: boolean
-): void {
-  if (previousValue === value) return;
-  setParam(parameter, value, context, ramp);
-}
-
-function setParam(parameter: AudioParam, value: number, context: BaseAudioContext, ramp: boolean): void {
-  if (ramp) setAudioParam(parameter, value, context);
-  else parameter.value = value;
+  set(node.limiter.threshold, next.limiterThreshold, previous?.limiterThreshold);
+  set(node.limiter.release, next.limiterRelease, previous?.limiterRelease);
+  set(node.limiterTrim.gain, next.limiterTrim, previous?.limiterTrim);
+  if (next.ceilingDb !== previous?.ceilingDb) node.saturator.curve = createSafeLimiterCurve(next.ceilingDb);
+  set(node.dry.gain, next.dry, previous?.dry);
+  set(node.processed.gain, next.processed, previous?.processed);
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

@@ -1,4 +1,5 @@
 import type { RafHeatSettings } from '$lib/types';
+import { waveShaperLatencyFrames } from './compressor-curve';
 import { decibelsToGain, disconnectNode, setAudioParam, type RafEffectNode } from './shared';
 
 export const HEAT_DRIVE_MIN_DB = 0;
@@ -11,6 +12,8 @@ export const HEAT_ASYMMETRY_MIN = 0;
 export const HEAT_ASYMMETRY_MAX = 100;
 const HEAT_CURVE_SIZE = 4097;
 const HEAT_TILT_FREQUENCY_HZ = 700;
+const HEAT_OVERSAMPLE: OverSampleType = '2x';
+export const HEAT_LATENCY_FRAMES = waveShaperLatencyFrames(HEAT_OVERSAMPLE);
 
 interface HeatNode extends RafEffectNode {
   drive: GainNode;
@@ -19,6 +22,7 @@ interface HeatNode extends RafEffectNode {
   shaper: WaveShaperNode;
   makeup: GainNode;
   nodes: AudioNode[];
+  latencyFrames: number;
 }
 
 function driveToGain(driveDb: number): number {
@@ -67,11 +71,21 @@ export function createHeatNode(context: BaseAudioContext, settings: RafHeatSetti
   drive.gain.value = driveToGain(settings.driveDb);
   makeup.gain.value = outputToGain(settings.outputDb);
   shaper.curve = createHeatCurve(settings.asymmetry);
-  shaper.oversample = '2x';
+  shaper.oversample = HEAT_OVERSAMPLE;
 
   input.connect(drive).connect(colorLow).connect(colorHigh).connect(shaper).connect(makeup).connect(output);
 
-  return { input, output, drive, colorLow, colorHigh, shaper, makeup, nodes: [input, drive, colorLow, colorHigh, shaper, makeup, output] };
+  return {
+    input,
+    output,
+    drive,
+    colorLow,
+    colorHigh,
+    shaper,
+    makeup,
+    nodes: [input, drive, colorLow, colorHigh, shaper, makeup, output],
+    latencyFrames: HEAT_LATENCY_FRAMES
+  };
 }
 
 export function updateHeatNode(
