@@ -3,6 +3,7 @@ import { RAF_PARAMETER_RAMP_SECONDS, disconnectNode, setAudioParam, type RafEffe
 import { rafSettings } from '$lib/stores/raf-settings';
 import { playbackSettings } from '$lib/stores/playback-settings';
 import { publishRafMeter } from '$lib/services/raf-meter';
+import type { TransitionEnvelope } from '$lib/services/transition-envelope';
 import type { RafEffectSettings, RafEffectType, RafRackSettings } from '$lib/types';
 import type { Unsubscriber } from 'svelte/store';
 
@@ -33,12 +34,16 @@ const GRAPH_CROSSFADE_SECONDS = 0.02;
 // Covers Auto Amp's longest lookahead and Pitch's high-quality latency.
 const MAXIMUM_DRY_COMPENSATION_SECONDS = 0.5;
 const DRY_COMPENSATION_RAMP_SECONDS = 0.05;
+// Bounds the pre-chain fade normalization once a fade has reached near-silence.
+const MINIMUM_TRANSITION_LEVEL = 1e-3;
 
 export class RafEngine {
   readonly input: GainNode;
   readonly output: GainNode;
 
   #dryGain: GainNode;
+  #fadeNormalize: GainNode;
+  #fadeRestore: GainNode;
   #inputAnalyser: AnalyserNode;
   #outputAnalyser: AnalyserNode;
   #inputMeterSamples: Float32Array<ArrayBuffer>;
@@ -57,6 +62,8 @@ export class RafEngine {
     this.input = context.createGain();
     this.output = context.createGain();
     this.#dryGain = context.createGain();
+    this.#fadeNormalize = context.createGain();
+    this.#fadeRestore = context.createGain();
     this.#inputAnalyser = context.createAnalyser();
     this.#outputAnalyser = context.createAnalyser();
     this.#inputAnalyser.fftSize = 2048;
@@ -71,6 +78,8 @@ export class RafEngine {
     this.#inputAnalyser.connect(this.#dryGain);
     this.#dryGain.connect(this.#outputAnalyser);
     this.#outputAnalyser.connect(this.output);
+    this.#inputAnalyser.connect(this.#fadeNormalize);
+    this.#fadeRestore.connect(this.#outputAnalyser);
     this.#dryGain.gain.value = 1;
     this.#featureEnabled = playbackSettings.getSnapshot().enableRaf;
     this.#unsubscribers = [
@@ -94,6 +103,8 @@ export class RafEngine {
     if (this.#activeChain) this.#disposeChain(this.#activeChain);
     disconnectNode(this.input);
     disconnectNode(this.#dryGain);
+    disconnectNode(this.#fadeNormalize);
+    disconnectNode(this.#fadeRestore);
     disconnectNode(this.#inputAnalyser);
     disconnectNode(this.#outputAnalyser);
     disconnectNode(this.output);
@@ -111,6 +122,19 @@ export class RafEngine {
       const enabled = this.#isEffectEnabled(effect.settings, effect.processor);
       this.#setEffectEnabled(effect, enabled);
     }
+  }
+
+  /**
+   * Processes the chain at the program's pre-fade level and re-applies the
+   * app's transition fade after it, aligned with the chain's latency, so
+   * dynamics effects cannot level out pause fades, crossfades, or fade-outs.
+   */
+  setTransitionEnvelope(envelope: TransitionEnvelope): void {
+    if (this.#destroyed) return;
+    const startTime = envelope.kind === 'curve' ? envelope.startTime : this.context.currentTime;
+    const restoreTime = startTime + this.#chainLatencyFrames() / this.context.sampleRate;
+    scheduleTransitionEnvelope(this.#fadeNormalize.gain, envelope, startTime, (level) => 1 / Math.max(level, MINIMUM_TRANSITION_LEVEL));
+    scheduleTransitionEnvelope(this.#fadeRestore.gain, envelope, restoreTime, (level) => level);
   }
 
   #applySettings(settings: RafRackSettings): void {
@@ -241,6 +265,10 @@ export class RafEngine {
     else effect.dryDelay.delayTime.value = seconds;
   }
 
+  #chainLatencyFrames(): number {
+    return (this.#activeChain?.effects ?? []).reduce((total, effect) => total + effect.dryLatencyFrames, 0);
+  }
+
   #updateEffect(liveEffect: LiveEffect, settings: RafEffectSettings): void {
     const previousSettings = liveEffect.settings;
     if (liveEffect.processor) {
@@ -290,16 +318,16 @@ export class RafEngine {
 
   #connectChain(chain: LiveChain): void {
     if (chain.connected) return;
-    this.#inputAnalyser.connect(chain.input);
-    chain.outputGain.connect(this.#outputAnalyser);
+    this.#fadeNormalize.connect(chain.input);
+    chain.outputGain.connect(this.#fadeRestore);
     chain.connected = true;
   }
 
   #disconnectChain(chain: LiveChain): void {
     if (!chain.connected) return;
     try {
-      this.#inputAnalyser.disconnect(chain.input);
-      chain.outputGain.disconnect(this.#outputAnalyser);
+      this.#fadeNormalize.disconnect(chain.input);
+      chain.outputGain.disconnect(this.#fadeRestore);
     } catch {
       // A replaced graph can already be detached while its crossfade timer settles.
     }
@@ -359,6 +387,19 @@ export class RafEngine {
     this.#outputAnalyser.getFloatTimeDomainData(this.#outputMeterSamples);
     publishRafMeter(peakDb(this.#inputMeterSamples), peakDb(this.#outputMeterSamples));
   }
+}
+
+function scheduleTransitionEnvelope(
+  parameter: AudioParam,
+  envelope: TransitionEnvelope,
+  time: number,
+  map: (level: number) => number
+): void {
+  // Holding keeps any fade still in flight for audio already inside the chain.
+  if (typeof parameter.cancelAndHoldAtTime === 'function') parameter.cancelAndHoldAtTime(time);
+  else parameter.cancelScheduledValues(time);
+  if (envelope.kind === 'constant') parameter.setValueAtTime(map(envelope.value), time);
+  else parameter.setValueCurveAtTime(envelope.values.map(map), time, envelope.duration);
 }
 
 function peakDb(samples: Float32Array): number {

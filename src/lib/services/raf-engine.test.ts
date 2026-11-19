@@ -3,6 +3,7 @@ import { rafSettings } from '$lib/stores/raf-settings';
 import { playbackSettings } from '$lib/stores/playback-settings';
 import type { RafGraphicEqSettings, RafPitchSettings } from '$lib/types';
 import { sloptimizerLatencyFrames } from './raf-effects/sloptimizer';
+import type { FakeParam } from './raf-effects/test-audio-context';
 import { RafEngine, sameEffectSettings, sameTopology } from './raf-engine';
 import { FakeContext } from './raf-effects/test-audio-context';
 
@@ -135,15 +136,16 @@ describe('RafEngine', () => {
     playbackSettings.update({ enableRaf: true });
     const context = new FakeContext();
     const engine = new RafEngine(context as unknown as BaseAudioContext);
-    const inputAnalyser = context.analysers[0];
-    const connectionsBeforeBypass = inputAnalyser.connections.length;
+    // input, output, rack dry, fade normalize, fade restore
+    const fadeNormalize = context.gains[3];
+    const connectionsBeforeBypass = fadeNormalize.connections.length;
 
     rafSettings.setEnabled(false);
     vi.advanceTimersByTime(30);
-    expect(inputAnalyser.disconnectCalls).toBeGreaterThan(0);
+    expect(fadeNormalize.disconnectCalls).toBeGreaterThan(0);
 
     rafSettings.setEnabled(true);
-    expect(inputAnalyser.connections.length).toBeGreaterThan(connectionsBeforeBypass);
+    expect(fadeNormalize.connections.length).toBeGreaterThan(connectionsBeforeBypass);
     engine.destroy();
   });
 
@@ -223,6 +225,25 @@ describe('RafEngine', () => {
     expect(ramped(0.4)).toHaveLength(1);
     const alignedMix = ramped(0.6)[0];
     expect(context.delays.some((delay) => delay.connections.some(({ destination }) => destination === alignedMix as unknown))).toBe(true);
+    engine.destroy();
+  });
+
+  it('normalizes transition fades before the chain and restores them after its latency', () => {
+    playbackSettings.update({ enableRaf: true });
+    const context = new FakeContext();
+    const engine = new RafEngine(context as unknown as BaseAudioContext);
+    rafSettings.addEffect('sloptimizer');
+    const normalize = context.gains[3].gain as unknown as FakeParam;
+    const restore = context.gains[4].gain as unknown as FakeParam;
+
+    engine.setTransitionEnvelope({ kind: 'curve', startTime: 1, duration: 2, values: new Float32Array([1, 0.5, 0]) });
+    expect(normalize.curves.at(-1)).toEqual({ values: [1, 2, 1000], time: 1, duration: 2 });
+    expect(restore.curves.at(-1)?.values).toEqual([1, 0.5, 0]);
+    expect(restore.curves.at(-1)?.time).toBeCloseTo(1 + sloptimizerLatencyFrames(48_000) / 48_000);
+
+    engine.setTransitionEnvelope({ kind: 'constant', value: 0.25 });
+    expect(normalize.sets.at(-1)).toEqual({ value: 4, time: 1 });
+    expect(restore.sets.at(-1)?.value).toBe(0.25);
     engine.destroy();
   });
 });

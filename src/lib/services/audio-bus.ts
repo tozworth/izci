@@ -2,6 +2,12 @@ import { visualizerService } from '$lib/services/visualizer';
 import { visualizerSettings } from '$lib/stores/visualizer-settings';
 import { RafEngine } from '$lib/services/raf-engine';
 import { setAudioParam } from '$lib/services/raf-effects/shared';
+import {
+  combineTransitionEnvelope,
+  createTransitionCurve,
+  transitionSegmentValueAt,
+  type TransitionSegment
+} from '$lib/services/transition-envelope';
 import { logDebug, logInfo, logWarning } from '$lib/services/logging';
 import type { RafEffectType } from '$lib/types';
 import { platformCapabilities } from '$platform';
@@ -11,6 +17,8 @@ type AudioBusSource = AudioNode | MediaElementAudioSourceNode;
 interface AudioBusSourceRoute {
   transitionGain: GainNode;
   localGain: GainNode;
+  /** The fade currently scheduled on transitionGain, mirrored for Raf. */
+  segment: TransitionSegment;
 }
 
 export class AudioBusService {
@@ -87,16 +95,18 @@ export class AudioBusService {
     }
 
     this.#sourceRoutes.delete(source);
+    this.#publishTransitionEnvelope();
   }
 
   setSourceGain(source: AudioBusSource | null, gain: number, durationSeconds = 0): void {
     if (!source || !this.#context) return;
-    const transitionGain = this.#sourceRoutes.get(source)?.transitionGain;
-    if (!transitionGain) return;
+    const route = this.#sourceRoutes.get(source);
+    if (!route) return;
 
+    const { transitionGain } = route;
     const now = this.#context.currentTime;
     const target = Math.max(gain, 0);
-    const start = transitionGain.gain.value;
+    const start = transitionSegmentValueAt(route.segment, now);
     if (typeof transitionGain.gain.cancelAndHoldAtTime === 'function') {
       transitionGain.gain.cancelAndHoldAtTime(now);
     } else {
@@ -104,20 +114,16 @@ export class AudioBusService {
       transitionGain.gain.setValueAtTime(transitionGain.gain.value, now);
     }
 
-    if (durationSeconds > 0 && typeof transitionGain.gain.setValueCurveAtTime === 'function') {
-      const curve = new Float32Array(64);
-      for (let index = 0; index < curve.length; index += 1) {
-        const progress = index / (curve.length - 1);
-        // A power curve reaches perceived silence earlier than a linear-amplitude ramp.
-        const shapedProgress = 1 - (1 - progress) ** 2;
-        curve[index] = start + (target - start) * shapedProgress;
-      }
-      transitionGain.gain.setValueCurveAtTime(curve, now, durationSeconds);
+    const shaped = durationSeconds > 0 && typeof transitionGain.gain.setValueCurveAtTime === 'function';
+    if (shaped) {
+      transitionGain.gain.setValueCurveAtTime(createTransitionCurve(start, target, 64), now, durationSeconds);
     } else if (durationSeconds > 0) {
       transitionGain.gain.linearRampToValueAtTime(target, now + durationSeconds);
     } else {
       transitionGain.gain.setValueAtTime(target, now);
     }
+    route.segment = { startTime: now, startValue: start, target, duration: Math.max(durationSeconds, 0), shaped };
+    this.#publishTransitionEnvelope();
   }
 
   setSourceReplayGain(source: AudioBusSource | null, gain: number): void {
@@ -213,7 +219,15 @@ export class AudioBusService {
     transitionGain.connect(localGain);
     localGain.connect(this.#input);
     transitionGain.connect(this.#program);
-    this.#sourceRoutes.set(source, { transitionGain, localGain });
+    const segment = { startTime: this.#context.currentTime, startValue: 1, target: 1, duration: 0, shaped: false };
+    this.#sourceRoutes.set(source, { transitionGain, localGain, segment });
+    this.#publishTransitionEnvelope();
+  }
+
+  #publishTransitionEnvelope(): void {
+    if (!this.#rafEngine || !this.#context) return;
+    const segments = [...this.#sourceRoutes.values()].map((route) => route.segment);
+    this.#rafEngine.setTransitionEnvelope(combineTransitionEnvelope(segments, this.#context.currentTime));
   }
 
   #setVisualizerTap(postRaf: boolean): void {
