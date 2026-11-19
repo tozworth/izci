@@ -133,18 +133,19 @@ describe('Sloptimizer DSP', () => {
       upwardMaximumBoostDb: 0,
       ceilingDb: 0
     });
-    expect(middle.density).toBeGreaterThan(50);
+    expect(middle.density).toBeGreaterThan(60);
+    expect(mapSlopToParameters(25).highLiftDb).toBeGreaterThan(4);
     expect(middle.lowLiftDb).toBeGreaterThan(middle.midLiftDb);
     expect(middle.highLiftDb).toBeGreaterThan(middle.lowLiftDb);
     expect(maximum).toMatchObject({
-      lowLiftDb: 8,
-      midLiftDb: 4.5,
-      highLiftDb: 11.5,
+      lowLiftDb: 9,
+      midLiftDb: 3,
+      highLiftDb: 11,
       density: 100,
       speed: 80,
       upwardRatio: 4,
-      upwardThresholdDb: -24,
-      upwardMaximumBoostDb: 12,
+      upwardThresholdDb: -22,
+      upwardMaximumBoostDb: 13,
       ceilingDb: -1
     });
   });
@@ -200,8 +201,10 @@ describe('Sloptimizer DSP', () => {
     expect((node.processed.gain as unknown as FakeParam).ramps.at(-1)).toBe(1);
     const band = createCompressorCurve(-32, 20, 12);
     const compensationDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB) - band.autoMakeupDb;
-    expect((node.bands[2].lift.gain as unknown as FakeParam).ramps.at(-1)).toBeCloseTo(10 ** ((11.5 + compensationDb) / 20));
+    expect((node.bands[2].lift.gain as unknown as FakeParam).ramps.at(-1)).toBeCloseTo(10 ** ((11 + compensationDb) / 20));
     expect(Math.max(...(node.saturator.curve ?? []))).toBeLessThanOrEqual(10 ** (-1 / 20));
+    expect(Math.max(...(node.ceilingClamp.curve ?? []))).toBeCloseTo(10 ** (-1 / 20), 6);
+    expect(node.ceilingClamp.oversample).toBe('none');
 
     const focusedBass = { ...active, lowCrossoverHz: 120 };
     updateSloptimizerNode(node, focusedBass, context as unknown as BaseAudioContext, active);

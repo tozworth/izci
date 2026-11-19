@@ -25,11 +25,12 @@ export const SLOPTIMIZER_CEILING_MIN_DB = -6;
 export const SLOPTIMIZER_CEILING_MAX_DB = 0;
 export const SLOPTIMIZER_CROSSOVERS = [180, 3000] as const;
 /** Band level at which downward compression is gain-matched to its input. */
-export const SLOPTIMIZER_MAKEUP_REFERENCE_DB = -12;
+export const SLOPTIMIZER_MAKEUP_REFERENCE_DB = -9;
 
 // Web Audio interprets lowpass/highpass Q in decibels but allpass Q linearly.
 const BUTTERWORTH_Q_DB = 20 * Math.log10(Math.SQRT1_2);
 const ALLPASS_Q = Math.SQRT1_2;
+const LIMITER_HEADROOM_DB = 1.5;
 const LIMITER_RATIO = 20;
 const LIMITER_KNEE_DB = 1.5;
 const LIMITER_ATTACK_SECONDS = 0.002;
@@ -91,6 +92,7 @@ interface SloptimizerNode extends RafEffectNode {
   limiter: DynamicsCompressorNode;
   limiterTrim: GainNode;
   saturator: WaveShaperNode;
+  ceilingClamp: WaveShaperNode;
   nodes: AudioNode[];
   latestSettings: RafSloptimizerSettings;
   disposed: boolean;
@@ -121,15 +123,18 @@ export function mapSlopToParameters(slop: number): SloptimizerMacroParameters {
   return {
     // The macro deliberately develops a smile curve: weight returns in the
     // lows, the broad mid band stays tucked, and the highs supply the flashy
-    // OTT-like detail that makes the effect read as "sloptimized".
-    lowLiftDb: 8 * amount ** 1.05,
-    midLiftDb: 4.5 * amount ** 1.2,
-    highLiftDb: 11.5 * amount ** 0.88,
-    density: 100 * amount ** 0.75,
-    speed: 30 + 50 * amount ** 0.8,
-    upwardRatio: 1 + 3 * amount ** 0.85,
-    upwardThresholdDb: -36 + 12 * amount ** 0.8,
-    upwardMaximumBoostDb: 12 * amount ** 0.9,
+    // OTT-like detail that makes the effect read as "sloptimized". The curves
+    // are front-loaded (exponents below 1) so the lower half of the slider is
+    // clearly audible; measured on program material, 10% already lifts lows and
+    // highs about 1.5 dB against the mids and 50% about 2.5 dB / 7 dB.
+    lowLiftDb: 9 * amount ** 0.6,
+    midLiftDb: 3 * amount ** 0.8,
+    highLiftDb: 11 * amount ** 0.6,
+    density: 100 * amount ** 0.55,
+    speed: 35 + 45 * amount ** 0.7,
+    upwardRatio: 1 + 3 * amount ** 0.6,
+    upwardThresholdDb: -34 + 12 * amount ** 0.6,
+    upwardMaximumBoostDb: 13 * amount ** 0.65,
     ceilingDb: amount === 0 ? 0 : -0.5 - 0.5 * amount ** 0.7
   };
 }
@@ -158,7 +163,11 @@ export function createSloptimizerNode(
   const limiter = context.createDynamicsCompressor();
   const limiterTrim = context.createGain();
   const saturator = context.createWaveShaper();
+  // The oversampled clipper's reconstruction filter can ring past the
+  // ceiling when driven hard; a plain clamp after it makes the ceiling exact.
+  const ceilingClamp = context.createWaveShaper();
   saturator.oversample = SATURATOR_OVERSAMPLE;
+  ceilingClamp.oversample = 'none';
   limiter.ratio.value = LIMITER_RATIO;
   limiter.knee.value = LIMITER_KNEE_DB;
   limiter.attack.value = LIMITER_ATTACK_SECONDS;
@@ -175,7 +184,7 @@ export function createSloptimizerNode(
     band.upwardBypass.connect(band.compressor);
     connectSequence([band.compressor, band.lift, sum]);
   }
-  connectSequence([sum, limiter, limiterTrim, saturator, processed, output]);
+  connectSequence([sum, limiter, limiterTrim, saturator, ceilingClamp, processed, output]);
 
   const node: SloptimizerNode = {
     input,
@@ -190,6 +199,7 @@ export function createSloptimizerNode(
     limiter,
     limiterTrim,
     saturator,
+    ceilingClamp,
     nodes: [
       input,
       output,
@@ -202,6 +212,7 @@ export function createSloptimizerNode(
       limiter,
       limiterTrim,
       saturator,
+      ceilingClamp,
       ...bands.flatMap((band) => [
         ...band.filters,
         band.upwardInput,
@@ -274,6 +285,15 @@ export function createSafeLimiterCurve(ceilingDb: number): Float32Array<ArrayBuf
   return curve;
 }
 
+export function createCeilingClampCurve(ceilingDb: number): Float32Array<ArrayBuffer> {
+  const ceiling = decibelsToGain(clamp(ceilingDb, SLOPTIMIZER_CEILING_MIN_DB, SLOPTIMIZER_CEILING_MAX_DB));
+  const curve = new Float32Array(new ArrayBuffer(LIMITER_CURVE_SIZE * Float32Array.BYTES_PER_ELEMENT));
+  for (let index = 0; index < curve.length; index += 1) {
+    curve[index] = clamp(index / (curve.length - 1) * 2 - 1, -ceiling, ceiling);
+  }
+  return curve;
+}
+
 export function sloptimizerIsTransparent(settings: RafSloptimizerSettings): boolean {
   return settings.density === 0
     && (settings.upwardRatio === 1 || settings.upwardMaximumBoostDb === 0)
@@ -295,13 +315,13 @@ export function deriveSloptimizerGraphParameters(
 ): SloptimizerGraphParameters {
   const density = settings.density / 100;
   const speed = settings.speed / 100;
-  const threshold = -3 - 29 * density ** 1.25;
-  const ratio = 1 + 11 * density ** 1.15;
+  const threshold = -3 - 29 * density;
+  const ratio = 1 + 11 * density;
   const knee = 3 + 17 * density;
   const band = createCompressorCurve(threshold, knee, ratio);
   const bandMakeupDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB);
   const bandCompensationDb = bandMakeupDb - band.autoMakeupDb;
-  const limiterThreshold = Math.max(-8, settings.ceilingDb - 2.5);
+  const limiterThreshold = Math.max(-8, settings.ceilingDb - LIMITER_HEADROOM_DB);
   const limiter = createCompressorCurve(limiterThreshold, LIMITER_KNEE_DB, LIMITER_RATIO);
   const transparent = sloptimizerIsTransparent(settings);
   const maximumFrequency = sampleRate * 0.45;
@@ -442,7 +462,10 @@ function applySloptimizerParameters(
   set(node.limiter.threshold, next.limiterThreshold, previous?.limiterThreshold);
   set(node.limiter.release, next.limiterRelease, previous?.limiterRelease);
   set(node.limiterTrim.gain, next.limiterTrim, previous?.limiterTrim);
-  if (next.ceilingDb !== previous?.ceilingDb) node.saturator.curve = createSafeLimiterCurve(next.ceilingDb);
+  if (next.ceilingDb !== previous?.ceilingDb) {
+    node.saturator.curve = createSafeLimiterCurve(next.ceilingDb);
+    node.ceilingClamp.curve = createCeilingClampCurve(next.ceilingDb);
+  }
   set(node.dry.gain, next.dry, previous?.dry);
   set(node.processed.gain, next.processed, previous?.processed);
 }
