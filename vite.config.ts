@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { configDefaults } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 import enMessages from './src/lib/i18n/locales/en.json';
@@ -23,7 +24,9 @@ export default defineConfig(({ mode }) => {
     publicDir: fileURLToPath(new URL('./public', import.meta.url)),
     cacheDir: fileURLToPath(new URL('./node_modules/.vite', import.meta.url)),
     test: {
-      root: fileURLToPath(new URL('.', import.meta.url))
+      root: fileURLToPath(new URL('.', import.meta.url)),
+      // .local/ holds ignored toolchains and scratch output with their own test files.
+      exclude: [...configDefaults.exclude, '.local/**']
     },
     server: {
       host: '0.0.0.0',

@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from 'vite';
+import { normalizePath, resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
+// Vite reports resolved paths with forward slashes on every OS.
+const projectPath = (...segments: string[]) => normalizePath(resolve(projectRoot, ...segments));
 const sharedPages = [
   'index.html', 'options.html', 'audio-compare.html', 'editor.html',
   'converter.html', 'logs.html', 'troubadour.html', 'troubadour-options.html'
@@ -34,15 +36,15 @@ describe('HTML entrypoint layout', () => {
         expect(inputs.map((path) => relative(config.root, path)).sort()).toEqual(
           [...sharedPages, ...(windows ? windowsPages : [])].sort()
         );
-        expect(config.publicDir).toBe(resolve(projectRoot, 'public'));
-        expect(config.build.outDir).toBe(resolve(projectRoot, output));
+        expect(config.publicDir).toBe(projectPath('public'));
+        expect(normalizePath(config.build.outDir)).toBe(projectPath(output));
         expect(config.plugins.some((plugin) => plugin.name === 'vite-plugin-pwa')).toBe(mode === 'production');
         for (const input of inputs) {
           const html = readFileSync(input, 'utf8');
           const entry = html.match(/<script type="module" src="([^"]+)"/);
           expect(entry, input).not.toBeNull();
           const resolvedEntry = await config.createResolver()(entry![1], input);
-          expect(resolvedEntry, input).toBe(resolve(projectRoot, entry![1].slice(1)));
+          expect(resolvedEntry, input).toBe(projectPath(entry![1].slice(1)));
           expect(existsSync(resolvedEntry!), input).toBe(true);
           expect(html).not.toContain('href="../public/');
         }
