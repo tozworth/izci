@@ -251,6 +251,9 @@ export interface RafSloptimizerSettings extends RafEffectBase {
   upwardThresholdDb: number;
   upwardMaximumBoostDb: number;
   ceilingDb: number;
+  /** Process mid and side separately, the side with its own Slop amount. */
+  midSide: boolean;
+  sideSlop: number;
 }
 
 export interface RafReverbSettings extends RafEffectBase {

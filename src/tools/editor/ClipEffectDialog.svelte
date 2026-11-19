@@ -258,6 +258,10 @@
           {@const sloptimizer = settings as RafSloptimizerSettings}
           <div class="setting-grid">
             <label class="wide"><span>{$t('editor.effects.sloptimizer.slop', { default: 'Slop' })}</span><input type="range" min={SLOPTIMIZER_SLOP_MIN} max={SLOPTIMIZER_SLOP_MAX} step="1" value={sloptimizer.slop} on:input={updateSlop} /><output>{sloptimizer.slop.toFixed(0)}%</output></label>
+            <label class="advanced-toggle wide"><span>{$t('editor.effects.sloptimizer.midSide', { default: 'Mid/side' })}</span><input type="checkbox" checked={sloptimizer.midSide} on:change={(event) => update({ midSide: event.currentTarget.checked })} /></label>
+            {#if sloptimizer.midSide}
+              <label class="wide"><span>{$t('editor.effects.sloptimizer.sideSlop', { default: 'Side slop' })}</span><input type="range" min={SLOPTIMIZER_SLOP_MIN} max={SLOPTIMIZER_SLOP_MAX} step="1" value={sloptimizer.sideSlop} on:input={(event) => updateNumber(event, 'sideSlop')} /><output>{sloptimizer.sideSlop.toFixed(0)}%</output></label>
+            {/if}
             <label class="advanced-toggle wide"><span>{$t('editor.effects.sloptimizer.advanced', { default: 'Advanced controls' })}</span><input type="checkbox" checked={sloptimizer.advanced} on:change={(event) => update({ advanced: event.currentTarget.checked })} /></label>
             {#if sloptimizer.advanced}
               <label><span>{$t('editor.effects.sloptimizer.low', { default: 'Low lift' })}</span><input type="range" min={SLOPTIMIZER_LIFT_MIN_DB} max={SLOPTIMIZER_LIFT_MAX_DB} step="0.1" value={sloptimizer.lowLiftDb} on:input={(event) => updateNumber(event, 'lowLiftDb')} /><output>{formatDb(sloptimizer.lowLiftDb)}</output></label>

@@ -1,9 +1,10 @@
 import type { RafSloptimizerSettings } from '$lib/types';
 import { compressorLatencyFrames, createCompressorCurve, waveShaperLatencyFrames } from './compressor-curve';
-import { decibelsToGain, disconnectNode, setAudioParam, type RafEffectNode } from './shared';
+import { decibelsToGain, disconnectNode, setAudioParam, RAF_PARAMETER_RAMP_SECONDS, type RafEffectNode } from './shared';
 
 export const SLOPTIMIZER_SLOP_MIN = 0;
 export const SLOPTIMIZER_SLOP_MAX = 100;
+export const SLOPTIMIZER_SIDE_SLOP_DEFAULT = 50;
 export const SLOPTIMIZER_LIFT_MIN_DB = -6;
 export const SLOPTIMIZER_LIFT_MAX_DB = 12;
 export const SLOPTIMIZER_LOW_CROSSOVER_MIN_HZ = 60;
@@ -30,16 +31,18 @@ export const SLOPTIMIZER_MAKEUP_REFERENCE_DB = -9;
 // Web Audio interprets lowpass/highpass Q in decibels but allpass Q linearly.
 const BUTTERWORTH_Q_DB = 20 * Math.log10(Math.SQRT1_2);
 const ALLPASS_Q = Math.SQRT1_2;
-const LIMITER_HEADROOM_DB = 1.5;
-const LIMITER_RATIO = 20;
-const LIMITER_KNEE_DB = 1.5;
-const LIMITER_ATTACK_SECONDS = 0.002;
+/** The lookahead limiter holds peaks this far under the ceiling; the clipper colors the rest. */
+const LIMITER_HEADROOM_DB = 0.5;
+const LIMITER_LOOKAHEAD_SECONDS = 0.002;
 const SATURATOR_OVERSAMPLE: OverSampleType = '2x';
 const LIMITER_CURVE_SIZE = 4097;
 const UPWARD_FLOOR_FADE_DB = 6;
 const UPWARD_PROCESSOR_NAME = 'raf-upward-compressor';
 const UPWARD_WORKLET_URL = '/raf-upward-compressor.worklet.js';
-const upwardWorkletLoads = new WeakMap<BaseAudioContext, Promise<boolean>>();
+const LIMITER_PROCESSOR_NAME = 'raf-lookahead-limiter';
+const LIMITER_WORKLET_URL = '/raf-lookahead-limiter.worklet.js';
+const MODE_DISCONNECT_DELAY_MS = RAF_PARAMETER_RAMP_SECONDS * 1000 + 10;
+const workletLoads = new Map<string, WeakMap<BaseAudioContext, Promise<boolean>>>();
 
 type CrossoverEdge = 'low' | 'high';
 
@@ -68,6 +71,13 @@ interface SloptimizerMacroParameters {
   ceilingDb: number;
 }
 
+/** The settings one three-band core is driven by. */
+type SloptimizerBandSettings = Pick<
+  RafSloptimizerSettings,
+  'lowLiftDb' | 'midLiftDb' | 'highLiftDb' | 'lowCrossoverHz' | 'highCrossoverHz' | 'density' | 'speed'
+  | 'upwardRatio' | 'upwardThresholdDb' | 'upwardMaximumBoostDb'
+>;
+
 interface SloptimizerBandNode {
   filters: BiquadFilterNode[];
   edges: CrossoverEdge[];
@@ -79,6 +89,23 @@ interface SloptimizerBandNode {
   lift: GainNode;
 }
 
+/** A crossover, per-band upward/downward dynamics, and lifts, summed back to one signal. */
+interface SloptimizerBandCore {
+  input: GainNode;
+  output: GainNode;
+  bands: SloptimizerBandNode[];
+  nodes: AudioNode[];
+}
+
+/** Mid/side encode, a mono core per component, and decode back to stereo. */
+interface SloptimizerMidSideStage {
+  input: GainNode;
+  mid: SloptimizerBandCore;
+  side: SloptimizerBandCore;
+  output: GainNode;
+  nodes: AudioNode[];
+}
+
 interface SloptimizerNode extends RafEffectNode {
   input: GainNode;
   output: GainNode;
@@ -88,9 +115,17 @@ interface SloptimizerNode extends RafEffectNode {
   dryDelay: DelayNode;
   dry: GainNode;
   processed: GainNode;
-  bands: SloptimizerBandNode[];
-  limiter: DynamicsCompressorNode;
-  limiterTrim: GainNode;
+  stereo: SloptimizerBandCore;
+  stereoOutput: GainNode;
+  stereoConnected: boolean;
+  midSide: SloptimizerMidSideStage | null;
+  midSideConnected: boolean;
+  modeTimer: ReturnType<typeof setTimeout> | null;
+  mix: GainNode;
+  limiterInput: GainNode;
+  limiterBypass: GainNode;
+  limiterWet: GainNode;
+  limiter: AudioWorkletNode | null;
   saturator: WaveShaperNode;
   ceilingClamp: WaveShaperNode;
   nodes: AudioNode[];
@@ -100,8 +135,7 @@ interface SloptimizerNode extends RafEffectNode {
   latencyFrames: number;
 }
 
-/** Every audio-rate value the graph derives from one settings snapshot. */
-interface SloptimizerGraphParameters {
+interface SloptimizerBandParameters {
   crossoverHz: Record<CrossoverEdge, number>;
   threshold: number;
   ratio: number;
@@ -110,9 +144,15 @@ interface SloptimizerGraphParameters {
   release: number;
   upward: Record<'thresholdDb' | 'ratio' | 'maximumBoostDb' | 'speed', number>;
   bandGains: number[];
-  limiterThreshold: number;
+}
+
+/** Every audio-rate value the graph derives from one settings snapshot. */
+interface SloptimizerGraphParameters {
+  main: SloptimizerBandParameters;
+  side: SloptimizerBandParameters;
+  midSide: boolean;
+  limiterCeiling: number;
   limiterRelease: number;
-  limiterTrim: number;
   ceilingDb: number;
   dry: number;
   processed: number;
@@ -139,9 +179,15 @@ export function mapSlopToParameters(slop: number): SloptimizerMacroParameters {
   };
 }
 
-/** Fixed lag of the processed path: two compressor lookaheads plus the clipper's oversampling. */
+export function limiterLookaheadFrames(sampleRate: number): number {
+  return Math.max(1, Math.round(LIMITER_LOOKAHEAD_SECONDS * sampleRate));
+}
+
+/** Fixed lag of the processed path: band compressor lookahead, limiter lookahead, clipper oversampling. */
 export function sloptimizerLatencyFrames(sampleRate: number): number {
-  return 2 * compressorLatencyFrames(sampleRate) + waveShaperLatencyFrames(SATURATOR_OVERSAMPLE);
+  return compressorLatencyFrames(sampleRate)
+    + limiterLookaheadFrames(sampleRate) - 1
+    + waveShaperLatencyFrames(SATURATOR_OVERSAMPLE);
 }
 
 export function createSloptimizerNode(
@@ -150,41 +196,44 @@ export function createSloptimizerNode(
 ): SloptimizerNode {
   const latencyFrames = sloptimizerLatencyFrames(context.sampleRate);
   const latencySeconds = latencyFrames / context.sampleRate;
+  const lookaheadSeconds = (limiterLookaheadFrames(context.sampleRate) - 1) / context.sampleRate;
   const input = context.createGain();
   const output = context.createGain();
-  const maximumDelaySeconds = Math.max(latencySeconds, 1 / context.sampleRate);
-  const dryDelay = context.createDelay(maximumDelaySeconds);
+  const delay = (seconds: number) => {
+    const node = context.createDelay(Math.max(seconds, 1 / context.sampleRate));
+    node.delayTime.value = seconds;
+    return node;
+  };
+  // The transparent path lags like the processed one so switching never flams.
+  const dryDelay = delay(latencySeconds);
   const alignedDryFilters = ALIGNED_DRY_STAGES.map(([type]) => createCrossoverFilter(context, type));
-  const alignedDry = context.createDelay(maximumDelaySeconds);
+  const alignedDry = delay(latencySeconds);
   const dry = context.createGain();
-  const sum = context.createGain();
-  const processed = context.createGain();
-  const bands = BAND_STAGES.map((stages) => createBand(context, stages));
-  const limiter = context.createDynamicsCompressor();
-  const limiterTrim = context.createGain();
+  const stereo = createBandCore(context);
+  const stereoOutput = context.createGain();
+  const mix = context.createGain();
+  const limiterInput = context.createGain();
+  // Until the limiter worklet is live, a matching delay keeps the latency fixed.
+  const limiterLookahead = delay(lookaheadSeconds);
+  const limiterBypass = context.createGain();
+  const limiterWet = context.createGain();
+  const limiterSum = context.createGain();
   const saturator = context.createWaveShaper();
   // The oversampled clipper's reconstruction filter can ring past the
   // ceiling when driven hard; a plain clamp after it makes the ceiling exact.
   const ceilingClamp = context.createWaveShaper();
+  const processed = context.createGain();
   saturator.oversample = SATURATOR_OVERSAMPLE;
   ceilingClamp.oversample = 'none';
-  limiter.ratio.value = LIMITER_RATIO;
-  limiter.knee.value = LIMITER_KNEE_DB;
-  limiter.attack.value = LIMITER_ATTACK_SECONDS;
-  // The transparent path lags like the processed one so switching never flams.
-  dryDelay.delayTime.value = latencySeconds;
-  alignedDry.delayTime.value = latencySeconds;
+  limiterWet.gain.value = 0;
 
   connectSequence([input, dryDelay, dry, output]);
   connectSequence([input, ...alignedDryFilters, alignedDry]);
-  for (const band of bands) {
-    input.connect(band.filters[0]);
-    connectSequence([...band.filters, band.upwardInput]);
-    band.upwardInput.connect(band.upwardBypass);
-    band.upwardBypass.connect(band.compressor);
-    connectSequence([band.compressor, band.lift, sum]);
-  }
-  connectSequence([sum, limiter, limiterTrim, saturator, ceilingClamp, processed, output]);
+  connectSequence([input, stereo.input]);
+  connectSequence([stereo.output, stereoOutput, mix, limiterInput]);
+  connectSequence([limiterInput, limiterLookahead, limiterBypass, limiterSum]);
+  limiterWet.connect(limiterSum);
+  connectSequence([limiterSum, saturator, ceilingClamp, processed, output]);
 
   const node: SloptimizerNode = {
     input,
@@ -195,9 +244,17 @@ export function createSloptimizerNode(
     dryDelay,
     dry,
     processed,
-    bands,
-    limiter,
-    limiterTrim,
+    stereo,
+    stereoOutput,
+    stereoConnected: true,
+    midSide: null,
+    midSideConnected: false,
+    modeTimer: null,
+    mix,
+    limiterInput,
+    limiterBypass,
+    limiterWet,
+    limiter: null,
     saturator,
     ceilingClamp,
     nodes: [
@@ -207,20 +264,17 @@ export function createSloptimizerNode(
       alignedDry,
       dryDelay,
       dry,
-      sum,
-      processed,
-      limiter,
-      limiterTrim,
+      ...stereo.nodes,
+      stereoOutput,
+      mix,
+      limiterInput,
+      limiterLookahead,
+      limiterBypass,
+      limiterWet,
+      limiterSum,
       saturator,
       ceilingClamp,
-      ...bands.flatMap((band) => [
-        ...band.filters,
-        band.upwardInput,
-        band.upwardBypass,
-        band.upwardWet,
-        band.compressor,
-        band.lift
-      ])
+      processed
     ],
     latestSettings: settings,
     disposed: false,
@@ -228,7 +282,14 @@ export function createSloptimizerNode(
     latencyFrames
   };
   applySloptimizerParameters(node, settings, context, false);
-  node.ready = activateUpwardProcessors(node, context);
+  node.ready = Promise.all([
+    activateUpwardStages(node, node.stereo, 'main', context),
+    ...(node.midSide ? [
+      activateUpwardStages(node, node.midSide.mid, 'main', context),
+      activateUpwardStages(node, node.midSide.side, 'side', context)
+    ] : []),
+    activateLimiter(node, context)
+  ]).then(() => undefined);
   return node;
 }
 
@@ -244,6 +305,8 @@ export function updateSloptimizerNode(
 
 export function disposeSloptimizerNode(node: SloptimizerNode): void {
   node.disposed = true;
+  if (node.modeTimer !== null) clearTimeout(node.modeTimer);
+  node.modeTimer = null;
   node.nodes.forEach(disconnectNode);
 }
 
@@ -294,25 +357,38 @@ export function createCeilingClampCurve(ceilingDb: number): Float32Array<ArrayBu
   return curve;
 }
 
+/**
+ * The side core's macro amount, relative to Slop. Quiet side content gains far
+ * more from upward compression than the mid, so equal amounts already widen;
+ * measured on program material, about 0.75x Slop keeps the original image
+ * (Side slop 0%) and 1.5x widens the side by roughly 5-10 dB (100%).
+ */
+export function sideSlopAmount(slop: number, sideSlop: number): number {
+  const matched = 0.75 * slop;
+  const widest = Math.min(SLOPTIMIZER_SLOP_MAX, 1.5 * slop);
+  return matched + (widest - matched) * clamp(sideSlop, SLOPTIMIZER_SLOP_MIN, SLOPTIMIZER_SLOP_MAX) / 100;
+}
+
+/** The side component's band settings: its own macro amount, sharing the crossovers. */
+export function sideBandSettings(settings: RafSloptimizerSettings): SloptimizerBandSettings {
+  return { ...settings, ...mapSlopToParameters(sideSlopAmount(settings.slop, settings.sideSlop)) };
+}
+
 export function sloptimizerIsTransparent(settings: RafSloptimizerSettings): boolean {
-  return settings.density === 0
-    && (settings.upwardRatio === 1 || settings.upwardMaximumBoostDb === 0)
-    && settings.lowLiftDb === 0
-    && settings.midLiftDb === 0
-    && settings.highLiftDb === 0
-    && settings.ceilingDb === 0;
+  return bandsAreTransparent(settings)
+    && settings.ceilingDb === 0
+    && (!settings.midSide || bandsAreTransparent(sideBandSettings(settings)));
 }
 
 /**
- * Derives the graph's values. Band gains replace the native compressors'
+ * Derives one core's values. Band gains replace the native compressors'
  * hidden makeup with an explicit one that keeps a band at the reference level
- * unchanged, so density squashes without silently turning things up; the
- * limiter's hidden makeup is cancelled outright so the clipper stays a backstop.
+ * unchanged, so density squashes without silently turning things up.
  */
-export function deriveSloptimizerGraphParameters(
-  settings: RafSloptimizerSettings,
+export function deriveSloptimizerBandParameters(
+  settings: SloptimizerBandSettings,
   sampleRate: number
-): SloptimizerGraphParameters {
+): SloptimizerBandParameters {
   const density = settings.density / 100;
   const speed = settings.speed / 100;
   const threshold = -3 - 29 * density;
@@ -321,9 +397,6 @@ export function deriveSloptimizerGraphParameters(
   const band = createCompressorCurve(threshold, knee, ratio);
   const bandMakeupDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB);
   const bandCompensationDb = bandMakeupDb - band.autoMakeupDb;
-  const limiterThreshold = Math.max(-8, settings.ceilingDb - LIMITER_HEADROOM_DB);
-  const limiter = createCompressorCurve(limiterThreshold, LIMITER_KNEE_DB, LIMITER_RATIO);
-  const transparent = sloptimizerIsTransparent(settings);
   const maximumFrequency = sampleRate * 0.45;
   return {
     crossoverHz: {
@@ -342,13 +415,123 @@ export function deriveSloptimizerGraphParameters(
       speed
     },
     bandGains: [settings.lowLiftDb, settings.midLiftDb, settings.highLiftDb]
-      .map((liftDb) => decibelsToGain(liftDb + bandCompensationDb)),
-    limiterThreshold,
-    limiterRelease: (110 - 55 * speed) / 1000,
-    limiterTrim: decibelsToGain(-limiter.autoMakeupDb),
+      .map((liftDb) => decibelsToGain(liftDb + bandCompensationDb))
+  };
+}
+
+export function deriveSloptimizerGraphParameters(
+  settings: RafSloptimizerSettings,
+  sampleRate: number
+): SloptimizerGraphParameters {
+  const transparent = sloptimizerIsTransparent(settings);
+  return {
+    main: deriveSloptimizerBandParameters(settings, sampleRate),
+    side: deriveSloptimizerBandParameters(sideBandSettings(settings), sampleRate),
+    midSide: settings.midSide,
+    limiterCeiling: decibelsToGain(settings.ceilingDb - LIMITER_HEADROOM_DB),
+    limiterRelease: (110 - 55 * settings.speed / 100) / 1000,
     ceilingDb: settings.ceilingDb,
     dry: transparent ? 1 : 0,
     processed: transparent ? 0 : 1
+  };
+}
+
+function bandsAreTransparent(settings: SloptimizerBandSettings): boolean {
+  return settings.density === 0
+    && (settings.upwardRatio === 1 || settings.upwardMaximumBoostDb === 0)
+    && settings.lowLiftDb === 0
+    && settings.midLiftDb === 0
+    && settings.highLiftDb === 0;
+}
+
+function createBandCore(context: BaseAudioContext): SloptimizerBandCore {
+  const input = context.createGain();
+  const output = context.createGain();
+  const bands = BAND_STAGES.map((stages) => createBand(context, stages));
+  for (const band of bands) {
+    input.connect(band.filters[0]);
+    connectSequence([...band.filters, band.upwardInput]);
+    band.upwardInput.connect(band.upwardBypass);
+    band.upwardBypass.connect(band.compressor);
+    connectSequence([band.compressor, band.lift, output]);
+  }
+  return {
+    input,
+    output,
+    bands,
+    nodes: [
+      input,
+      output,
+      ...bands.flatMap((band) => [
+        ...band.filters,
+        band.upwardInput,
+        band.upwardBypass,
+        band.upwardWet,
+        band.compressor,
+        band.lift
+      ])
+    ]
+  };
+}
+
+function createMidSideStage(context: BaseAudioContext): SloptimizerMidSideStage {
+  // Up-mix explicitly so a mono source encodes as pure mid instead of left-only.
+  const input = context.createGain();
+  input.channelCount = 2;
+  input.channelCountMode = 'explicit';
+  input.channelInterpretation = 'speakers';
+  const splitter = context.createChannelSplitter(2);
+  const coefficient = (value: number) => {
+    const gain = context.createGain();
+    gain.gain.value = value;
+    return gain;
+  };
+  // M = (L + R) / 2, S = (L - R) / 2; L = M + S, R = M - S.
+  const leftToMid = coefficient(0.5);
+  const rightToMid = coefficient(0.5);
+  const leftToSide = coefficient(0.5);
+  const rightToSide = coefficient(-0.5);
+  const sideInvert = coefficient(-1);
+  const mid = createBandCore(context);
+  const side = createBandCore(context);
+  const merger = context.createChannelMerger(2);
+  const output = context.createGain();
+  output.gain.value = 0;
+
+  input.connect(splitter);
+  splitter.connect(leftToMid, 0);
+  splitter.connect(rightToMid, 1);
+  splitter.connect(leftToSide, 0);
+  splitter.connect(rightToSide, 1);
+  leftToMid.connect(mid.input);
+  rightToMid.connect(mid.input);
+  leftToSide.connect(side.input);
+  rightToSide.connect(side.input);
+  mid.output.connect(merger, 0, 0);
+  mid.output.connect(merger, 0, 1);
+  side.output.connect(merger, 0, 0);
+  side.output.connect(sideInvert);
+  sideInvert.connect(merger, 0, 1);
+  merger.connect(output);
+
+  return {
+    input,
+    mid,
+    side,
+    output,
+    nodes: [
+      input,
+      splitter,
+      leftToMid,
+      rightToMid,
+      leftToSide,
+      rightToSide,
+      sideInvert,
+      merger,
+      output,
+      ...mid.nodes,
+      ...side.nodes
+    ]
   };
 }
 
@@ -384,12 +567,17 @@ function connectSequence(nodes: AudioNode[]): void {
   for (let index = 0; index < nodes.length - 1; index += 1) nodes[index].connect(nodes[index + 1]);
 }
 
-async function activateUpwardProcessors(node: SloptimizerNode, context: BaseAudioContext): Promise<void> {
-  if (!await ensureUpwardWorklet(context) || node.disposed) return;
+async function activateUpwardStages(
+  node: SloptimizerNode,
+  core: SloptimizerBandCore,
+  component: 'main' | 'side',
+  context: BaseAudioContext
+): Promise<void> {
+  if (!await ensureWorklet(context, UPWARD_WORKLET_URL) || node.disposed) return;
 
-  for (const band of node.bands) {
+  for (const band of core.bands) {
     if (node.disposed) return;
-    const { upward: parameterData } = deriveSloptimizerGraphParameters(node.latestSettings, context.sampleRate);
+    const { upward: parameterData } = deriveSloptimizerGraphParameters(node.latestSettings, context.sampleRate)[component];
     let upward: AudioWorkletNode | null = null;
     try {
       upward = new AudioWorkletNode(context, UPWARD_PROCESSOR_NAME, {
@@ -411,20 +599,72 @@ async function activateUpwardProcessors(node: SloptimizerNode, context: BaseAudi
   }
 }
 
-function ensureUpwardWorklet(context: BaseAudioContext): Promise<boolean> {
-  const cached = upwardWorkletLoads.get(context);
+async function activateLimiter(node: SloptimizerNode, context: BaseAudioContext): Promise<void> {
+  if (!await ensureWorklet(context, LIMITER_WORKLET_URL) || node.disposed) return;
+  const graph = deriveSloptimizerGraphParameters(node.latestSettings, context.sampleRate);
+  let limiter: AudioWorkletNode | null = null;
+  try {
+    limiter = new AudioWorkletNode(context, LIMITER_PROCESSOR_NAME, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      processorOptions: { lookaheadFrames: limiterLookaheadFrames(context.sampleRate) },
+      parameterData: { ceiling: graph.limiterCeiling, releaseSeconds: graph.limiterRelease }
+    });
+    node.limiter = limiter;
+    node.nodes.push(limiter);
+    node.limiterInput.connect(limiter);
+    limiter.connect(node.limiterWet);
+    setAudioParam(node.limiterWet.gain, 1, context);
+    setAudioParam(node.limiterBypass.gain, 0, context);
+  } catch (error) {
+    if (limiter) disconnectNode(limiter);
+    console.error('Raf could not construct the Sloptimizer limiter; using its clipper alone.', error);
+  }
+}
+
+function ensureWorklet(context: BaseAudioContext, url: string): Promise<boolean> {
+  let loads = workletLoads.get(url);
+  if (!loads) {
+    loads = new WeakMap();
+    workletLoads.set(url, loads);
+  }
+  const cached = loads.get(context);
   if (cached) return cached;
   if (!('audioWorklet' in context) || typeof AudioWorkletNode === 'undefined') return Promise.resolve(false);
 
-  const worklet = (context as AudioContext).audioWorklet;
-  const load = worklet.addModule(UPWARD_WORKLET_URL)
+  const load = (context as AudioContext).audioWorklet.addModule(url)
     .then(() => true)
     .catch((error) => {
-      console.error('Raf could not load the Sloptimizer upward-compression worklet; using its bypass.', error);
+      console.error(`Raf could not load the Sloptimizer worklet ${url}; using its bypass.`, error);
       return false;
     });
-  upwardWorkletLoads.set(context, load);
+  loads.set(context, load);
   return load;
+}
+
+type ParameterSetter = (parameter: AudioParam | undefined, value: number, previousValue: number | undefined) => void;
+
+function applyBandCore(
+  core: SloptimizerBandCore,
+  next: SloptimizerBandParameters,
+  previous: SloptimizerBandParameters | undefined,
+  set: ParameterSetter
+): void {
+  core.bands.forEach((band, index) => {
+    band.filters.forEach((filter, filterIndex) => {
+      const edge = band.edges[filterIndex];
+      set(filter.frequency, next.crossoverHz[edge], previous?.crossoverHz[edge]);
+    });
+    set(band.compressor.threshold, next.threshold, previous?.threshold);
+    set(band.compressor.ratio, next.ratio, previous?.ratio);
+    set(band.compressor.knee, next.knee, previous?.knee);
+    set(band.compressor.attack, next.attack, previous?.attack);
+    set(band.compressor.release, next.release, previous?.release);
+    for (const [name, value] of Object.entries(next.upward) as Array<[keyof typeof next.upward, number]>) {
+      set(band.upward?.parameters.get(name), value, previous?.upward[name]);
+    }
+    set(band.lift.gain, next.bandGains[index], previous?.bandGains[index]);
+  });
 }
 
 function applySloptimizerParameters(
@@ -436,38 +676,91 @@ function applySloptimizerParameters(
 ): void {
   const next = deriveSloptimizerGraphParameters(settings, context.sampleRate);
   const previous = previousSettings ? deriveSloptimizerGraphParameters(previousSettings, context.sampleRate) : null;
-  const set = (parameter: AudioParam | undefined, value: number, previousValue: number | undefined) => {
+  const set: ParameterSetter = (parameter, value, previousValue) => {
     if (!parameter || previousValue === value) return;
     if (ramp) setAudioParam(parameter, value, context);
     else parameter.value = value;
   };
+  const setFresh: ParameterSetter = (parameter, value) => {
+    if (parameter) parameter.value = value;
+  };
 
-  const setCrossovers = (filters: BiquadFilterNode[], edges: CrossoverEdge[]) => filters.forEach((filter, index) => {
-    set(filter.frequency, next.crossoverHz[edges[index]], previous?.crossoverHz[edges[index]]);
+  node.alignedDryFilters.forEach((filter, index) => {
+    const edge = node.alignedDryEdges[index];
+    set(filter.frequency, next.main.crossoverHz[edge], previous?.main.crossoverHz[edge]);
   });
-  setCrossovers(node.alignedDryFilters, node.alignedDryEdges);
-  node.bands.forEach((band, index) => {
-    setCrossovers(band.filters, band.edges);
-    set(band.compressor.threshold, next.threshold, previous?.threshold);
-    set(band.compressor.ratio, next.ratio, previous?.ratio);
-    set(band.compressor.knee, next.knee, previous?.knee);
-    set(band.compressor.attack, next.attack, previous?.attack);
-    set(band.compressor.release, next.release, previous?.release);
-    for (const [name, value] of Object.entries(next.upward) as Array<[keyof typeof next.upward, number]>) {
-      set(band.upward?.parameters.get(name), value, previous?.upward[name]);
+  applyBandCore(node.stereo, next.main, previous?.main, set);
+  if (next.midSide && !node.midSide) {
+    // Built on first use; a fresh stage takes every value without ramps.
+    node.midSide = createMidSideStage(context);
+    node.nodes.push(...node.midSide.nodes);
+    node.midSide.output.connect(node.mix);
+    applyBandCore(node.midSide.mid, next.main, undefined, setFresh);
+    applyBandCore(node.midSide.side, next.side, undefined, setFresh);
+    if (ramp) {
+      void activateUpwardStages(node, node.midSide.mid, 'main', context);
+      void activateUpwardStages(node, node.midSide.side, 'side', context);
     }
-    set(band.lift.gain, next.bandGains[index], previous?.bandGains[index]);
-  });
+  } else if (node.midSide) {
+    applyBandCore(node.midSide.mid, next.main, previous?.main, set);
+    applyBandCore(node.midSide.side, next.side, previous?.side, set);
+  }
+  if (previous?.midSide !== next.midSide) applyMode(node, next.midSide, context, ramp);
 
-  set(node.limiter.threshold, next.limiterThreshold, previous?.limiterThreshold);
-  set(node.limiter.release, next.limiterRelease, previous?.limiterRelease);
-  set(node.limiterTrim.gain, next.limiterTrim, previous?.limiterTrim);
+  set(node.limiter?.parameters.get('ceiling'), next.limiterCeiling, previous?.limiterCeiling);
+  set(node.limiter?.parameters.get('releaseSeconds'), next.limiterRelease, previous?.limiterRelease);
   if (next.ceilingDb !== previous?.ceilingDb) {
     node.saturator.curve = createSafeLimiterCurve(next.ceilingDb);
     node.ceilingClamp.curve = createCeilingClampCurve(next.ceilingDb);
   }
   set(node.dry.gain, next.dry, previous?.dry);
   set(node.processed.gain, next.processed, previous?.processed);
+}
+
+/** Crossfades between the stereo core and the mid/side stage, detaching the idle one's input. */
+function applyMode(node: SloptimizerNode, midSide: boolean, context: BaseAudioContext, ramp: boolean): void {
+  if (node.modeTimer !== null) {
+    clearTimeout(node.modeTimer);
+    node.modeTimer = null;
+  }
+  const stage = node.midSide;
+  if (midSide && stage && !node.midSideConnected) {
+    node.input.connect(stage.input);
+    node.midSideConnected = true;
+  }
+  if (!midSide && !node.stereoConnected) {
+    node.input.connect(node.stereo.input);
+    node.stereoConnected = true;
+  }
+  const apply = (parameter: AudioParam, value: number) => {
+    if (ramp) setAudioParam(parameter, value, context);
+    else parameter.value = value;
+  };
+  apply(node.stereoOutput.gain, midSide ? 0 : 1);
+  if (stage) apply(stage.output.gain, midSide ? 1 : 0);
+
+  const detach = () => {
+    node.modeTimer = null;
+    if (node.disposed) return;
+    if (midSide && node.stereoConnected) {
+      disconnectFrom(node.input, node.stereo.input);
+      node.stereoConnected = false;
+    }
+    if (!midSide && stage && node.midSideConnected) {
+      disconnectFrom(node.input, stage.input);
+      node.midSideConnected = false;
+    }
+  };
+  if (ramp) node.modeTimer = setTimeout(detach, MODE_DISCONNECT_DELAY_MS);
+  else detach();
+}
+
+function disconnectFrom(source: AudioNode, destination: AudioNode): void {
+  try {
+    source.disconnect(destination);
+  } catch {
+    // Already detached.
+  }
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

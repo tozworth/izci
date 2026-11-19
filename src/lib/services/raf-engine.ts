@@ -461,7 +461,9 @@ export function sameEffectSettings(first: RafEffectSettings, second: RafEffectSe
         && first.upwardRatio === candidate.upwardRatio
         && first.upwardThresholdDb === candidate.upwardThresholdDb
         && first.upwardMaximumBoostDb === candidate.upwardMaximumBoostDb
-        && first.ceilingDb === candidate.ceilingDb;
+        && first.ceilingDb === candidate.ceilingDb
+        && first.midSide === candidate.midSide
+        && first.sideSlop === candidate.sideSlop;
     }
     case 'reverb': {
       const candidate = second as typeof first;

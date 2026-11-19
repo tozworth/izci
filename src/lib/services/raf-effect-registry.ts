@@ -70,6 +70,7 @@ import {
   SLOPTIMIZER_LIFT_MIN_DB,
   SLOPTIMIZER_LOW_CROSSOVER_MAX_HZ,
   SLOPTIMIZER_LOW_CROSSOVER_MIN_HZ,
+  SLOPTIMIZER_SIDE_SLOP_DEFAULT,
   SLOPTIMIZER_SLOP_MAX,
   SLOPTIMIZER_SLOP_MIN,
   SLOPTIMIZER_SPEED_MAX,
@@ -291,7 +292,9 @@ function normalizeSloptimizer(value: unknown): RafSloptimizerSettings | null {
       SLOPTIMIZER_UPWARD_BOOST_MIN_DB,
       SLOPTIMIZER_UPWARD_BOOST_MAX_DB
     ),
-    ceilingDb: clamp(source.ceilingDb as number, SLOPTIMIZER_CEILING_MIN_DB, SLOPTIMIZER_CEILING_MAX_DB)
+    ceilingDb: clamp(source.ceilingDb as number, SLOPTIMIZER_CEILING_MIN_DB, SLOPTIMIZER_CEILING_MAX_DB),
+    midSide: source.midSide === true,
+    sideSlop: finiteOr(source.sideSlop, SLOPTIMIZER_SIDE_SLOP_DEFAULT, SLOPTIMIZER_SLOP_MIN, SLOPTIMIZER_SLOP_MAX)
   };
   return customized ? normalized : { ...normalized, ...mapSlopToParameters(slop) };
 }
@@ -459,6 +462,8 @@ const sloptimizerDefinition: RafEffectDefinition = {
     customized: false,
     lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
     highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1],
+    midSide: false,
+    sideSlop: SLOPTIMIZER_SIDE_SLOP_DEFAULT,
     ...mapSlopToParameters(0)
   }),
   normalize: normalizeSloptimizer,

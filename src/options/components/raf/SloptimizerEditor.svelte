@@ -47,6 +47,14 @@
     update(crossover ? { [key]: value } : { [key]: value, customized: true });
   }
 
+  function updateMidSide(event: Event) {
+    update({ midSide: (event.currentTarget as HTMLInputElement).checked });
+  }
+
+  function updateSideSlop(event: Event) {
+    update({ sideSlop: (event.currentTarget as HTMLInputElement).valueAsNumber });
+  }
+
   function resetMapping() {
     update({
       customized: false,
@@ -99,6 +107,25 @@
     </span>
   </label>
 
+  <div class="side-control" class:inactive={!settings.midSide}>
+    <label class="side-toggle hover-tooltip-anchor">
+      <input type="checkbox" checked={settings.midSide} on:change={updateMidSide} aria-label={$t('options.raf.sloptimizer.midSide', { default: 'Mid/side' })} />
+      <span>{$t('options.raf.sloptimizer.sideSlop', { default: 'Side slop' })}</span>
+      <HoverTooltip>{$t('options.raf.sloptimizer.midSideHint', { default: 'Process mid and side separately. 0% keeps the stereo image; higher values slop the sides harder for a wider sound' })}</HoverTooltip>
+    </label>
+    <input
+      type="range"
+      min={SLOPTIMIZER_SLOP_MIN}
+      max={SLOPTIMIZER_SLOP_MAX}
+      step="1"
+      value={settings.sideSlop}
+      disabled={!settings.midSide}
+      on:input={updateSideSlop}
+      aria-label={$t('options.raf.sloptimizer.sideSlop', { default: 'Side slop' })}
+    />
+    <output>{settings.sideSlop.toFixed(0)}%</output>
+  </div>
+
   {#if settings.advanced}
     <div class="advanced-grid">
       <label><span>{$t('options.raf.sloptimizer.lowLift', { default: 'Low lift' })}</span><input type="range" min={SLOPTIMIZER_LIFT_MIN_DB} max={SLOPTIMIZER_LIFT_MAX_DB} step="0.1" value={settings.lowLiftDb} on:input={(event) => updateAdvanced(event, 'lowLiftDb')} /><output>{formatDb(settings.lowLiftDb)}</output></label>
@@ -136,6 +163,11 @@
   .advanced-grid label,
   .crossover-grid label { min-width: 0; display: grid; grid-template-columns: 58px minmax(80px, 1fr) 58px; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; }
   .slop-control { grid-template-columns: 35px minmax(100px, 1fr) 42px; }
+  .side-control { min-width: 0; display: grid; grid-template-columns: auto minmax(80px, 1fr) 42px; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; }
+  .side-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--text-strong); white-space: nowrap; }
+  .side-toggle input { margin: 0; }
+  .side-control.inactive input[type='range'],
+  .side-control.inactive output { opacity: 0.45; }
   input[type='range'] { width: 100%; min-width: 0; accent-color: var(--accent-strong); }
   .slop-slider[type='range'] {
     accent-color: color-mix(in srgb, var(--accent-strong), #fff3ad var(--slop-pulse));

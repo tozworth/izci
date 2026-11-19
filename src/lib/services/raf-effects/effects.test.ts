@@ -10,12 +10,16 @@ import { createStereoWidthNode, stereoWidthToMidSideGains, updateStereoWidthNode
 import { createReverbNode, createRoomImpulse, reverbMixToGains, updateReverbNode } from './reverb';
 import {
   calculateUpwardBoostDb,
+  createCeilingClampCurve,
   createSafeLimiterCurve,
   createSloptimizerNode,
   deriveSloptimizerGraphParameters,
+  limiterLookaheadFrames,
   mapSlopToParameters,
   SLOPTIMIZER_CROSSOVERS,
   SLOPTIMIZER_MAKEUP_REFERENCE_DB,
+  SLOPTIMIZER_SIDE_SLOP_DEFAULT,
+  sideSlopAmount,
   sloptimizerIsTransparent,
   sloptimizerLatencyFrames,
   updateSloptimizerNode
@@ -120,6 +124,23 @@ describe('Crystalizer DSP', () => {
 });
 
 describe('Sloptimizer DSP', () => {
+  const baseSettings = (slop: number) => ({
+    id: 'sloptimizer',
+    type: 'sloptimizer' as const,
+    enabled: true,
+    dryWet: 100,
+    advanced: false,
+    slop,
+    customized: false,
+    lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
+    highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1],
+    midSide: false,
+    sideSlop: SLOPTIMIZER_SIDE_SLOP_DEFAULT,
+    ...mapSlopToParameters(slop)
+  });
+  const asContext = (context: FakeContext) => context as unknown as BaseAudioContext;
+  const ramps = (parameter: AudioParam) => (parameter as unknown as FakeParam).ramps;
+
   it('maps the macro nonlinearly from transparent to aggressive settings', () => {
     const zero = mapSlopToParameters(0);
     const middle = mapSlopToParameters(50);
@@ -161,54 +182,45 @@ describe('Sloptimizer DSP', () => {
 
   it('uses a dry path at zero and a bounded three-band maximizer when active', () => {
     const context = new FakeContext();
-    const settings = {
-      id: 'sloptimizer',
-      type: 'sloptimizer' as const,
-      enabled: true,
-      dryWet: 100,
-      advanced: false,
-      slop: 0,
-      customized: false,
-      lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
-      highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1],
-      ...mapSlopToParameters(0)
-    };
-    const node = createSloptimizerNode(context as unknown as BaseAudioContext, settings);
-    expect(node.bands).toHaveLength(3);
-    expect(context.compressors).toHaveLength(4);
-    expect(node.bands.map((band) => band.filters.map((filter) => filter.frequency.value))).toEqual([
+    const settings = baseSettings(0);
+    const node = createSloptimizerNode(asContext(context), settings);
+    expect(node.stereo.bands).toHaveLength(3);
+    // Three band compressors; the limiter is a worklet, not a native compressor.
+    expect(context.compressors).toHaveLength(3);
+    expect(node.midSide).toBeNull();
+    expect(node.stereo.bands.map((band) => band.filters.map((filter) => filter.frequency.value))).toEqual([
       [180, 180, 3000],
       [180, 180, 3000, 3000],
       [180, 180, 3000, 3000]
     ]);
-    expect(node.bands.map((band) => band.filters.map((filter) => filter.type))).toEqual([
+    expect(node.stereo.bands.map((band) => band.filters.map((filter) => filter.type))).toEqual([
       ['lowpass', 'lowpass', 'allpass'],
       ['highpass', 'highpass', 'lowpass', 'lowpass'],
       ['highpass', 'highpass', 'highpass', 'highpass']
     ]);
     // Web Audio reads lowpass/highpass Q in dB (Butterworth = -3.01 dB) but allpass Q linearly.
-    const qValues = node.bands.flatMap((band) => band.filters.map((filter) => [filter.type, filter.Q.value] as const));
+    const qValues = node.stereo.bands.flatMap((band) => band.filters.map((filter) => [filter.type, filter.Q.value] as const));
     expect(qValues.every(([type, q]) => type === 'allpass' ? q === Math.SQRT1_2 : Math.abs(q - -3.0103) < 1e-4)).toBe(true);
-    expect(node.latencyFrames).toBe(2 * 288 + 128);
+    expect(node.latencyFrames).toBe(288 + 95 + 128);
     expect(node.dryDelay.delayTime.value).toBeCloseTo(node.latencyFrames / 48_000);
     expect(node.dry.gain.value).toBe(1);
     expect(node.processed.gain.value).toBe(0);
     expect(sloptimizerIsTransparent(settings)).toBe(true);
 
-    const active = { ...settings, slop: 100, ...mapSlopToParameters(100) };
-    updateSloptimizerNode(node, active, context as unknown as BaseAudioContext, settings);
-    expect((node.dry.gain as unknown as FakeParam).ramps.at(-1)).toBe(0);
-    expect((node.processed.gain as unknown as FakeParam).ramps.at(-1)).toBe(1);
+    const active = baseSettings(100);
+    updateSloptimizerNode(node, active, asContext(context), settings);
+    expect(ramps(node.dry.gain).at(-1)).toBe(0);
+    expect(ramps(node.processed.gain).at(-1)).toBe(1);
     const band = createCompressorCurve(-32, 20, 12);
     const compensationDb = SLOPTIMIZER_MAKEUP_REFERENCE_DB - band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB) - band.autoMakeupDb;
-    expect((node.bands[2].lift.gain as unknown as FakeParam).ramps.at(-1)).toBeCloseTo(10 ** ((11 + compensationDb) / 20));
+    expect(ramps(node.stereo.bands[2].lift.gain).at(-1)).toBeCloseTo(10 ** ((11 + compensationDb) / 20));
     expect(Math.max(...(node.saturator.curve ?? []))).toBeLessThanOrEqual(10 ** (-1 / 20));
     expect(Math.max(...(node.ceilingClamp.curve ?? []))).toBeCloseTo(10 ** (-1 / 20), 6);
     expect(node.ceilingClamp.oversample).toBe('none');
 
     const focusedBass = { ...active, lowCrossoverHz: 120 };
-    updateSloptimizerNode(node, focusedBass, context as unknown as BaseAudioContext, active);
-    expect(node.bands.map((band) => band.filters.map((filter) => (filter.frequency as unknown as FakeParam).ramps))).toEqual([
+    updateSloptimizerNode(node, focusedBass, asContext(context), active);
+    expect(node.stereo.bands.map((band) => band.filters.map((filter) => ramps(filter.frequency)))).toEqual([
       [[120], [120], []],
       [[120], [120], [], []],
       [[120], [120], [], []]
@@ -216,31 +228,74 @@ describe('Sloptimizer DSP', () => {
   });
 
   it('replaces hidden compressor makeup with gain matched at the reference level', () => {
-    const base = {
-      id: 'sloptimizer',
-      type: 'sloptimizer' as const,
-      enabled: true,
-      dryWet: 100,
-      advanced: false,
-      customized: false,
-      lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
-      highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1]
-    };
     for (const slop of [10, 50, 100]) {
-      const settings = { ...base, slop, ...mapSlopToParameters(slop), lowLiftDb: 0, midLiftDb: 0, highLiftDb: 0 };
-      const graph = deriveSloptimizerGraphParameters(settings, 48_000);
-      const band = createCompressorCurve(graph.threshold, graph.knee, graph.ratio);
+      const settings = { ...baseSettings(slop), lowLiftDb: 0, midLiftDb: 0, highLiftDb: 0 };
+      const { main, limiterCeiling } = deriveSloptimizerGraphParameters(settings, 48_000);
+      const band = createCompressorCurve(main.threshold, main.knee, main.ratio);
       const netAtReferenceDb = band.outputDb(SLOPTIMIZER_MAKEUP_REFERENCE_DB) + band.autoMakeupDb
-        + 20 * Math.log10(graph.bandGains[0]);
+        + 20 * Math.log10(main.bandGains[0]);
       expect(netAtReferenceDb).toBeCloseTo(SLOPTIMIZER_MAKEUP_REFERENCE_DB, 6);
-      const limiter = createCompressorCurve(graph.limiterThreshold, 1.5, 20);
-      expect(20 * Math.log10(graph.limiterTrim) + limiter.autoMakeupDb).toBeCloseTo(0, 9);
+      expect(20 * Math.log10(limiterCeiling)).toBeCloseTo(settings.ceilingDb - 0.5, 9);
     }
   });
 
-  it('reports a latency of two compressor lookaheads plus clipper oversampling', () => {
-    expect(sloptimizerLatencyFrames(44_100)).toBe(2 * 264 + 128);
-    expect(sloptimizerLatencyFrames(48_000)).toBe(2 * 288 + 128);
+  it('reports a latency of band lookahead, limiter lookahead, and clipper oversampling', () => {
+    expect(limiterLookaheadFrames(48_000)).toBe(96);
+    expect(limiterLookaheadFrames(44_100)).toBe(88);
+    expect(sloptimizerLatencyFrames(44_100)).toBe(264 + 87 + 128);
+    expect(sloptimizerLatencyFrames(48_000)).toBe(288 + 95 + 128);
+  });
+
+  it('holds the limiter path at its lookahead delay until the worklet is live', () => {
+    const context = new FakeContext();
+    const node = createSloptimizerNode(asContext(context), baseSettings(50));
+    const lookaheadSeconds = 95 / 48_000;
+    expect(context.delays.some((delay) => Math.abs(delay.delayTime.value - lookaheadSeconds) < 1e-12)).toBe(true);
+    expect(node.limiter).toBeNull();
+    expect(node.limiterBypass.gain.value).toBe(1);
+    expect(node.limiterWet.gain.value).toBe(0);
+  });
+
+  it('builds mid/side cores on first use and crossfades between modes', () => {
+    const context = new FakeContext();
+    const stereo = baseSettings(60);
+    const node = createSloptimizerNode(asContext(context), stereo);
+    expect(node.midSide).toBeNull();
+
+    const midSide = { ...stereo, midSide: true, sideSlop: 90 };
+    // Side slop is relative to Slop, so mid/side at Slop 0 stays transparent.
+    expect(sloptimizerIsTransparent({ ...baseSettings(0), midSide: true, sideSlop: 100 })).toBe(true);
+    expect(sloptimizerIsTransparent({ ...baseSettings(20), midSide: true, sideSlop: 0 })).toBe(false);
+    expect(sideSlopAmount(60, 0)).toBeCloseTo(45);
+    expect(sideSlopAmount(60, 100)).toBeCloseTo(90);
+    expect(sideSlopAmount(100, 50)).toBeCloseTo(87.5);
+    updateSloptimizerNode(node, midSide, asContext(context), stereo);
+    const stage = node.midSide!;
+    expect(stage).not.toBeNull();
+    expect(context.compressors).toHaveLength(9);
+    // The mid core follows Slop, the side core its own amount, sharing crossovers.
+    const graph = deriveSloptimizerGraphParameters(midSide, 48_000);
+    expect(stage.mid.bands[2].lift.gain.value).toBeCloseTo(graph.main.bandGains[2]);
+    expect(stage.side.bands[2].lift.gain.value).toBeCloseTo(graph.side.bandGains[2]);
+    expect(graph.side.bandGains[2]).not.toBeCloseTo(graph.main.bandGains[2]);
+    expect(stage.side.bands[0].filters[0].frequency.value).toBe(180);
+    expect(stage.input.channelCount).toBe(2);
+    expect(stage.input.channelInterpretation).toBe('speakers');
+    expect(ramps(node.stereoOutput.gain).at(-1)).toBe(0);
+    expect(ramps(stage.output.gain).at(-1)).toBe(1);
+
+    // Changing only the side amount leaves the mid core and the mode alone.
+    const louderSide = { ...midSide, sideSlop: 40 };
+    const midRampCount = ramps(stage.mid.bands[2].lift.gain).length;
+    updateSloptimizerNode(node, louderSide, asContext(context), midSide);
+    expect(ramps(stage.mid.bands[2].lift.gain)).toHaveLength(midRampCount);
+    expect(ramps(stage.side.bands[2].lift.gain).at(-1))
+      .toBeCloseTo(deriveSloptimizerGraphParameters(louderSide, 48_000).side.bandGains[2]);
+
+    updateSloptimizerNode(node, { ...louderSide, midSide: false }, asContext(context), louderSide);
+    expect(node.midSide).toBe(stage);
+    expect(ramps(node.stereoOutput.gain).at(-1)).toBe(1);
+    expect(ramps(stage.output.gain).at(-1)).toBe(0);
   });
 
   it('keeps limiter curves monotonic, symmetric, and beneath their ceiling', () => {
@@ -250,6 +305,9 @@ describe('Sloptimizer DSP', () => {
     expect(curve.at(-1)).toBeCloseTo(ceiling);
     expect(curve[Math.floor(curve.length / 2)]).toBeCloseTo(0);
     expect(Array.from(curve).every((value, index) => index === 0 || value >= curve[index - 1])).toBe(true);
+    const clampCurve = createCeilingClampCurve(-1);
+    expect(clampCurve[Math.floor(clampCurve.length * 0.6)]).toBeCloseTo(0.2, 3);
+    expect(Math.max(...clampCurve)).toBeCloseTo(ceiling, 6);
   });
 });
 

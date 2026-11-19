@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CRYSTALIZER_FREQUENCIES } from './raf-effects/crystalizer';
 import { GRAPHIC_EQ_FREQUENCIES } from './raf-effects/graphic-eq';
 import { mapSlopToParameters, SLOPTIMIZER_CROSSOVERS } from './raf-effects/sloptimizer';
-import { RAF_EFFECT_DEFINITIONS, RAF_EFFECT_REGISTRY } from './raf-effect-registry';
+import { normalizeRafEffect, RAF_EFFECT_DEFINITIONS, RAF_EFFECT_REGISTRY } from './raf-effect-registry';
+import type { RafSloptimizerSettings } from '$lib/types';
 
 describe('Raf effect registry', () => {
   it('declares the built-ins with independent defaults', () => {
@@ -41,8 +42,14 @@ describe('Raf effect registry', () => {
       customized: false,
       lowCrossoverHz: SLOPTIMIZER_CROSSOVERS[0],
       highCrossoverHz: SLOPTIMIZER_CROSSOVERS[1],
+      midSide: false,
+      sideSlop: 50,
       ...mapSlopToParameters(0)
     });
+    // Stored Sloptimizers from before mid/side load with its defaults.
+    const { midSide: _midSide, sideSlop: _sideSlop, ...stored } = RAF_EFFECT_REGISTRY.sloptimizer.createDefault('stored') as RafSloptimizerSettings;
+    expect(normalizeRafEffect({ ...stored, slop: 40 })).toMatchObject({ slop: 40, midSide: false, sideSlop: 50 });
+    expect(normalizeRafEffect({ ...stored, midSide: true, sideSlop: 140 })).toMatchObject({ midSide: true, sideSlop: 100 });
     expect(RAF_EFFECT_REGISTRY.reverb.createDefault('reverb')).toMatchObject({
       id: 'reverb',
       type: 'reverb',

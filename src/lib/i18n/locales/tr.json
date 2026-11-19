@@ -596,6 +596,9 @@
           "ott": "OTT modu"
         },
         "slop": "Yal",
+        "midSide": "Orta/yan",
+        "midSideHint": "Orta ve yan kanalları ayrı işler. %0 stereo görüntüyü korur; yüksek değerler yanları daha sert işleyerek sesi genişletir",
+        "sideSlop": "Yan yal",
         "lowLift": "Düşük frekanslar",
         "midLift": "Orta frekanslar",
         "highLift": "Yüksek frekanslar",
@@ -2013,6 +2016,8 @@
       },
       "sloptimizer": {
         "slop": "Yal",
+        "midSide": "Orta/yan",
+        "sideSlop": "Yan yal",
         "advanced": "Gelişmiş kontroller",
         "low": "Düşük yükseltme",
         "mid": "Orta yükseltme",

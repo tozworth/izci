@@ -588,6 +588,9 @@
           "ott": "OTT mode"
         },
         "slop": "Slop",
+        "midSide": "Mid/side",
+        "midSideHint": "Process mid and side separately. 0% keeps the stereo image; higher values slop the sides harder for a wider sound",
+        "sideSlop": "Side slop",
         "lowLift": "Low lift",
         "midLift": "Mid lift",
         "highLift": "High lift",
@@ -2005,6 +2008,8 @@
       },
       "sloptimizer": {
         "slop": "Slop",
+        "midSide": "Mid/side",
+        "sideSlop": "Side slop",
         "advanced": "Advanced controls",
         "low": "Low lift",
         "mid": "Mid lift",
