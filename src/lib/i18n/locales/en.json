@@ -1540,6 +1540,10 @@
       "showRafToggle": {
         "title": "Show Raf toggle in player bar",
         "hint": "Shows the rack bypass control beside volume while Raf is enabled. Right-clicking it opens Raf options."
+      },
+      "keepRafActiveAfterPause": {
+        "title": "Keep Raf active after pause",
+        "hint": "Lets reverb, delay, and pitch tails ring out after pausing. When off, pausing silences the rack at once."
       }
     },
     "tracks": {

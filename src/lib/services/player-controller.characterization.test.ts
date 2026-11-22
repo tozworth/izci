@@ -72,6 +72,7 @@ const harness = vi.hoisted(() => {
       resume: vi.fn(() => Promise.resolve()),
       setOutputGain: vi.fn(),
       setRafEffectBypass: vi.fn(),
+      setTransportPaused: vi.fn(),
       destroy: vi.fn()
     },
     mediaSession: {
@@ -452,7 +453,9 @@ describe('player controller supersession characterization', () => {
       (pending) => pending.track.id === 'loading-module'
     )!;
     playerController.play();
+    expect(harness.audioBus.setTransportPaused).toHaveBeenLastCalledWith(false);
     playerController.pause();
+    expect(harness.audioBus.setTransportPaused).toHaveBeenLastCalledWith(true);
     playerController.seek(12);
     expect(loadingBackend.instance.play).toHaveBeenCalled();
     expect(loadingBackend.instance.pause).toHaveBeenCalled();

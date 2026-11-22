@@ -34,6 +34,7 @@ export class AudioBusService {
   #mediaSources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
   #outputGain = 1;
   #bypassedRafEffectTypes = new Set<RafEffectType>();
+  #transportPaused = false;
 
   get context(): AudioContext {
     this.#ensureGraph();
@@ -172,6 +173,12 @@ export class AudioBusService {
     this.#rafEngine?.setBypassedEffectTypes(this.#bypassedRafEffectTypes);
   }
 
+  /** Signals an explicit pause or resume so Raf can gate its effect tails. */
+  setTransportPaused(paused: boolean): void {
+    this.#transportPaused = paused;
+    this.#rafEngine?.setTransportPaused(paused);
+  }
+
   destroy(): void {
     logInfo('playback', 'Audio graph destroyed');
     this.#unsubscribeVisualizerSettings?.();
@@ -267,6 +274,7 @@ export class AudioBusService {
     const rhythmAnalyser = context.createAnalyser();
     const rafEngine = new RafEngine(context);
     rafEngine.setBypassedEffectTypes(this.#bypassedRafEffectTypes);
+    rafEngine.setTransportPaused(this.#transportPaused);
 
     program.gain.value = 1;
     output.gain.value = this.#outputGain;

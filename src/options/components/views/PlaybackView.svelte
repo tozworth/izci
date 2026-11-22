@@ -369,6 +369,19 @@
             on:change={handleShowRafToggleInPlayerBar}
           />
       </SettingsField>
+
+      <SettingsField
+        title={$t('options.playback.keepRafActiveAfterPause.title', { default: 'Keep Raf active after pause' })}
+        hint={$t('options.playback.keepRafActiveAfterPause.hint', { default: 'Lets reverb, delay, and pitch tails ring out after pausing. When off, pausing silences the rack at once.' })}
+        advanced
+        checkbox
+      >
+          <input
+            type="checkbox"
+            checked={$playbackSettings.keepRafActiveAfterPause}
+            on:change={(event) => playbackSettings.update({ keepRafActiveAfterPause: checked(event) })}
+          />
+      </SettingsField>
     </div>
   </div>
 </article>

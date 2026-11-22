@@ -1548,6 +1548,10 @@
       "showRafToggle": {
         "title": "Raf düğmesini oynatıcıda göster",
         "hint": "Raf etkin olduğunda ses düzeyinin yanında açma/kapama düğmesini gösterir. Sağ tıklayınca Raf ayarlarını açar."
+      },
+      "keepRafActiveAfterPause": {
+        "title": "Duraklatınca Raf'ı etkin tut",
+        "hint": "Duraklattıktan sonra yankı, gecikme ve perde kuyruklarının sönerek bitmesine izin verir. Kapalıyken duraklatmak rafı anında susturur."
       }
     },
     "tracks": {

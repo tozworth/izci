@@ -246,4 +246,26 @@ describe('RafEngine', () => {
     expect(restore.sets.at(-1)?.value).toBe(0.25);
     engine.destroy();
   });
+
+  it('gates effect tails on pause only when Raf is not kept active', () => {
+    const context = new FakeContext();
+    const engine = new RafEngine(context as unknown as BaseAudioContext);
+    const gate = context.gains[1].gain as unknown as FakeParam;
+    const value = () => gate.ramps.at(-1) ?? 1;
+
+    engine.setTransportPaused(true);
+    expect(value()).toBe(1);
+
+    playbackSettings.update({ keepRafActiveAfterPause: false });
+    expect(value()).toBe(0);
+
+    engine.setTransportPaused(false);
+    expect(value()).toBe(1);
+    engine.setTransportPaused(true);
+    expect(value()).toBe(0);
+
+    playbackSettings.update({ keepRafActiveAfterPause: true });
+    expect(value()).toBe(1);
+    engine.destroy();
+  });
 });

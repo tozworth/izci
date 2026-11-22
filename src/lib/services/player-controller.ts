@@ -484,6 +484,7 @@ function createPlayerController() {
     clearPrepared();
     clearOutgoing();
     desiredPlaybackState = options.autoPlay === true ? 'playing' : 'paused';
+    if (options.autoPlay === true) audioBusService.setTransportPaused(false);
     setBundleTransitionGain(activeBundle, 1);
     let loaded: boolean;
     try {
@@ -553,6 +554,7 @@ function createPlayerController() {
     publishActiveMediaElements();
     outgoingBundle = previous;
     desiredPlaybackState = autoPlay ? 'playing' : 'paused';
+    if (autoPlay) audioBusService.setTransportPaused(false);
     currentTrack.set(incoming.track);
     setBundleTransitionGain(incoming, crossfadeSeconds > 0 ? 0 : 1);
     const alreadyPlaying = latestState === 'playing';
@@ -657,6 +659,7 @@ function createPlayerController() {
     play() {
       if (!activeBundle.track) return;
       desiredPlaybackState = 'playing';
+      audioBusService.setTransportPaused(false);
       setBundleTransitionGain(activeBundle, 1);
       bundleService(activeBundle)?.play();
       syncModuleTransportAnchor();
@@ -665,6 +668,7 @@ function createPlayerController() {
     pause() {
       if (!activeBundle.track) return;
       desiredPlaybackState = 'paused';
+      audioBusService.setTransportPaused(true);
       setBundleTransitionGain(activeBundle, 1);
       bundleService(activeBundle)?.pause();
       if (outgoingBundle) bundleService(outgoingBundle)?.pause();

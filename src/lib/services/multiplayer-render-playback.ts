@@ -695,6 +695,7 @@ class MultiplayerRenderPlaybackService {
     const localMs = element ? element.currentTime * 1_000 : hostMs;
 
     if (snapshot.state === 'playing') {
+      audioBusService.setTransportPaused(false);
       if (!this.#ready) return;
       if (this.#rebuffering) return;
       if (!element) return;
@@ -735,6 +736,7 @@ class MultiplayerRenderPlaybackService {
       this.setAudible(this.#audible);
       return;
     }
+    if (snapshot.state === 'paused') audioBusService.setTransportPaused(true);
     if (element && !element.paused) element.pause();
   }
 

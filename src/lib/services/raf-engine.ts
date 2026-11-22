@@ -36,6 +36,8 @@ const MAXIMUM_DRY_COMPENSATION_SECONDS = 0.5;
 const DRY_COMPENSATION_RAMP_SECONDS = 0.05;
 // Bounds the pre-chain fade normalization once a fade has reached near-silence.
 const MINIMUM_TRANSITION_LEVEL = 1e-3;
+// Short enough to read as a cut on pause, long enough not to click.
+const PAUSE_GATE_RAMP_SECONDS = 0.03;
 
 export class RafEngine {
   readonly input: GainNode;
@@ -53,6 +55,8 @@ export class RafEngine {
   #settings: RafRackSettings | null = null;
   #unsubscribers: Unsubscriber[];
   #featureEnabled = false;
+  #keepActiveAfterPause = true;
+  #transportPaused = false;
   #bypassedEffectTypes = new Set<RafEffectType>();
   #disposeTimers = new Set<ReturnType<typeof setTimeout>>();
   #activeChainDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,10 +86,15 @@ export class RafEngine {
     this.#fadeRestore.connect(this.#outputAnalyser);
     this.#dryGain.gain.value = 1;
     this.#featureEnabled = playbackSettings.getSnapshot().enableRaf;
+    this.#keepActiveAfterPause = playbackSettings.getSnapshot().keepRafActiveAfterPause;
     this.#unsubscribers = [
       playbackSettings.subscribe((settings) => {
         this.#featureEnabled = settings.enableRaf;
         this.#setRackEnabled(settings.enableRaf && (this.#settings?.enabled ?? false));
+        if (settings.keepRafActiveAfterPause !== this.#keepActiveAfterPause) {
+          this.#keepActiveAfterPause = settings.keepRafActiveAfterPause;
+          this.#applyPauseGate();
+        }
       }),
       rafSettings.subscribe((settings) => this.#applySettings(settings))
     ];
@@ -135,6 +144,23 @@ export class RafEngine {
     const restoreTime = startTime + this.#chainLatencyFrames() / this.context.sampleRate;
     scheduleTransitionEnvelope(this.#fadeNormalize.gain, envelope, startTime, (level) => 1 / Math.max(level, MINIMUM_TRANSITION_LEVEL));
     scheduleTransitionEnvelope(this.#fadeRestore.gain, envelope, restoreTime, (level) => level);
+  }
+
+  /**
+   * A pause stops the sources but not the chain, so reverb, delay, and pitch
+   * tails ring out on their own. Unless the user keeps Raf active after a
+   * pause, the engine output is gated shut until playback resumes.
+   */
+  setTransportPaused(paused: boolean): void {
+    if (this.#destroyed || paused === this.#transportPaused) return;
+    this.#transportPaused = paused;
+    this.#applyPauseGate();
+  }
+
+  #applyPauseGate(): void {
+    if (this.#destroyed) return;
+    const open = !this.#transportPaused || this.#keepActiveAfterPause;
+    setAudioParam(this.output.gain, open ? 1 : 0, this.context, PAUSE_GATE_RAMP_SECONDS);
   }
 
   #applySettings(settings: RafRackSettings): void {

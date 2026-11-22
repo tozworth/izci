@@ -479,6 +479,7 @@ export interface PlaybackSettings {
   rememberProgressDurationIndex: number;
   enableRaf: boolean;
   showRafToggleInPlayerBar: boolean;
+  keepRafActiveAfterPause: boolean;
   stopAfterTrack: boolean;
 }
 

@@ -75,6 +75,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   rememberProgressDurationIndex: DEFAULT_REMEMBER_PROGRESS_DURATION_INDEX,
   enableRaf: false,
   showRafToggleInPlayerBar: false,
+  keepRafActiveAfterPause: true,
   stopAfterTrack: false
 };
 
@@ -192,6 +193,10 @@ export function normalizePlaybackSettings(value: unknown): PlaybackSettings {
     showRafToggleInPlayerBar: normalizeBoolean(
       source.showRafToggleInPlayerBar,
       DEFAULT_PLAYBACK_SETTINGS.showRafToggleInPlayerBar
+    ),
+    keepRafActiveAfterPause: normalizeBoolean(
+      source.keepRafActiveAfterPause,
+      DEFAULT_PLAYBACK_SETTINGS.keepRafActiveAfterPause
     ),
     stopAfterTrack: normalizeBoolean(source.stopAfterTrack, DEFAULT_PLAYBACK_SETTINGS.stopAfterTrack)
   };
