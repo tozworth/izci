@@ -163,7 +163,7 @@ describe('TriangleVisualizerRenderer', () => {
     expect(meanSize(byVoice[SNARE_VOICE])).toBeGreaterThan(meanSize(byVoice[HAT_VOICE]));
   });
 
-  it.each([KICK_VOICE, SNARE_VOICE, HAT_VOICE])('grows only the triangles of voice %i', (voice) => {
+  it.each([KICK_VOICE, SNARE_VOICE, HAT_VOICE])('keeps triangle sizes steady on voice %i hits', (voice) => {
     const { step, particles } = createScene();
     const envelopes = [0, 0, 0];
     envelopes[voice] = 1;
@@ -172,11 +172,7 @@ describe('TriangleVisualizerRenderer', () => {
     expect(drawn).toHaveLength(particles.length);
 
     particles.forEach((particle, index) => {
-      if (particle.voice === voice) {
-        expect(drawn[index].size).toBeGreaterThan(particle.size);
-      } else {
-        expect(drawn[index].size).toBeCloseTo(particle.size, 5);
-      }
+      expect(drawn[index].size).toBeCloseTo(particle.size, 5);
     });
   });
 

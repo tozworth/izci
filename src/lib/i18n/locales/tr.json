@@ -1655,7 +1655,7 @@
       },
       "triangleKickResponse": {
         "title": "Kick tepkisi",
-        "hint": "Kick vuruşlarında büyük üçgenlerin ne kadar şişeceğini ve tüm üçgenlerin ne kadar yukarı atılacağını çarpar."
+        "hint": "Kick vuruşlarında büyük üçgenlerin ne kadar parlayacağını ve tüm üçgenlerin ne kadar yukarı atılacağını çarpar."
       },
       "triangleSnareResponse": {
         "title": "Trampet tepkisi",

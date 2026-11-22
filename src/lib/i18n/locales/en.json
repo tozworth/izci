@@ -1647,7 +1647,7 @@
       },
       "triangleKickResponse": {
         "title": "Kick response",
-        "hint": "Multiplies how much large triangles swell and all triangles surge upward on kick hits."
+        "hint": "Multiplies how much large triangles flash and all triangles surge upward on kick hits."
       },
       "triangleSnareResponse": {
         "title": "Snare response",

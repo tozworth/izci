@@ -21,8 +21,6 @@ const SNARE_MIN_SIZE_ROLL = 0.42;
 /** Share of a voice's triangles that flash on each of its onsets. */
 const ONSET_FLASH_SHARE = [1, 0.55, 0.3];
 const FLASH_DECAY_SECONDS = [0.16, 0.12, 0.07];
-/** How much a voice's envelope grows its own triangles. */
-const POP_AMOUNT = [0.22, 0.1, 0.06];
 const SNARE_SNAP_AMOUNT = 0.12;
 
 const IDLE_SPEED = 0.12;
@@ -363,12 +361,11 @@ export class TriangleVisualizerRenderer {
       return;
     }
 
-    const level = this.voiceLevels[particle.voice];
     const flash = particle.flash;
-    const size = particle.size * (1 + level * POP_AMOUNT[particle.voice]);
+    const size = particle.size;
     const x =
       particle.voice === SNARE_VOICE
-        ? particle.x + particle.snapDirection * level * particle.size * SNARE_SNAP_AMOUNT
+        ? particle.x + particle.snapDirection * this.voiceLevels[SNARE_VOICE] * size * SNARE_SNAP_AMOUNT
         : particle.x;
     const y = particle.y;
 
