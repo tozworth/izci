@@ -1659,7 +1659,7 @@
       },
       "triangleSnareResponse": {
         "title": "Trampet tepkisi",
-        "hint": "Trampet vuruşlarında orta boy üçgenlerin ne kadar parlayıp yana sıçrayacağını çarpar."
+        "hint": "Trampet vuruşlarında orta boy üçgenlerin ne kadar parlayacağını ve tüm üçgenlerin ne kadar yükseleceğini çarpar."
       },
       "triangleHatResponse": {
         "title": "Hi-hat tepkisi",

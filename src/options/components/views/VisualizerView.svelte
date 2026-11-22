@@ -109,7 +109,7 @@
     {
       key: 'triangleSnareResponse', title: 'Snare response', min: 0, max: 200, step: 1,
       scale: 100, visibility: 'triangles', advanced: true, format: formatFactor,
-      hint: 'Multiplies how much medium triangles flash and snap sideways on snare hits.'
+      hint: 'Multiplies how much medium triangles flash and all triangles rise on snare hits.'
     },
     {
       key: 'triangleHatResponse', title: 'Hi-hat response', min: 0, max: 200, step: 1,
@@ -180,7 +180,7 @@
       case 'triangleBeatSensitivity': return $t('options.visualizer.triangleBeatSensitivity.hint', { default: 'Scales how easily drum and cymbal hits are detected. Higher values also catch softer hits.' });
       case 'triangleSyncOffsetMs': return $t('options.visualizer.triangleSyncOffset.hint', { default: 'Shifts triangle reactions relative to the timing calculated from your audio output latency. Raise it if triangles react before you hear the hit.' });
       case 'triangleKickResponse': return $t('options.visualizer.triangleKickResponse.hint', { default: 'Multiplies how much large triangles flash and all triangles surge upward on kick hits.' });
-      case 'triangleSnareResponse': return $t('options.visualizer.triangleSnareResponse.hint', { default: 'Multiplies how much medium triangles flash and snap sideways on snare hits.' });
+      case 'triangleSnareResponse': return $t('options.visualizer.triangleSnareResponse.hint', { default: 'Multiplies how much medium triangles flash and all triangles rise on snare hits.' });
       case 'triangleHatResponse': return $t('options.visualizer.triangleHatResponse.hint', { default: 'Multiplies how much small triangles sparkle on hi-hat and cymbal hits.' });
       case 'triangleBackgroundFlash': return $t('options.visualizer.triangleBackgroundFlash.hint', { default: 'Multiplies the flash that lights the visualizer area on kick hits.' });
       default: return $t('options.visualizer.triangleBorderWidth.hint', { default: 'Sets a fixed outline width shared by every triangle, regardless of size.' });

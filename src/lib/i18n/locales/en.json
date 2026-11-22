@@ -1651,7 +1651,7 @@
       },
       "triangleSnareResponse": {
         "title": "Snare response",
-        "hint": "Multiplies how much medium triangles flash and snap sideways on snare hits."
+        "hint": "Multiplies how much medium triangles flash and all triangles rise on snare hits."
       },
       "triangleHatResponse": {
         "title": "Hi-hat response",

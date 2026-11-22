@@ -89,6 +89,7 @@ function voiceFrame(voice: number, level: number): RhythmFrame {
 }
 
 interface ParticleProbe {
+  x: number;
   y: number;
   size: number;
   voice: number;
@@ -163,16 +164,15 @@ describe('TriangleVisualizerRenderer', () => {
     expect(meanSize(byVoice[SNARE_VOICE])).toBeGreaterThan(meanSize(byVoice[HAT_VOICE]));
   });
 
-  it.each([KICK_VOICE, SNARE_VOICE, HAT_VOICE])('keeps triangle sizes steady on voice %i hits', (voice) => {
+  it.each([KICK_VOICE, SNARE_VOICE, HAT_VOICE])('keeps triangle size and x steady on voice %i hits', (voice) => {
     const { step, particles } = createScene();
-    const envelopes = [0, 0, 0];
-    envelopes[voice] = 1;
-    const drawn = step(createFrame({ envelopes })).triangles;
+    const drawn = step(voiceFrame(voice, 1)).triangles;
 
     expect(drawn).toHaveLength(particles.length);
 
     particles.forEach((particle, index) => {
       expect(drawn[index].size).toBeCloseTo(particle.size, 5);
+      expect(drawn[index].centerX).toBe(particle.x);
     });
   });
 

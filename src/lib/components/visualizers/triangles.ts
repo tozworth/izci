@@ -21,7 +21,6 @@ const SNARE_MIN_SIZE_ROLL = 0.42;
 /** Share of a voice's triangles that flash on each of its onsets. */
 const ONSET_FLASH_SHARE = [1, 0.55, 0.3];
 const FLASH_DECAY_SECONDS = [0.16, 0.12, 0.07];
-const SNARE_SNAP_AMOUNT = 0.12;
 
 const IDLE_SPEED = 0.12;
 const PRESENCE_SPEED = 0.5;
@@ -44,7 +43,6 @@ interface TriangleParticle {
   alpha: number;
   voice: number;
   flash: number;
-  snapDirection: number;
 }
 
 interface TriangleVisualizerMetrics {
@@ -313,8 +311,7 @@ export class TriangleVisualizerRenderer {
       depth,
       alpha: randomRange(0.48, 0.9),
       voice: pickVoice((depthRoll + sizeRoll) / 2),
-      flash: 0,
-      snapDirection: Math.random() < 0.5 ? -1 : 1
+      flash: 0
     };
   }
 
@@ -361,13 +358,7 @@ export class TriangleVisualizerRenderer {
       return;
     }
 
-    const flash = particle.flash;
-    const size = particle.size;
-    const x =
-      particle.voice === SNARE_VOICE
-        ? particle.x + particle.snapDirection * this.voiceLevels[SNARE_VOICE] * size * SNARE_SNAP_AMOUNT
-        : particle.x;
-    const y = particle.y;
+    const { flash, size, x, y } = particle;
 
     context.beginPath();
     context.moveTo(x, y - size);
